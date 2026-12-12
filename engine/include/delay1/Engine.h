@@ -6,7 +6,7 @@
 //
 // A stereo echo built from plugkit's feedback pieces (the spec's Signal flow):
 // - Into the loop: the input on Left and Right as it is (Single, Dual), or summed to mono into Left (Ping-Pong).
-//   Freeze and Global Bypass fade it out.
+//   Freeze and Global Bypass fade it out (plugkit's Freeze, which also holds the echo while Freeze is on).
 // - Read: each channel is read before it is written (plugkit's DelayLine, a cubic Hermite read) at its delay time:
 //   Time, or its Note Value at the host's tempo, plus Feel, plus or minus Spread in Single, moved by the Wow LFO
 //   (plugkit's Lfo, shaped by the Style). plugkit's DelayTime glides each new time, or jumps to it with a crossfade.
@@ -34,6 +34,7 @@
 #include "plugkit/DryWet.h"
 #include "plugkit/Ducker.h"
 #include "plugkit/FeedbackLoop.h"
+#include "plugkit/Freeze.h"
 #include "plugkit/Lfo.h"
 #include "plugkit/Smoother.h"
 #include "plugkit/Transport.h"
@@ -119,8 +120,7 @@ private:
     std::array<plugkit::Smoother, maxChannels> wowOffset; // each channel's Wow offset, in samples
     plugkit::Smoother wowDepth;                             // Wow's depth, in samples
     plugkit::Smoother feedback;                             // as a gain
-    plugkit::Smoother inputShare;                           // the input into the loop: 0 under Freeze or Global Bypass
-    plugkit::Smoother freezeShare;                          // 1 while Freeze holds: the echo goes back as it is
+    plugkit::Freeze freeze;                                 // the input's share of the loop and the held echo's
     plugkit::Smoother width;
     plugkit::Smoother lowCutOctaves, toneOctaves;           // Low Cut and Tone, in octaves above 1 Hz, while on
     plugkit::Smoother driveDb;                              // Drive plus the Style's offset

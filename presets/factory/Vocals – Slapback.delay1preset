@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<delay1 version="2">
+  <PARAM id="style" value="1.0"/>
+  <PARAM id="sync" value="0.0"/>
+  <PARAM id="time_left" value="110.0"/>
+  <PARAM id="time_right" value="110.0"/>
+  <PARAM id="feedback" value="10.0"/>
+  <PARAM id="mix" value="25.0"/>
+  <PARAM id="drive" value="4.0"/>
+  <PARAM id="low_cut" value="80.0"/>
+  <PARAM id="tone" value="5000.0"/>
+</delay1>

@@ -42,6 +42,7 @@ if(DELAY1_BUILD_PLUGIN)
     add_executable(delay1_plugin_tests
         plugin/BodyTest.cpp
         plugin/EditorTest.cpp
+        plugin/FactoryPresetsTest.cpp
         plugin/ParametersTest.cpp
         plugin/SidechainTest.cpp
         plugin/StateTest.cpp

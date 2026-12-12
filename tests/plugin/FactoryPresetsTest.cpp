@@ -1,0 +1,276 @@
+// The Factory Presets (presets/factory, the spec's Factory presets): Default, and twelve more named Group – Name in six
+// groups by job, so the browser's list keeps each group together. Each loads and sets every host parameter it names
+// to the value it holds, and every other one to its default, so loading one never leaves a setting behind. None holds
+// Freeze or Global Bypass, and Freeze never comes back on from a Preset or a restored session, so a Preset always
+// plays.
+
+#include "Parameters.h"
+#include "TemporaryProcessor.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <set>
+
+using Catch::Matchers::WithinAbs;
+using Catch::Matchers::WithinRel;
+namespace ids = delay1::parameters;
+
+namespace
+{
+
+const juce::String dash = juce::String::fromUTF8 (" \xe2\x80\x93 ");
+
+juce::RangedAudioParameter* parameter (juce::AudioProcessor& processor, const juce::String& id)
+{
+    for (auto* p : processor.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p); ranged != nullptr && ranged->getParameterID() == id)
+            return ranged;
+    return nullptr;
+}
+
+float plainValue (const juce::RangedAudioParameter& p) { return p.convertFrom0to1 (p.getValue()); }
+float plainDefault (const juce::RangedAudioParameter& p) { return p.convertFrom0to1 (p.getDefaultValue()); }
+
+void set (juce::AudioProcessor& processor, const juce::String& id, float plain)
+{
+    auto* p = parameter (processor, id);
+    REQUIRE (p != nullptr);
+    p->setValueNotifyingHost (p->convertTo0to1 (plain));
+}
+
+// Each PARAM a Preset holds, by its ID.
+std::map<juce::String, float> settingsOf (const juce::ValueTree& preset)
+{
+    std::map<juce::String, float> settings;
+    for (const auto& child : preset)
+        if (child.hasType ("PARAM"))
+            settings[child.getProperty ("id").toString()] = static_cast<float> (child.getProperty ("value").toString().getDoubleValue());
+    return settings;
+}
+
+// Moves every host parameter but Global Bypass off its default, so a load that leaves one alone shows.
+void moveEverything (juce::AudioProcessor& processor)
+{
+    for (auto* p : processor.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p); ranged != nullptr && ranged->getParameterID() != ids::globalBypassId)
+            ranged->setValueNotifyingHost (ranged->getDefaultValue() < 0.5f ? 0.9f : 0.1f);
+}
+
+const juce::StringArray groups { "Vocals", "Guitar", "Keys & Synths", "Drums", "Creative", "Mix Tools" };
+
+} // namespace
+
+TEST_CASE ("Default and twelve Factory Presets in six groups are bundled, named Group – Name")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    juce::StringArray names;
+    for (const auto& p : processor.session().presetLibrary().factoryPresets())
+        names.add (p.name);
+    names.sort (false);
+    juce::StringArray expected { "Default",
+                                 "Vocals" + dash + "Slapback",
+                                 "Vocals" + dash + "Vocal Throw",
+                                 "Vocals" + dash + "Gated Echo",
+                                 "Guitar" + dash + "Dotted Eighth",
+                                 "Guitar" + dash + "Tape Echo",
+                                 "Keys & Synths" + dash + "Ping-Pong Synth",
+                                 "Keys & Synths" + dash + "Ambient Wash",
+                                 "Keys & Synths" + dash + "Freeze Pad",
+                                 "Drums" + dash + "Gated Drums",
+                                 "Creative" + dash + "Lo-Fi Haze",
+                                 "Creative" + dash + "Runaway",
+                                 "Mix Tools" + dash + "Wide Double" };
+    expected.sort (false);
+    CHECK (names == expected);
+
+    std::set<juce::String> used;
+    for (const auto& name : names)
+        if (name != "Default")
+        {
+            CAPTURE (name);
+            const auto group = name.upToFirstOccurrenceOf (dash, false, false);
+            CHECK (groups.contains (group));
+            used.insert (group);
+        }
+    CHECK (used.size() == 6);
+}
+
+TEST_CASE ("Every Factory Preset loads each parameter it holds exactly, and the rest to their defaults")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    auto& session = processor.session();
+    const auto factory = session.presetLibrary().factoryPresets();
+    REQUIRE (factory.size() == 13);
+    for (const auto& preset : factory)
+    {
+        CAPTURE (preset.name);
+        const auto settings = settingsOf (preset.preset);
+        // Every setting names a host parameter, inside its range, and never Global Bypass or Freeze.
+        for (const auto& [id, value] : settings)
+        {
+            CAPTURE (id);
+            const auto* p = parameter (processor, id);
+            REQUIRE (p != nullptr);
+            CHECK (id != juce::String (ids::globalBypassId));
+            CHECK (id != juce::String (ids::freezeId));
+            const auto range = p->getNormalisableRange();
+            CHECK (value >= range.start);
+            CHECK (value <= range.end);
+        }
+
+        moveEverything (processor);
+        REQUIRE (session.loadPreset (preset.preset, preset.name));
+        CHECK (session.loadedPresetName() == preset.name);
+        for (auto* raw : processor.getParameters())
+        {
+            auto* p = dynamic_cast<juce::RangedAudioParameter*> (raw);
+            if (p == nullptr || p->getParameterID() == ids::globalBypassId)
+                continue;
+            CAPTURE (p->getParameterID());
+            const auto found = settings.find (p->getParameterID());
+            const float expected = found != settings.end() ? found->second : plainDefault (*p);
+            const float loaded = plainValue (*p);
+            if (std::abs (expected) < 1.0e-9f)
+                CHECK_THAT (loaded, WithinAbs (0.0, 1.0e-6));
+            else
+                CHECK_THAT (loaded, WithinRel (expected, 1.0e-4f));
+        }
+    }
+}
+
+TEST_CASE ("Each Factory Preset sets the spec's Style, Stereo mode and time, and its Style's cuts where it names none")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    auto& session = processor.session();
+    struct Want
+    {
+        delay1::Style style;
+        delay1::DelayMode mode;
+        juce::String time; // the Note Value's name, or the time in ms with Sync off
+    };
+    using S = delay1::Style;
+    using M = delay1::DelayMode;
+    const std::map<juce::String, Want> wanted {
+        { "Vocals" + dash + "Slapback", { S::tape, M::single, "110" } },
+        { "Vocals" + dash + "Vocal Throw", { S::tape, M::pingPong, "1/4" } },
+        { "Vocals" + dash + "Gated Echo", { S::analog, M::single, "1/8" } },
+        { "Guitar" + dash + "Dotted Eighth", { S::clean, M::single, "1/8 dotted" } },
+        { "Guitar" + dash + "Tape Echo", { S::tape, M::single, "1/4" } },
+        { "Keys & Synths" + dash + "Ping-Pong Synth", { S::clean, M::pingPong, "1/8" } },
+        { "Keys & Synths" + dash + "Ambient Wash", { S::analog, M::pingPong, "1/2" } },
+        { "Keys & Synths" + dash + "Freeze Pad", { S::clean, M::pingPong, "1/4" } },
+        { "Drums" + dash + "Gated Drums", { S::clean, M::single, "1/16" } },
+        { "Creative" + dash + "Lo-Fi Haze", { S::loFi, M::pingPong, "1/4 dotted" } },
+        { "Creative" + dash + "Runaway", { S::tape, M::single, "1/8" } },
+        { "Mix Tools" + dash + "Wide Double", { S::clean, M::single, "25" } },
+    };
+    int checked = 0;
+    for (const auto& preset : session.presetLibrary().factoryPresets())
+    {
+        if (preset.name == "Default")
+            continue;
+        CAPTURE (preset.name);
+        REQUIRE (wanted.count (preset.name) == 1);
+        const auto& want = wanted.at (preset.name);
+        REQUIRE (session.loadPreset (preset.preset, preset.name));
+        const auto held = processor.heldSettings();
+        CHECK (held.style == want.style);
+        CHECK (held.delayMode == want.mode);
+        if (held.sync)
+        {
+            CHECK (delay1::parameters::noteValueText (held.noteLeft) == want.time);
+            CHECK (held.noteLeft == held.noteRight);
+        }
+        else
+        {
+            CHECK_THAT (held.timeLeftMs, WithinRel (want.time.getDoubleValue(), 1.0e-4));
+        }
+        CHECK_FALSE (held.freeze);
+        const auto settings = settingsOf (preset.preset);
+        // Each names its Low Cut and Tone: the spec's, or its Style's own on choosing.
+        CHECK (settings.count (ids::lowCutId) == 1);
+        CHECK (settings.count (ids::toneId) == 1);
+        ++checked;
+    }
+    CHECK (checked == 12);
+}
+
+TEST_CASE ("Every Factory Preset plays: echoes come back, finite and bounded, even Runaway")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    auto& session = processor.session();
+    for (const auto& preset : session.presetLibrary().factoryPresets())
+    {
+        CAPTURE (preset.name);
+        REQUIRE (session.loadPreset (preset.preset, preset.name));
+        processor.prepareToPlay (48000.0, 512);
+        const int channels = std::max (processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels());
+        juce::AudioBuffer<float> buffer (channels, 512);
+        juce::MidiBuffer midi;
+        float wetPeak = 0.0f;
+        bool finite = true;
+        // A short burst of tone, then silence: whatever comes out after it is the echoes.
+        for (int block = 0; block < 400; ++block)
+        {
+            buffer.clear();
+            if (block < 4)
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 512; ++i)
+                        buffer.setSample (ch, i, 0.5f * std::sin (0.06f * static_cast<float> (block * 512 + i)));
+            processor.processBlock (buffer, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 512; ++i)
+                {
+                    const float s = buffer.getSample (ch, i);
+                    finite = finite && std::isfinite (s);
+                    if (block >= 4) // the burst has stopped: only echoes are left
+                        wetPeak = std::max (wetPeak, std::abs (s));
+                }
+        }
+        CHECK (finite);
+        CHECK (wetPeak > 1.0e-3f);
+        CHECK (wetPeak < 4.0f);
+        processor.releaseResources();
+    }
+}
+
+TEST_CASE ("Freeze never comes back on: not from a Factory Preset, a User Preset saved frozen, or a restored session")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    auto& session = processor.session();
+
+    for (const auto& preset : session.presetLibrary().factoryPresets())
+    {
+        CAPTURE (preset.name);
+        set (processor, ids::freezeId, 1.0f);
+        REQUIRE (session.loadPreset (preset.preset, preset.name));
+        CHECK (plainValue (*parameter (processor, ids::freezeId)) < 0.5f);
+    }
+
+    // A User Preset saved while frozen, loaded again, plays.
+    set (processor, ids::feedbackId, 70.0f);
+    set (processor, ids::freezeId, 1.0f);
+    const auto saved = session.presetState();
+    set (processor, ids::feedbackId, 20.0f);
+    REQUIRE (session.loadPreset (saved, "Frozen"));
+    CHECK (plainValue (*parameter (processor, ids::freezeId)) < 0.5f);
+    CHECK_THAT (plainValue (*parameter (processor, ids::feedbackId)), WithinRel (70.0f, 1.0e-4f));
+
+    // A session saved while frozen restores with Freeze off: its echoes went with it.
+    set (processor, ids::freezeId, 1.0f);
+    juce::MemoryBlock state;
+    processor.getStateInformation (state);
+    host::TemporaryProcessor other;
+    other.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    CHECK (plainValue (*parameter (other, ids::freezeId)) < 0.5f);
+    CHECK_THAT (plainValue (*parameter (other, ids::feedbackId)), WithinRel (70.0f, 1.0e-4f));
+}

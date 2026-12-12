@@ -2,6 +2,7 @@
 
 #include "Controls.h"
 #include "Parameters.h"
+#include "plugkit/ui/DuckBand.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -30,10 +31,8 @@ constexpr std::size_t mostReadings = 3200;
 constexpr double firstDepth = 0.6;
 // Across the top while Freeze holds.
 const juce::String frozenCaption = juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE ECHOES HOLD UNTIL YOU LET GO");
-// Trail's input picture: how many bins either side its envelope averages over; Duck's band, how many bins it holds
-// over a gap and ramps in and out over; the Gate's shading, how many bins either side of a key over Gate Threshold it
-// counts as open.
-constexpr int envelopeReach = 4, duckHold = 5, duckRamp = 4, gateReach = 2;
+// The Gate's shading: how many bins either side of a key over Gate Threshold it counts as open.
+constexpr int gateReach = 2;
 // Trail's margins around its plot: the switch row above, the L and R labels at its left, the beat ticks below.
 constexpr float marginTop = 46.0f, marginLeft = 34.0f, marginRight = 14.0f, marginBottom = 22.0f;
 
@@ -392,25 +391,10 @@ void Visualizer::paintTrail (juce::Graphics& g)
     std::array<double, binCount> input {}, key {};
     history.bin (spanSeconds, input, key);
     const auto binX = [&] (int bin) { return plot.getX() + plot.getWidth() * static_cast<float> (bin) / static_cast<float> (binCount - 1); };
-    // A level's envelope, as drawn: each bin's share of the 60 dB scale, averaged with its neighbours, so a phrase
+    // The input's envelope, as drawn: each bin's share of the 60 dB scale, averaged with its neighbours, so a phrase
     // reads as one shape rather than as each block's peak.
-    const auto envelopeOf = [] (const std::array<double, binCount>& levels) {
-        std::array<double, binCount> shape {};
-        for (int b = 0; b < binCount; ++b)
-        {
-            double sum = 0.0, weights = 0.0;
-            for (int k = -envelopeReach; k <= envelopeReach; ++k)
-                if (const int at = b + k; at >= 0 && at < binCount)
-                {
-                    const double weight = envelopeReach + 1 - std::abs (k);
-                    sum += weight * share60 (levels[static_cast<std::size_t> (at)]);
-                    weights += weight;
-                }
-            shape[static_cast<std::size_t> (b)] = sum / weights;
-        }
-        return shape;
-    };
-    const auto envelope = envelopeOf (input);
+    std::array<double, binCount> envelope {};
+    plugkit::ui::InputHistory::envelope (input, envelope);
 
     // The Gate, while on: the stretches where the key is over Gate Threshold, where it lets the echoes through.
     if (settings.gateOn)
@@ -479,53 +463,10 @@ void Visualizer::paintTrail (juce::Graphics& g)
         g.fillPath (picture);
     }
 
-    // Duck: a red band along the top and bottom edges, deeper where the key plays (the input, or the Sidechain): held
-    // over the gaps between notes and ramping in and out, as a ducker's release does.
+    // Duck: plugkit's Duck band along the top and bottom edges, deeper where the key plays (the input, or the
+    // Sidechain), held over the gaps between notes and ramping in and out, as a ducker's release does.
     if (settings.duck > 0.0)
-    {
-        const auto keyEnvelope = envelopeOf (key);
-        std::array<double, binCount> held {};
-        for (int b = 0; b < binCount; ++b)
-            for (int k = -duckHold; k <= duckHold; ++k)
-                if (const int at = b + k; at >= 0 && at < binCount)
-                    held[static_cast<std::size_t> (b)] = std::max (held[static_cast<std::size_t> (b)],
-                                                                   keyEnvelope[static_cast<std::size_t> (at)] > 0.25 ? 1.0 : 0.0);
-        std::array<double, binCount> ramped {};
-        for (int b = 0; b < binCount; ++b)
-        {
-            double sum = 0.0;
-            int n = 0;
-            for (int k = -duckRamp; k <= duckRamp; ++k)
-                if (const int at = b + k; at >= 0 && at < binCount)
-                {
-                    sum += held[static_cast<std::size_t> (at)];
-                    ++n;
-                }
-            ramped[static_cast<std::size_t> (b)] = sum / n;
-        }
-        juce::Path top, bottom;
-        top.startNewSubPath (plot.getX(), plot.getY());
-        bottom.startNewSubPath (plot.getX(), plot.getBottom());
-        const auto depthAt = [&] (int b) {
-            return static_cast<float> (2.0 + settings.duck * 0.12 * half * ramped[static_cast<std::size_t> (b)]);
-        };
-        for (int b = 0; b < binCount; ++b)
-        {
-            top.lineTo (binX (b), plot.getY() + depthAt (b));
-            bottom.lineTo (binX (b), plot.getBottom() - depthAt (b));
-        }
-        top.lineTo (plot.getRight(), plot.getY());
-        bottom.lineTo (plot.getRight(), plot.getBottom());
-        top.closeSubPath();
-        bottom.closeSubPath();
-        for (auto* band : { &top, &bottom })
-        {
-            g.setColour (palette::duckRed.withAlpha (0.22f));
-            g.fillPath (*band);
-            g.setColour (palette::duckRed.withAlpha (0.75f));
-            g.strokePath (*band, juce::PathStrokeType (1.2f));
-        }
-    }
+        plugkit::ui::DuckBand::paint (g, plot, plugkit::ui::DuckBand::amounts (key), settings.duck);
 
     // The centre line, the channels' letters and the Delay Mode.
     g.setColour (colour::line2);
@@ -716,107 +657,6 @@ double Visualizer::timeDraggedBy (double from, float pixels, bool fine) const
         return timeValueFor (depth / firstDepth * (spanSeconds / echoesShown));
     }
     return timeValueFor (startSeconds + static_cast<double> (moved / plotArea().getWidth()) * spanSeconds);
-}
-
-// ---- KeyMeter ---------------------------------------------------------------------------------------------------
-
-KeyMeter::KeyMeter (PluginProcessor& p, juce::RangedAudioParameter& threshold)
-    : processor (p), parameter (threshold), attachment (threshold, [this] (float) { repaint(); })
-{
-    setName ("Key Level");
-    setTitle ("Key Level");
-}
-
-KeyMeter::~KeyMeter() = default;
-
-double KeyMeter::position (double db) { return std::clamp ((db + 60.0) / 60.0, 0.0, 1.0); }
-
-juce::Rectangle<float> KeyMeter::barArea() const
-{
-    auto area = getLocalBounds().toFloat().reduced (0.0f, 4.0f);
-    area.removeFromLeft (static_cast<float> (scaleWidth));
-    return area.withSizeKeepingCentre (std::min (14.0f, area.getWidth()), area.getHeight());
-}
-
-std::optional<float> KeyMeter::thresholdY() const
-{
-    if (! processor.heldSettings().gateOn)
-        return std::nullopt;
-    const auto bar = barArea();
-    const auto db = static_cast<double> (parameter.convertFrom0to1 (parameter.getValue()));
-    return bar.getBottom() - static_cast<float> (position (db)) * bar.getHeight();
-}
-
-void KeyMeter::update (double keyDb, double seconds)
-{
-    const double now = ballistics.update (keyDb, seconds);
-    if (std::abs (now - shown) > 0.05 && (now > -61.0 || shown > -61.0))
-        repaint();
-    shown = now;
-}
-
-void KeyMeter::paint (juce::Graphics& g)
-{
-    const auto bar = barArea();
-    // The scale at its left: 0 to −60 dBFS.
-    g.setFont (staple::font (size::fs1));
-    g.setColour (colour::text3);
-    for (const int db : { 0, -20, -40, -60 })
-    {
-        const float y = bar.getBottom() - static_cast<float> (position (db)) * bar.getHeight();
-        g.drawText (db == 0 ? juce::String ("0") : juce::String::fromUTF8 ("\xe2\x88\x92") + juce::String (-db),
-                    juce::Rectangle<float> (0.0f, y - 6.0f, static_cast<float> (scaleWidth) - 6.0f, 12.0f), juce::Justification::centredRight, false);
-    }
-    g.setColour (colour::meterTrack);
-    g.fillRect (bar);
-    const bool sidechain = processor.heldSettings().keySource == KeySource::sidechain;
-    const float level = static_cast<float> (position (shown)) * bar.getHeight();
-    g.setColour (sidechain ? colour::anSc.withAlpha (0.85f) : colour::text3);
-    g.fillRect (bar.withTop (bar.getBottom() - level));
-    if (const auto y = thresholdY())
-    {
-        g.setColour (palette::duckRed);
-        g.fillRect (juce::Rectangle<float> (bar.getX() - 6.0f, *y - (dragging ? 1.0f : 0.75f), bar.getWidth() + 12.0f, dragging ? 2.0f : 1.5f));
-        juce::Path pointer;
-        const float x = bar.getRight() + 6.0f;
-        pointer.addTriangle (x, *y, x + 7.0f, *y - 5.0f, x + 7.0f, *y + 5.0f);
-        g.fillPath (pointer);
-    }
-}
-
-bool KeyMeter::hitTest (int, int y)
-{
-    const auto line = thresholdY();
-    return line && std::abs (static_cast<float> (y) - *line) <= grabDistance;
-}
-
-void KeyMeter::mouseDown (const juce::MouseEvent&)
-{
-    dragging = true;
-    dragStartDb = parameter.convertFrom0to1 (parameter.getValue());
-    attachment.beginGesture();
-    repaint();
-}
-
-void KeyMeter::mouseDrag (const juce::MouseEvent& e)
-{
-    const float dbPerPixel = 60.0f / std::max (1.0f, barArea().getHeight());
-    const float scale = e.mods.isShiftDown() ? 0.25f : 1.0f;
-    const auto range = parameter.getNormalisableRange();
-    attachment.setValueAsPartOfGesture (juce::jlimit (range.start, range.end, dragStartDb - static_cast<float> (e.getDistanceFromDragStartY()) * dbPerPixel * scale));
-    repaint();
-}
-
-void KeyMeter::mouseUp (const juce::MouseEvent&)
-{
-    dragging = false;
-    attachment.endGesture();
-    repaint();
-}
-
-void KeyMeter::mouseDoubleClick (const juce::MouseEvent&)
-{
-    attachment.setValueAsCompleteGesture (parameter.convertFrom0to1 (parameter.getDefaultValue()));
 }
 
 } // namespace delay1

@@ -1,14 +1,14 @@
 #pragma once
 
 // The visualizer that fills the top of delay1's editor, drawn from the Engine's Settings and the processor's level feed
-// (the spec's Layout and visualizer), and the Key meter at its right.
+// (the spec's Layout and visualizer). The Key meter at its right is plugkit's (plugkit/ui/KeyMeter.h).
 //
 // Trail: the echoes as bars on the host's beat grid, over a faint picture of the input as it travels along it: the
 // input at the left edge now, and what was played a moment ago further right, where its echoes land. Each echo's bar
 // is as tall as its level, Feedback to the power of the echo before it; in Ping-Pong the left echoes stand above the
 // centre line and the right ones below it, in Single and Dual each channel's on its own side. Later echoes darken as
-// Tone (the High Cut) works on them. Duck draws a red band along the top and bottom edges, deeper where the key plays
-// (the band shows its setting and the key's level), and the Gate, while on, shades the stretches where the key is
+// Tone (the High Cut) works on them. Duck draws plugkit's Duck band along the top and bottom edges, deeper where the key
+// plays (the band shows its setting and the key's level), and the Gate, while on, shades the stretches where the key is
 // over Gate Threshold, where it lets the echoes through. Dragging the first echo sideways sets Time (Left's, the
 // Note Value nearest it while Sync is on, else ms); dragging the tail's handle up or down sets Feedback.
 //
@@ -127,47 +127,6 @@ private:
     bool layingOut = false;
 
     Handle &feedbackHandle, &timeHandle, &widthLeft, &widthRight;
-};
-
-// The Key meter: the key's level (the input, or the Sidechain on Key Source Sidechain), 0 to −60 dBFS, its scale at its
-// left, rising at once and falling at 20 dB/s. While the Gate is on, Gate Threshold is a red line across it with a
-// handle, dragged up and down (Shift for fine), one gesture, one undo step; a double-click sets it back to its default.
-// A screen reader reads it as "Key Level"; the line it skips, the Gate knob being the same control.
-class KeyMeter final : public juce::Component
-{
-public:
-    KeyMeter (PluginProcessor& processor, juce::RangedAudioParameter& threshold);
-    ~KeyMeter() override;
-
-    // The key's level read seconds after the one before.
-    void update (double keyDb, double seconds);
-    double shownDb() const { return shown; }
-    bool isMoving() const { return shown > -60.0; }
-
-    // Where a level sits on the scale, 0 at -60 dBFS and below to 1 at 0 dBFS.
-    static double position (double db);
-    // The bar's area, and where Gate Threshold's line is (or nothing while the Gate is off).
-    juce::Rectangle<float> barArea() const;
-    std::optional<float> thresholdY() const;
-
-    void paint (juce::Graphics& g) override;
-    bool hitTest (int x, int y) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-
-    static constexpr int scaleWidth = 26;
-    static constexpr float grabDistance = 6.0f;
-
-private:
-    PluginProcessor& processor;
-    juce::RangedAudioParameter& parameter;
-    juce::ParameterAttachment attachment;
-    plugkit::ui::LevelBallistics ballistics;
-    double shown = plugkit::levelFloorDb;
-    float dragStartDb = 0.0f;
-    bool dragging = false;
 };
 
 } // namespace delay1

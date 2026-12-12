@@ -1,6 +1,6 @@
 #pragma once
 
-// delay1's editor body, laid out as gate1's is: the visualizer (Visualizer.h) fills the top, with the Key meter and the
+// delay1's editor body, laid out as gate1's is: the visualizer (Visualizer.h) fills the top, with plugkit's Key meter and
 // Output Meter at its right, and the controls sit on one slab along the bottom (the spec's Layout and visualizer).
 //
 // Up front, in three groups: Time (with its Sync button), Feedback and Mix as large knobs; Color, with Tone (the High
@@ -20,6 +20,7 @@
 #include "PluginProcessor.h"
 #include "Visualizer.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/KeyMeter.h"
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
@@ -53,7 +54,7 @@ public:
     juce::String stateText() const { return picture.stateText(); }
 
     Visualizer& visualizer() { return picture; }
-    KeyMeter& keyMeter() { return key; }
+    plugkit::ui::KeyMeter& keyMeter() { return key; }
     plugkit::ui::OutputMeter& outputMeter() { return output; }
     ControlSlab& controlSlab() { return slab; }
     SegmentedSwitch& viewSwitch() { return picture.viewSwitch(); }
@@ -89,7 +90,7 @@ private:
 
     PluginProcessor& processor;
     Visualizer picture;
-    KeyMeter key;
+    plugkit::ui::KeyMeter key;
     plugkit::ui::MeterLabel keyLabel { "Key" };
     plugkit::ui::OutputMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };

@@ -13,7 +13,8 @@
 // "Show advanced" opens the advanced row above the main row: Low Cut; Feel, Spread (greyed and marked Single only
 // outside Single), Width and Time Change; the Gate's release; and a note on what Duck and the Gate listen to. Whether
 // it is open, and which view the visualizer shows (the Trail and Field switch in its top-left corner, which the
-// visualizer's frame draws with the state light: Echoing or Frozen), the processor holds and saves with the session, in no Preset or A/B side and no undo step.
+// visualizer's frame draws with the state light: Echoing or Frozen), the processor holds and saves with the session,
+// in no Preset or A/B side and no undo step.
 
 #include "Controls.h"
 #include "PluginProcessor.h"
@@ -55,7 +56,7 @@ public:
     KeyMeter& keyMeter() { return key; }
     plugkit::ui::OutputMeter& outputMeter() { return output; }
     ControlSlab& controlSlab() { return slab; }
-    ::staple::SegmentedSwitch& viewSwitch() { return picture.viewSwitch(); }
+    SegmentedSwitch& viewSwitch() { return picture.viewSwitch(); }
     SegmentedSwitch& channelSwitch() { return channels; }
     SegmentedSwitch& timeChangeSwitch() { return timeChange; }
     HeroControl& timeControl() { return timeHero; }
@@ -92,7 +93,7 @@ private:
     plugkit::ui::MeterLabel keyLabel { "Key" };
     plugkit::ui::OutputMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
-    ControlSlab slab;
+    ControlSlab slab { ControlSlab::Shape::flat };
 
     HeroControl timeHero, feedbackHero, mixHero;
     std::unique_ptr<juce::SliderParameterAttachment> timeAttachment;

@@ -17,7 +17,6 @@ namespace ids = parameters;
 namespace
 {
 constexpr float smallKnob = 44.0f;
-juce::Font capsFont() { return staple::labelFont().withExtraKerningFactor (size::capsTracking); }
 juce::Font captionFont() { return staple::font (size::fs2, staple::Weight::bold).withExtraKerningFactor (size::capsTracking); }
 
 const char* timeHint = "Echo spacing";
@@ -131,7 +130,8 @@ juce::RangedAudioParameter& Body::parameter (const juce::String& id)
 
 LabelledKnob& Body::addKnob (const juce::String& parameterId, const juce::String& label, const juce::String& hint)
 {
-    knobs.push_back (std::make_unique<LabelledKnob> (parameter (parameterId), label, hint, smallKnob));
+    knobs.push_back (std::make_unique<LabelledKnob> (parameter (parameterId), label, smallKnob,
+                                                     [parameterId] (double plain) { return readoutText (parameterId, plain); }, hint));
     addAndMakeVisible (*knobs.back());
     return *knobs.back();
 }
@@ -242,14 +242,14 @@ void Body::paintOverChildren (juce::Graphics& g)
         }
         else if (w.kind == Words::Kind::label)
         {
-            g.setFont (capsFont());
-            g.setColour (colour::text2);
-            g.drawText (w.text.toUpperCase(), w.area, juce::Justification::centred, false);
+            g.setFont (staple::readoutLabelFont());
+            g.setColour (staple::tokens::readout::label);
+            g.drawText (w.text, w.area, juce::Justification::centred, false);
         }
         else
         {
-            g.setFont (staple::font (size::fs2));
-            g.setColour (colour::text3);
+            g.setFont (staple::readoutLabelFont());
+            g.setColour (staple::tokens::readout::hint);
             g.drawFittedText (w.text, w.area, juce::Justification::centred, 3, 1.0f);
         }
     }
@@ -263,7 +263,7 @@ void Body::resized()
     const int smallRow = toneKnob->idealHeight();
     const int mainRow = std::max (heroRow, captionHeight + smallRow);
     const int advancedRow = expanded ? captionHeight + smallRow + advancedGap : 0;
-    const int slabHeight = ControlSlab::paddingTop + advancedRow + mainRow + ControlSlab::paddingBottom;
+    const int slabHeight = slabPaddingTop + advancedRow + mainRow + slabPaddingBottom;
     const auto slabBounds = area.removeFromBottom (slabHeight);
     slab.setBounds (slabBounds);
     area.removeFromBottom (gap);
@@ -281,13 +281,13 @@ void Body::resized()
     placeMeter (output, outputLabel, outputMeterWidth);
     picture.setBounds (area);
 
-    auto content = slabBounds.withTrimmedTop (ControlSlab::paddingTop).withTrimmedBottom (ControlSlab::paddingBottom).reduced (ControlSlab::paddingSide, 0);
+    auto content = slabBounds.withTrimmedTop (slabPaddingTop).withTrimmedBottom (slabPaddingBottom).reduced (slabPaddingSide, 0);
     std::vector<juce::Rectangle<int>> dividers;
     const auto toSlab = [&slabBounds] (juce::Rectangle<int> r) { return r - slabBounds.getPosition(); };
     words.clear();
 
     // The widths shrink together where the window is narrower than they need (never the knobs).
-    const int naturalMain = 3 * HeroControl::width + 3 * column + 2 * gateColumn + sideColumn + 3 * groupGap;
+    const int naturalMain = 3 * heroWidth + 3 * column + 2 * gateColumn + sideColumn + 3 * groupGap;
     const int naturalAdvanced = 5 * advancedColumn + timeChangeWidth + noteWidth + 3 * groupGap;
     const double fit = std::min (1.0, static_cast<double> (content.getWidth()) / std::max (naturalMain, expanded ? naturalAdvanced : 0));
     const auto w = [fit] (int natural) { return static_cast<int> (std::floor (natural * fit)); };
@@ -332,7 +332,7 @@ void Body::resized()
     const int y = row.getY();
     // Time, Feedback and Mix, their knobs level with each other.
     for (auto* hero : { &timeHero, &feedbackHero, &mixHero })
-        hero->setBounds (row.removeFromLeft (w (HeroControl::width)).withHeight (heroRow).withY (y + (mainRow - heroRow) / 2));
+        hero->setBounds (row.removeFromLeft (w (heroWidth)).withHeight (heroRow).withY (y + (mainRow - heroRow) / 2));
     {
         const auto title = timeHero.getBounds();
         sync.setBounds (title.getCentreX() + 32, title.getY() - 2, 52, 22);

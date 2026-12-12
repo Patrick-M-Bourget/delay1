@@ -442,7 +442,7 @@ void Visualizer::paintTrail (juce::Graphics& g)
             g.setColour (teal.withAlpha (0.55f));
             g.fillRect (open.withHeight (2.0f));
         }
-        g.setFont (capsFont());
+        g.setFont (staple::capsLabelFont());
         g.setColour (teal.withAlpha (0.8f));
         g.drawText ("GATE OPENS OVER " + readoutText (ids::gateThresholdId, settings.gateThresholdDb).toUpperCase(),
                     juce::Rectangle<float> (plot.getX() + 8.0f, plot.getBottom() - 18.0f, 260.0f, 16.0f), juce::Justification::centredLeft, false);
@@ -536,7 +536,7 @@ void Visualizer::paintTrail (juce::Graphics& g)
     g.setColour (colour::text3);
     g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
     g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
-    g.setFont (capsFont());
+    g.setFont (staple::capsLabelFont());
     g.drawText (juce::String (delayModeName (settings.delayMode)).toUpperCase(),
                 juce::Rectangle<float> (plot.getRight() - 160.0f, centreY - 20.0f, 156.0f, 16.0f), juce::Justification::centredRight, false);
     g.setFont (staple::font (size::fs2));

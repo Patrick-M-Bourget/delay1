@@ -47,6 +47,8 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
         offset.reset (0.0);
     // Pieces of at most a run, so the Dry path never holds more.
     dryWet.prepare (sampleRate, channels, plugkit::runSamples, 0);
+    ducker.prepare (sampleRate);
+    wetGate.prepare (sampleRate, channels);
     for (std::size_t ch = 0; ch < times.size(); ++ch)
         times[ch].prepare (sampleRate, targetSamples (static_cast<int> (ch)));
     runPosition = 0;
@@ -158,9 +160,20 @@ void Engine::apply (bool snap)
     { return share <= 0.0 ? -std::numeric_limits<double>::infinity() : plugkit::gainToDecibels (share); };
     dryWet.setLevels (toDb (dry), toDb (current.mix), snap);
 
+    plugkit::dynamics::DuckerSettings duck;
+    duck.depthDb = current.duck * fullDuckDb;
+    ducker.setSettings (duck, snap);
+    wetGate.setSettings (plugkit::dynamics::wetGateSettings (current.gateOn, current.gateThresholdDb, current.gateReleaseMs),
+                         plugkit::dynamics::DetectionSource::External,
+                         {},
+                         snap);
+
     if (snap)
+    {
         for (auto& stage : stages)
             stage.reset();
+        ducker.reset();
+    }
 }
 
 float Engine::readEcho (int channel, double wowSamples) const
@@ -175,7 +188,7 @@ float Engine::readEcho (int channel, double wowSamples) const
     return static_cast<float> ((1.0 - share) * static_cast<double> (oldRead) + share * static_cast<double> (newRead));
 }
 
-void Engine::process (AudioBlock main, const ConstAudioBlock*)
+void Engine::process (AudioBlock main, const ConstAudioBlock* sidechain)
 {
     assert (main.numChannels == channels);
     // A NaN or infinite input sample plays as silence, before anything reads it: once inside the loop, one would make
@@ -187,16 +200,27 @@ void Engine::process (AudioBlock main, const ConstAudioBlock*)
         std::array<float*, maxChannels> pointers {};
         for (int ch = 0; ch < main.numChannels; ++ch)
             pointers[static_cast<std::size_t> (ch)] = main.channels[ch] + start;
-        processPiece ({ pointers.data(), main.numChannels, length });
+        std::array<const float*, 2> keyPointers {};
+        ConstAudioBlock keyPiece {};
+        if (sidechain != nullptr)
+        {
+            const int keyChannels = std::min (sidechain->numChannels, 2);
+            for (int ch = 0; ch < keyChannels; ++ch)
+                keyPointers[static_cast<std::size_t> (ch)] = sidechain->channels[ch] + start;
+            keyPiece = { keyPointers.data(), keyChannels, length };
+        }
+        processPiece ({ pointers.data(), main.numChannels, length }, sidechain != nullptr && keyPiece.numChannels > 0 ? &keyPiece : nullptr);
         start += length;
     }
 }
 
-void Engine::processPiece (AudioBlock main)
+void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
 {
     // At each run's start, the loop stages take the cuts and the drive as they glide.
     if (runPosition == 0)
     {
+        ducker.startRun();
+        wetGate.startRun();
         lowCutOctaves.skip (plugkit::runSamples);
         toneOctaves.skip (plugkit::runSamples);
         driveDb.skip (plugkit::runSamples);
@@ -215,6 +239,18 @@ void Engine::processPiece (AudioBlock main)
     runPosition = (runPosition + main.numSamples) % plugkit::runSamples;
 
     dryWet.split ({ main.channels, main.numChannels, main.numSamples }, false);
+    // The dry input, kept as the Input key: main becomes the wet signal below.
+    std::array<const float*, maxChannels> keyPointers {};
+    for (int ch = 0; ch < main.numChannels; ++ch)
+    {
+        auto& copy = keyCopy[static_cast<std::size_t> (ch)];
+        std::copy (main.channels[ch], main.channels[ch] + main.numSamples, copy.begin());
+        keyPointers[static_cast<std::size_t> (ch)] = copy.data();
+    }
+    const ConstAudioBlock input { keyPointers.data(), main.numChannels, main.numSamples };
+    const auto source = current.keySource == KeySource::sidechain ? plugkit::dynamics::KeySource::Sidechain
+                                                                   : plugkit::dynamics::KeySource::Input;
+    const ConstAudioBlock* key = plugkit::dynamics::keyBlock (source, input, sidechain);
 
     const auto route = routing();
     float piecePeak = 0.0f;
@@ -290,6 +326,10 @@ void Engine::processPiece (AudioBlock main)
         for (int ch = 0; ch < channels; ++ch)
             main.channels[ch][i] = echoes[static_cast<std::size_t> (ch)];
     }
+
+    // Duck and the Gate on the wet signal, one gain on both channels, so their place beside Width makes no difference.
+    wetGate.process (main, key);
+    ducker.process (main, key);
 
     dryWet.sum (main);
 

@@ -11,6 +11,7 @@ include(Catch)
 # One source per line, sorted, so tickets adding tests in parallel merge cleanly.
 add_executable(delay1_engine_tests
     engine/DelayTest.cpp
+    engine/DuckGateTest.cpp
     engine/NonFiniteInputTest.cpp
     engine/OutputGainTest.cpp
     engine/RealtimeSafetyTest.cpp

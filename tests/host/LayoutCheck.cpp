@@ -1,7 +1,7 @@
 // Loads a built delay1 the way a host does, through its format wrapper (VST3 or AU), and checks it plays on a mono and
 // a stereo track with a stereo, mono or no Sidechain: each layout must load and play its input with Output Gain
-// applied, at Mix 0% so the repeats stay out of the measure. The Sidechain only keys Duck and Gate, which wait on
-// plugkit's wet ducking and wet gate, so it is checked here for loading alone. Run by plugkit's check harness
+// applied, at Mix 0% so the repeats stay out of the measure. The Sidechain only keys Duck and Gate on the repeats, which
+// Mix 0% keeps out of the measure, so it is checked here for loading alone (tests/engine/DuckGateTest.cpp keys them). Run by plugkit's check harness
 // (validate), which looks for it as delay1_sidechain_routing_check. Adapted from comp1's
 // tests/host/SidechainRoutingCheck.cpp (comp1 at 1b33045).
 //

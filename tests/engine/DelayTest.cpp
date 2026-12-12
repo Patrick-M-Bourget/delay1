@@ -416,3 +416,22 @@ TEST_CASE ("Every Note Value has an index, and the index gives it back")
     for (int index = 0; index < delay1::noteValueCount; ++index)
         CHECK (delay1::noteValueIndex (delay1::noteValueAt (index)) == index);
 }
+
+TEST_CASE ("The echo tap reads the echoes' peak before Mix, and a read resets it")
+{
+    delay1::Engine engine;
+    auto settings = plain (10.0);
+    settings.mix = 0.0; // the echoes go unheard, and the tap still reads them
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+    CHECK (engine.readEchoPeak() == 0.0f);
+    const int length = 4800;
+    Channels audio { plugkit::test::impulse (length, 10), plugkit::test::impulse (length, 10) };
+    play (engine, audio);
+    // The impulse's one echo, at full level, 10 ms on: nothing of it reaches the output at Mix 0, which plays only the
+    // impulse itself.
+    CHECK (std::abs (engine.readEchoPeak() - 1.0f) < 1.0e-3f);
+    for (const auto& channel : audio)
+        CHECK (std::all_of (channel.begin() + 11, channel.end(), [] (float s) { return std::abs (s) < 1.0e-6f; }));
+    CHECK (engine.readEchoPeak() == 0.0f);
+}

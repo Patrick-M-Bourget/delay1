@@ -33,6 +33,7 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
     sampleRate = newSampleRate;
     channels = std::clamp (numChannels, 1, maxChannels);
     line.prepare (channels, lineSeconds, sampleRate);
+    echoPeak.store (0.0f, std::memory_order_relaxed);
     for (auto& stage : stages)
         stage.prepare (sampleRate);
     wowLfo.prepare (sampleRate, maxChannels);
@@ -216,6 +217,7 @@ void Engine::processPiece (AudioBlock main)
     dryWet.split ({ main.channels, main.numChannels, main.numSamples }, false);
 
     const auto route = routing();
+    float piecePeak = 0.0f;
     for (int i = 0; i < main.numSamples; ++i)
     {
         const double fb = feedback.next();
@@ -235,6 +237,8 @@ void Engine::processPiece (AudioBlock main)
             staged[c] = static_cast<double> (stages[c].process (echoes[c]));
         }
         wowLfo.advance();
+        for (int ch = 0; ch < channels; ++ch)
+            piecePeak = std::max (piecePeak, std::abs (echoes[static_cast<std::size_t> (ch)]));
 
         // What goes back: the staged echo at Feedback, or, while Freeze holds, the echo as it is at 100%; between the
         // two while Freeze fades in or out.
@@ -288,6 +292,12 @@ void Engine::processPiece (AudioBlock main)
     }
 
     dryWet.sum (main);
+
+    // The echo tap: raised to this piece's peak, unless a reader has yet to take a higher one.
+    float held = echoPeak.load (std::memory_order_relaxed);
+    while (piecePeak > held && ! echoPeak.compare_exchange_weak (held, piecePeak, std::memory_order_relaxed))
+    {
+    }
 
     for (int i = 0; i < main.numSamples; ++i)
     {

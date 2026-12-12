@@ -1,0 +1,689 @@
+// The editor's body: the controls up front and in the advanced row, each on its host parameter and titled for a screen
+// reader; the Time knob following Sync and Dual's channel; the footer's chips; Show advanced and the visualizer's view,
+// kept with the session but in no Preset and no undo step; Spread greyed outside Single and the Gate reading Off while
+// off; the Key meter's Gate Threshold line; the visualizer's drags (Time and Feedback in Trail; Time, Feedback and Width
+// in Field); its missing-Sidechain message; the level feed; Tap; Freeze's light; and the snapshots.
+
+#include "Parameters.h"
+#include "PluginEditor.h"
+#include "TemporaryProcessor.h"
+#include "delay1/Tap.h"
+#include "plugkit/test/EditorHarness.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+using Catch::Matchers::WithinAbs;
+using Editor = harness::OpenEditor<host::TemporaryProcessor>;
+namespace ids = delay1::parameters;
+using View = delay1::PluginProcessor::View;
+
+namespace
+{
+
+delay1::PluginEditor& editorOf (Editor& host) { return dynamic_cast<delay1::PluginEditor&> (*host.editor); }
+delay1::Body& bodyOf (Editor& host) { return editorOf (host).body(); }
+
+// A Note Value's choice, as its host parameter holds it.
+int noteIndex (plugkit::NoteLength length, plugkit::NoteFeel feel = plugkit::NoteFeel::straight)
+{
+    return delay1::noteValueIndex ({ length, feel });
+}
+float noteChoice (plugkit::NoteLength length, plugkit::NoteFeel feel = plugkit::NoteFeel::straight)
+{
+    return static_cast<float> (noteIndex (length, feel));
+}
+
+// A press and a release at the centre of target, as the mouse makes them (Button's own are protected).
+void click (juce::Component& target)
+{
+    const auto at = target.getLocalBounds().toFloat().getCentre();
+    target.mouseDown (harness::mouseEvent (target, at, juce::ModifierKeys::leftButtonModifier, at));
+    target.mouseUp (harness::mouseEvent (target, at, {}, at));
+}
+
+// A drag on target from one point to another: one press, one move and one release.
+void drag (juce::Component& target, juce::Point<float> from, juce::Point<float> to)
+{
+    target.mouseDown (harness::mouseEvent (target, from, juce::ModifierKeys::leftButtonModifier, from));
+    target.mouseDrag (harness::mouseEvent (target, to, juce::ModifierKeys::leftButtonModifier, from));
+    target.mouseUp (harness::mouseEvent (target, to, {}, from));
+}
+
+// Plays seconds of hits into the main input as a host would, block by block: every 0.5 s a 440 Hz tone at -6 dBFS that
+// dies away over a tenth of a second, with a 60 Hz tone at sidechain (a gain) on the Sidechain. Each 20 ms block lets
+// the editor's tick take the level feed as it comes.
+void playHits (Editor& host, double seconds, double sidechain = 0.0)
+{
+    constexpr int block = 960;
+    host.processor.prepareToPlay (48000.0, block);
+    const int mainChannels = host.processor.getMainBusNumInputChannels();
+    const int keyChannels = host.processor.getChannelCountOfBus (true, 1);
+    juce::AudioBuffer<float> buffer (std::max (host.processor.getTotalNumInputChannels(), host.processor.getTotalNumOutputChannels()), block);
+    juce::MidiBuffer midi;
+    for (int b = 0, n = 0; b < static_cast<int> (seconds * 50.0); ++b)
+    {
+        buffer.clear();
+        for (int i = 0; i < block; ++i, ++n)
+        {
+            const double t = n / 48000.0;
+            const double hit = 0.5 * std::exp (-std::fmod (t, 0.5) / 0.1) * std::sin (2.0 * std::numbers::pi * 440.0 * t);
+            const double key = sidechain * std::sin (2.0 * std::numbers::pi * 60.0 * t);
+            for (int ch = 0; ch < mainChannels; ++ch)
+                buffer.setSample (ch, i, static_cast<float> (hit));
+            for (int ch = 0; ch < keyChannels; ++ch)
+                buffer.setSample (mainChannels + ch, i, static_cast<float> (key));
+        }
+        host.processor.processBlock (buffer, midi);
+        host.settle (20);
+    }
+}
+
+// Closes the editor and opens a new one on the same processor, as a host does.
+void reopen (Editor& host)
+{
+    host.editor.reset (host.processor.createEditor());
+    host.editor->addToDesktop (0);
+    host.editor->setVisible (true);
+    host.settle();
+}
+
+juce::MemoryBlock savedSession (juce::AudioProcessor& processor)
+{
+    juce::MemoryBlock state;
+    processor.getStateInformation (state);
+    return state;
+}
+
+// Takes the Sidechain away, as a host with none connected does.
+void removeSidechain (Editor& host)
+{
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add (juce::AudioChannelSet::stereo());
+    layout.inputBuses.add (juce::AudioChannelSet::disabled());
+    layout.outputBuses.add (juce::AudioChannelSet::stereo());
+    REQUIRE (host.processor.setBusesLayout (layout));
+}
+
+// The window at its default size, at 100%, for check.sh screens (DELAY1_SCREENS).
+void writeShot (Editor& host, const juce::String& name)
+{
+    host.settleAnimations();
+    harness::writeSnapshot (*host.editor, name, {}, 1.0f);
+}
+
+} // namespace
+
+TEST_CASE ("Up front: Time, Feedback and Mix, Color, Duck & Gate, Tap, Freeze and Show advanced, each titled and with its hint")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    for (const auto* title : { "Note Value Left", "Feedback", "Mix", "Tone", "Drive", "Wow", "Duck", "Gate Threshold" })
+    {
+        CAPTURE (title);
+        host.showing<staple::Knob> (title);
+    }
+    for (const auto* title : { "Sync", "Tap", "Freeze", "Show advanced", "Gate", "View", "Trail", "Field", "Key Level", "Style",
+                               "Delay Mode", "Key Source" })
+    {
+        CAPTURE (title);
+        host.showing<juce::Component> (title);
+    }
+    CHECK (body.timeControl().hintText() == "Echo spacing");
+    CHECK (body.feedbackControl().hintText() == "How many repeats");
+    CHECK (body.mixControl().hintText() == "How loud the echoes are");
+    CHECK (body.labelledKnob (ids::toneId).hintText() == "Dark to bright");
+    CHECK (body.labelledKnob (ids::driveId).hintText() == "Grit");
+    CHECK (body.labelledKnob (ids::wowId).hintText() == "Wobble");
+    CHECK (body.labelledKnob (ids::duckId).hintText() == "Dip while you play");
+    CHECK (body.labelledKnob (ids::gateThresholdId).hintText() == "Stop with the key");
+    // The defaults read as the spec has them.
+    CHECK (body.timeControl().valueText() == "1/8 dotted");
+    CHECK (body.feedbackControl().valueText() == "40%");
+    CHECK (body.mixControl().valueText() == "30%");
+    CHECK (body.labelledKnob (ids::toneId).valueText() == "6 kHz");
+    CHECK (body.stateText() == "Echoing");
+    // The advanced row waits for Show advanced, and Dual's Left and Right switch for Dual.
+    for (const auto* id : { ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId, ids::gateReleaseId })
+    {
+        CAPTURE (id);
+        CHECK_FALSE (body.labelledKnob (id).isShowing());
+    }
+    CHECK_FALSE (body.timeChangeSwitch().isShowing());
+    CHECK_FALSE (body.channelSwitch().isShowing());
+    // The visualizer fills the top, the Key and Output meters at its right, the slab under them; the view switch sits
+    // in the visualizer.
+    CHECK (body.visualizer().getBottom() <= body.controlSlab().getY());
+    CHECK (body.keyMeter().getX() >= body.visualizer().getRight());
+    CHECK (body.outputMeter().getX() >= body.keyMeter().getRight());
+    CHECK (body.visualizer().getBounds().contains (body.viewSwitch().getBounds()));
+}
+
+TEST_CASE ("Every knob moves its own host parameter, the advanced row's too, and the buttons and Time Change theirs")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    body.setExpanded (true);
+    host.settle();
+    for (const auto* id : { ids::feedbackId, ids::mixId, ids::toneId, ids::driveId, ids::wowId, ids::duckId, ids::gateThresholdId,
+                            ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId, ids::gateReleaseId, ids::noteLeftId })
+    {
+        CAPTURE (id);
+        auto& knob = host.showing<staple::Knob> (host.parameter (id).getName (64));
+        knob.setValue (knob.getMinimum(), juce::sendNotificationSync);
+        CHECK_THAT (host.parameter (id).getValue(), WithinAbs (0.0, 1.0e-6));
+        knob.setValue (knob.getMaximum(), juce::sendNotificationSync);
+        CHECK_THAT (host.parameter (id).getValue(), WithinAbs (1.0, 1.0e-6));
+    }
+    for (const auto* title : { "Time Change", "By Style", "Glide", "Jump" })
+    {
+        CAPTURE (title);
+        host.showing<juce::Component> (title);
+    }
+    click (body.syncButton());
+    CHECK (host.value (ids::syncId) < 0.5f);
+    click (body.gateButton());
+    CHECK (host.value (ids::gateId) > 0.5f);
+    click (body.freezeButton());
+    CHECK (host.value (ids::freezeId) > 0.5f);
+    const int steps = host.processor.session().editHistory().undoSteps();
+    click (body.timeChangeSwitch().segment (2));
+    CHECK (juce::roundToInt (host.value (ids::timeChangeId)) == static_cast<int> (delay1::TimeChange::jump));
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+}
+
+TEST_CASE ("The Time knob sets the Note Value while Sync is on, the time in ms while off, and in Dual the channel picked")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& knob = body.timeControl().knob();
+    CHECK (body.timeParameterId() == ids::noteLeftId);
+    CHECK (knob.getTitle() == "Note Value Left");
+    host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::quarter));
+    host.settleUntil ([&] { return body.timeControl().valueText() == "1/4"; });
+    CHECK (body.timeControl().valueText() == "1/4");
+
+    host.set (ids::syncId, 0.0f);
+    host.settleUntil ([&] { return body.timeParameterId() == ids::timeLeftId; });
+    CHECK (knob.getTitle() == "Time Left");
+    host.set (ids::timeLeftId, 500.0f);
+    host.settleUntil ([&] { return body.timeControl().valueText() == "500 ms"; });
+    CHECK (body.timeControl().valueText() == "500 ms");
+    knob.setValue (knob.getMinimum(), juce::sendNotificationSync);
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (1.0, 1.0e-3));
+
+    // Dual: the Left and Right switch shows under the knob, and Right sets Time Right.
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::dual));
+    host.settleUntil ([&] { return body.channelSwitch().isShowing(); });
+    REQUIRE (body.channelSwitch().isShowing());
+    CHECK (body.channelSwitch().segment (1).getTitle() == "Right");
+    click (body.channelSwitch().segment (1));
+    host.settle();
+    CHECK (body.timeParameterId() == ids::timeRightId);
+    CHECK (knob.getTitle() == "Time Right");
+    knob.setValue (knob.getMaximum(), juce::sendNotificationSync);
+    CHECK_THAT (host.value (ids::timeRightId), WithinAbs (4000.0, 0.1));
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (1.0, 1.0e-3));
+    // Out of Dual, it sets Left's again.
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
+    host.settleUntil ([&] { return ! body.channelSwitch().isShowing(); });
+    CHECK (body.timeParameterId() == ids::timeLeftId);
+}
+
+TEST_CASE ("The Style chip chooses the Style with its Low Cut and Tone as one undo step; the Stereo and Key chips pick theirs")
+{
+    Editor host;
+    auto& footer = editorOf (host).footer();
+    host.settle();
+    CHECK (footer.styleChip().getButtonText() == "Style: Tape");
+    CHECK (footer.stereoChip().getButtonText() == "Stereo: Single");
+    CHECK (footer.keyChip().getButtonText() == "Key: Input");
+    host.set (ids::toneId, 15000.0f);
+    const int steps = host.processor.session().editHistory().undoSteps();
+    footer.styleChip().pick (static_cast<int> (delay1::Style::loFi));
+    const auto voicing = delay1::voicing (delay1::Style::loFi);
+    const auto held = host.processor.heldSettings();
+    CHECK (held.style == delay1::Style::loFi);
+    CHECK_THAT (held.lowCutHz, WithinAbs (voicing.lowCutHz, 0.5));
+    CHECK_THAT (held.toneHz, WithinAbs (voicing.toneHz, 0.5));
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+    host.settleUntil ([&] { return footer.styleChip().getButtonText() == "Style: Lo-Fi"; });
+    CHECK (footer.styleChip().getButtonText() == "Style: Lo-Fi");
+
+    footer.stereoChip().pick (static_cast<int> (delay1::DelayMode::pingPong));
+    footer.keyChip().pick (static_cast<int> (delay1::KeySource::sidechain));
+    host.settleUntil ([&] { return footer.keyChip().getButtonText() == "Key: Sidechain"; });
+    CHECK (host.processor.heldSettings().delayMode == delay1::DelayMode::pingPong);
+    CHECK (host.processor.heldSettings().keySource == delay1::KeySource::sidechain);
+    CHECK (footer.stereoChip().getButtonText() == "Stereo: Ping-Pong");
+    CHECK (footer.keyChip().getButtonText() == "Key: Sidechain");
+}
+
+TEST_CASE ("Show advanced opens the advanced row above the main row; it stays as the editor reopens, is saved with the session, and is in no Preset or undo step")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    const auto mainRowTop = [&] { return bodyOf (host).getLocalArea (&bodyOf (host).timeControl(), bodyOf (host).timeControl().getLocalBounds()).getY(); };
+    const int topBefore = mainRowTop();
+    const int pictureHeight = body.visualizer().getHeight();
+    const int steps = host.processor.session().editHistory().undoSteps();
+    click (body.expandButton());
+    host.settle();
+    CHECK (body.isExpanded());
+    CHECK (host.processor.expandedView());
+    CHECK (body.expandButton().getButtonText() == "Hide advanced");
+    CHECK (host.processor.session().editHistory().undoSteps() == steps);
+    for (const auto* id : { ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId, ids::gateReleaseId })
+    {
+        CAPTURE (id);
+        auto& k = body.labelledKnob (id);
+        CHECK (k.isShowing());
+        CHECK (k.getBottom() <= mainRowTop());
+    }
+    CHECK (body.labelledKnob (ids::lowCutId).hintText() == "Thin the echoes");
+    CHECK (body.labelledKnob (ids::feelId).hintText() == "Push or drag");
+    CHECK (body.labelledKnob (ids::widthId).hintText() == "Stereo size");
+    CHECK (body.labelledKnob (ids::gateReleaseId).hintText() == "How fast it closes");
+    CHECK (body.timeChangeSwitch().isShowing());
+    // The slab grows up into the visualizer; the main row stays where it was.
+    CHECK (body.visualizer().getHeight() < pictureHeight);
+    CHECK (std::abs (mainRowTop() - topBefore) <= 1);
+
+    reopen (host);
+    CHECK (bodyOf (host).isExpanded());
+    CHECK (bodyOf (host).labelledKnob (ids::widthId).isShowing());
+
+    // Saved with the session: a new instance restored from it opens with the row.
+    const auto session = savedSession (host.processor);
+    {
+        host::TemporaryProcessor other;
+        CHECK_FALSE (other.expandedView());
+        other.setStateInformation (session.getData(), static_cast<int> (session.getSize()));
+        CHECK (other.expandedView());
+    }
+    // In no Preset: a Preset holds the parameters alone, and loading one leaves the row as it is.
+    const auto preset = host.processor.session().presetState();
+    CHECK_FALSE (preset.hasProperty ("advanced"));
+    CHECK_FALSE (preset.hasProperty ("view"));
+    host::TemporaryProcessor closed;
+    const auto closedPreset = closed.session().presetState();
+    REQUIRE (host.processor.session().loadPreset (closedPreset, "Test"));
+    host.settle();
+    CHECK (bodyOf (host).isExpanded());
+}
+
+TEST_CASE ("The Trail and Field switch picks the view, which stays as the editor reopens and is saved with the session, in no undo step")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    CHECK (body.view() == View::trail);
+    CHECK (body.viewSwitch().chosen() == 0);
+    const int steps = host.processor.session().editHistory().undoSteps();
+    click (body.viewSwitch().segment (1));
+    host.settle();
+    CHECK (host.processor.view() == View::field);
+    CHECK (body.visualizer().view() == View::field);
+    CHECK (body.viewSwitch().chosen() == 1);
+    CHECK (host.processor.session().editHistory().undoSteps() == steps);
+
+    reopen (host);
+    CHECK (bodyOf (host).view() == View::field);
+    CHECK (bodyOf (host).viewSwitch().chosen() == 1);
+
+    const auto session = savedSession (host.processor);
+    {
+        host::TemporaryProcessor other;
+        CHECK (other.view() == View::trail);
+        other.setStateInformation (session.getData(), static_cast<int> (session.getSize()));
+        CHECK (other.view() == View::field);
+    }
+    // A session restored while the editor is open switches it back.
+    {
+        host::TemporaryProcessor other;
+        const auto trail = savedSession (other);
+        host.processor.setStateInformation (trail.getData(), static_cast<int> (trail.getSize()));
+    }
+    host.settleUntil ([&] { return bodyOf (host).viewSwitch().chosen() == 0; });
+    CHECK (bodyOf (host).view() == View::trail);
+    CHECK (bodyOf (host).visualizer().view() == View::trail);
+}
+
+TEST_CASE ("Spread is greyed and marked Single only outside Single")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    body.setExpanded (true);
+    host.set (ids::spreadId, 10.0f);
+    host.settle();
+    auto& spread = body.labelledKnob (ids::spreadId);
+    CHECK (spread.knob().isEnabled());
+    CHECK (spread.valueText() == "10 ms");
+    for (const auto mode : { delay1::DelayMode::dual, delay1::DelayMode::pingPong })
+    {
+        CAPTURE (delay1::delayModeName (mode));
+        host.set (ids::delayModeId, static_cast<float> (mode));
+        host.settleUntil ([&] { return ! spread.knob().isEnabled(); });
+        CHECK_FALSE (spread.knob().isEnabled());
+        CHECK (spread.hintText() == "Single only");
+        CHECK (spread.valueText() == "Off");
+    }
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::single));
+    host.settleUntil ([&] { return spread.knob().isEnabled(); });
+    CHECK (spread.knob().isEnabled());
+    CHECK (spread.hintText() != "Single only");
+    CHECK (spread.valueText() == "10 ms");
+}
+
+TEST_CASE ("The Gate knob reads Off while the Gate is off; on, it reads Gate Threshold, a red line on the Key meter")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    auto& gate = body.labelledKnob (ids::gateThresholdId);
+    CHECK (gate.valueText() == "Off");
+    CHECK_FALSE (body.gateButton().getToggleState());
+    CHECK_FALSE (body.keyMeter().thresholdY().has_value());
+    host.set (ids::gateId, 1.0f);
+    host.settleUntil ([&] { return body.gateButton().getToggleState(); });
+    CHECK (gate.valueText() == juce::String::fromUTF8 ("\xe2\x88\x92") + "40 dB");
+    REQUIRE (body.keyMeter().thresholdY().has_value());
+    // -40 dBFS on the meter's 60 dB scale: a third of the way up.
+    const auto bar = body.keyMeter().barArea();
+    CHECK_THAT (*body.keyMeter().thresholdY(), WithinAbs (bar.getBottom() - bar.getHeight() / 3.0f, 0.01));
+}
+
+TEST_CASE ("Dragging the Key meter's Gate Threshold line moves it, one undo step")
+{
+    Editor host;
+    host.set (ids::gateId, 1.0f);
+    host.settle();
+    auto& meter = bodyOf (host).keyMeter();
+    REQUIRE (meter.thresholdY().has_value());
+    const juce::Point<float> from { meter.barArea().getCentreX(), *meter.thresholdY() };
+    CHECK (meter.hitTest (juce::roundToInt (from.x), juce::roundToInt (from.y)));
+    CHECK_FALSE (meter.hitTest (juce::roundToInt (from.x), juce::roundToInt (from.y) + 20));
+    const int steps = host.processor.session().editHistory().undoSteps();
+    drag (meter, from, from.translated (0.0f, -meter.barArea().getHeight() / 6.0f)); // 10 dB up
+    CHECK_THAT (host.value (ids::gateThresholdId), WithinAbs (-30.0, 0.5));
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+}
+
+TEST_CASE ("In Trail, dragging the first echo sideways sets Time: to a Note Value while Sync is on, else in ms")
+{
+    Editor host;
+    auto& picture = bodyOf (host).visualizer();
+    host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::quarter));
+    host.settle();
+    CHECK (picture.timeReadout() == juce::String::fromUTF8 ("1/4 \xc2\xb7 500 ms"));
+    const auto from = picture.firstEchoHandle();
+    CHECK (picture.hitTest (juce::roundToInt (from.x), juce::roundToInt (from.y)));
+    // At 120 BPM the first echo stands 0.5 s along; 0.52 s further on is nearest a half note (1 s).
+    const float perSecond = (from.x - picture.plotArea().getX()) / 0.5f;
+    const int steps = host.processor.session().editHistory().undoSteps();
+    drag (picture, from, from.translated (perSecond * 0.52f, 0.0f));
+    CHECK (juce::roundToInt (host.value (ids::noteLeftId)) == noteIndex (plugkit::NoteLength::half));
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+    host.settle();
+    CHECK (picture.timeReadout() == juce::String::fromUTF8 ("1/2 \xc2\xb7 1.00 s"));
+
+    // Sync off: the time in ms, as dragged.
+    host.set (ids::syncId, 0.0f);
+    host.set (ids::timeLeftId, 400.0f);
+    host.settle();
+    const auto at = picture.firstEchoHandle();
+    const float perMs = (at.x - picture.plotArea().getX()) / 400.0f;
+    drag (picture, at, at.translated (perMs * 123.0f, 0.0f));
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (523.0, 3.0));
+    host.settle();
+    CHECK (picture.timeReadout().endsWith (" ms"));
+}
+
+TEST_CASE ("In Trail, dragging the tail up raises Feedback and down lowers it, one undo step each, and a double-click resets it")
+{
+    Editor host;
+    auto& picture = bodyOf (host).visualizer();
+    host.settle();
+    CHECK (picture.feedbackReadout() == "Feedback 40%");
+    const auto from = picture.tailHandle();
+    CHECK (picture.hitTest (juce::roundToInt (from.x), juce::roundToInt (from.y)));
+    const int steps = host.processor.session().editHistory().undoSteps();
+    // The view's height is the whole range, 0 to 200%: a tenth of it up is 20% more.
+    drag (picture, from, from.translated (0.0f, -picture.plotArea().getHeight() / 10.0f));
+    CHECK_THAT (host.value (ids::feedbackId), WithinAbs (60.0, 1.0));
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+    host.settle();
+    const auto at = picture.tailHandle();
+    drag (picture, at, at.translated (0.0f, picture.plotArea().getHeight() / 5.0f));
+    CHECK_THAT (host.value (ids::feedbackId), WithinAbs (20.0, 1.5));
+    host.settle();
+    CHECK (picture.feedbackReadout() == "Feedback " + juce::String (juce::roundToInt (host.value (ids::feedbackId))) + "%");
+    picture.mouseDoubleClick (harness::mouseEvent (picture, picture.tailHandle(), juce::ModifierKeys::leftButtonModifier));
+    CHECK_THAT (host.value (ids::feedbackId), WithinAbs (40.0, 0.01));
+}
+
+TEST_CASE ("The visualizer draws more echoes with more Feedback, and holds every one under Freeze, the state light reading Frozen")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& picture = body.visualizer();
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
+    host.set (ids::feedbackId, 20.0f);
+    host.settle();
+    const int few = picture.echoCount();
+    host.set (ids::feedbackId, 80.0f);
+    host.settle();
+    CHECK (picture.echoCount() > few);
+
+    host.set (ids::feedbackId, 20.0f);
+    host.set (ids::freezeId, 1.0f);
+    host.settleUntil ([&] { return body.stateText() == "Frozen"; });
+    CHECK (body.stateText() == "Frozen");
+    CHECK (body.freezeButton().getToggleState());
+    CHECK (picture.echoCount() > few);
+    host.set (ids::freezeId, 0.0f);
+    host.settleUntil ([&] { return body.stateText() == "Echoing"; });
+    CHECK (body.stateText() == "Echoing");
+}
+
+TEST_CASE ("In Field, dragging the first echo farther sets a longer Time, the farthest echo sets Feedback, and the edge arrows set Width")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    click (body.viewSwitch().segment (1));
+    host.set (ids::syncId, 0.0f);
+    host.set (ids::timeLeftId, 300.0f);
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
+    host.settle();
+    auto& picture = body.visualizer();
+    REQUIRE (picture.view() == View::field);
+    const auto first = picture.firstEchoHandle();
+    CHECK (picture.hitTest (juce::roundToInt (first.x), juce::roundToInt (first.y)));
+    drag (picture, first, first.translated (0.0f, -30.0f)); // up the floor: farther
+    CHECK (host.value (ids::timeLeftId) > 330.0f);
+    host.settle();
+    const auto farther = picture.firstEchoHandle();
+    drag (picture, farther, farther.translated (0.0f, 30.0f));
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (300.0, 15.0));
+
+    host.settle();
+    const auto tail = picture.tailHandle();
+    CHECK (picture.hitTest (juce::roundToInt (tail.x), juce::roundToInt (tail.y)));
+    drag (picture, tail, tail.translated (0.0f, -picture.plotArea().getHeight() / 10.0f));
+    CHECK_THAT (host.value (ids::feedbackId), WithinAbs (60.0, 1.0));
+
+    // Width, at its 100% default: the right arrow dragged half its throw inwards narrows it to 50%, and the left a
+    // quarter outwards widens it to 75%.
+    host.settle();
+    CHECK (picture.widthReadout() == "Width 100%");
+    const float throw_ = picture.plotArea().getWidth() * 0.35f;
+    const auto right = picture.widthArrow (true);
+    CHECK (picture.hitTest (juce::roundToInt (right.x), juce::roundToInt (right.y)));
+    drag (picture, right, right.translated (-throw_ * 0.5f, 0.0f));
+    CHECK_THAT (host.value (ids::widthId), WithinAbs (50.0, 1.0));
+    host.settle();
+    const auto left = picture.widthArrow (false);
+    drag (picture, left, left.translated (-throw_ * 0.25f, 0.0f));
+    CHECK_THAT (host.value (ids::widthId), WithinAbs (75.0, 1.0));
+}
+
+TEST_CASE ("With Key on Sidechain and no Sidechain connected, the visualizer says so")
+{
+    Editor host;
+    auto& picture = bodyOf (host).visualizer();
+    host.settle();
+    CHECK (picture.message().isEmpty());
+    host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::sidechain));
+    host.settleUntil ([&] { return picture.message().isNotEmpty(); });
+    CHECK (picture.message() == "No sidechain connected. Send one from your DAW, or set Key to Input.");
+    // Once something arrives on the Sidechain, it is connected.
+    playHits (host, 0.2, 0.5);
+    host.settleUntil ([&] { return picture.message().isEmpty(); });
+    CHECK (picture.message().isEmpty());
+
+    // With no Sidechain bus at all, it isn't, whatever plays, and the Key meter reads nothing.
+    host.editor.reset();
+    removeSidechain (host);
+    reopen (host);
+    playHits (host, 0.2, 0.5);
+    CHECK (juce::String (bodyOf (host).visualizer().message()) == delay1::Visualizer::missingSidechainText);
+    CHECK (bodyOf (host).keyMeter().shownDb() < -59.0);
+    host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::input));
+    host.settleUntil ([&] { return bodyOf (host).visualizer().message().isEmpty(); });
+    CHECK (bodyOf (host).visualizer().message().isEmpty());
+}
+
+TEST_CASE ("The level feed: the input's peak, the key's (the input, or the Sidechain on Key Source Sidechain), and the Key meter shows it")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    playHits (host, 0.6);
+    CHECK (body.keyMeter().shownDb() > -20.0);
+    CHECK (body.keyMeter().shownDb() < 0.0);
+
+    // The processor's feed, read directly once the editor no longer reads it.
+    host.editor.reset();
+    host.processor.readLevels();
+    juce::AudioBuffer<float> buffer (4, 960);
+    juce::MidiBuffer midi;
+    buffer.clear();
+    for (int i = 0; i < 960; ++i)
+    {
+        buffer.setSample (0, i, 0.25f);
+        buffer.setSample (1, i, 0.25f);
+        buffer.setSample (2, i, 0.05f); // the Sidechain
+    }
+    host.processor.processBlock (buffer, midi);
+    auto levels = host.processor.readLevels();
+    CHECK_THAT (levels.inputDb, WithinAbs (-12.04, 0.05));
+    CHECK_THAT (levels.keyDb, WithinAbs (-12.04, 0.05));
+    host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::sidechain));
+    for (int ch = 0; ch < 2; ++ch)
+        buffer.clear (ch, 0, 960);
+    for (int i = 0; i < 960; ++i)
+        buffer.setSample (2, i, 0.05f);
+    host.processor.processBlock (buffer, midi);
+    levels = host.processor.readLevels();
+    CHECK_THAT (levels.keyDb, WithinAbs (-26.02, 0.05));
+    // A read takes them: the next one, with nothing played, is at the floor.
+    levels = host.processor.readLevels();
+    CHECK (levels.inputDb <= plugkit::levelFloorDb);
+    CHECK (levels.keyDb <= plugkit::levelFloorDb);
+}
+
+TEST_CASE ("Tap sets the time between taps on both channels: in ms with Sync off, the nearest Note Value with it on, one undo step")
+{
+    Editor host;
+    auto& processor = host.processor;
+    host.set (ids::syncId, 0.0f);
+    host.set (ids::timeRightId, 100.0f);
+    const int steps = processor.session().editHistory().undoSteps();
+    processor.tap (10.0);
+    CHECK (processor.session().editHistory().undoSteps() == steps);
+    processor.tap (10.48);
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (480.0, 0.1));
+    CHECK_THAT (host.value (ids::timeRightId), WithinAbs (480.0, 0.1));
+    CHECK (processor.session().editHistory().undoSteps() == steps + 1);
+
+    host.set (ids::syncId, 1.0f);
+    host.set (ids::noteRightId, noteChoice (plugkit::NoteLength::sixteenth));
+    processor.tap (10.98); // 0.49 s on average, at 120 BPM: a quarter note
+    CHECK (juce::roundToInt (host.value (ids::noteLeftId)) == noteIndex (plugkit::NoteLength::quarter));
+    CHECK (juce::roundToInt (host.value (ids::noteRightId)) == noteIndex (plugkit::NoteLength::quarter));
+
+    // The Tap button taps.
+    auto& tap = bodyOf (host).tapButton();
+    CHECK (tap.getTitle() == "Tap");
+    const int before = processor.session().editHistory().undoSteps();
+    click (tap);
+    CHECK (processor.session().editHistory().undoSteps() >= before);
+}
+
+TEST_CASE ("The editor's snapshots: Trail, advanced, Field, Field frozen on Lo-Fi, Ping-Pong with the Gate, a missing Sidechain")
+{
+    Editor host;
+    auto& footer = editorOf (host).footer();
+    // A vocal throw: 1/4 at 120 BPM, Feedback 35%, Mix 35%, Tone 4 kHz, Drive 2 dB, Wow 15%, Duck 60%, Ping-Pong.
+    host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::quarter));
+    host.set (ids::feedbackId, 35.0f);
+    host.set (ids::mixId, 35.0f);
+    host.set (ids::toneId, 4000.0f);
+    host.set (ids::driveId, 2.0f);
+    host.set (ids::wowId, 15.0f);
+    host.set (ids::duckId, 60.0f);
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
+    playHits (host, 1.6);
+    writeShot (host, "1-trail");
+
+    bodyOf (host).setExpanded (true);
+    playHits (host, 0.6);
+    writeShot (host, "2-trail-advanced");
+    bodyOf (host).setExpanded (false);
+
+    // A lo-fi haze in Field: 1/4 dotted, Feedback 55%, Wow 40%, Tone 3 kHz, no Duck, still Ping-Pong.
+    footer.styleChip().pick (static_cast<int> (delay1::Style::loFi));
+    host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::quarter, plugkit::NoteFeel::dotted));
+    host.set (ids::feedbackId, 55.0f);
+    host.set (ids::wowId, 40.0f);
+    host.set (ids::toneId, 3000.0f);
+    host.set (ids::driveId, 0.0f);
+    host.set (ids::duckId, 0.0f);
+    bodyOf (host).setView (View::field);
+    playHits (host, 1.2);
+    writeShot (host, "3-field");
+    host.set (ids::freezeId, 1.0f);
+    playHits (host, 0.6);
+    writeShot (host, "4-field-frozen-lofi");
+    host.set (ids::freezeId, 0.0f);
+
+    // Gated drums in Trail: Clean, 1/8, Feedback 40%, Mix 40%, Tone 12 kHz, the Gate on at -30 dB, Ping-Pong.
+    bodyOf (host).setView (View::trail);
+    footer.styleChip().pick (static_cast<int> (delay1::Style::clean));
+    host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::eighth));
+    host.set (ids::feedbackId, 40.0f);
+    host.set (ids::mixId, 40.0f);
+    host.set (ids::toneId, 12000.0f);
+    host.set (ids::wowId, 0.0f);
+    host.set (ids::gateId, 1.0f);
+    host.set (ids::gateThresholdId, -30.0f);
+    playHits (host, 1.6);
+    writeShot (host, "5-trail-pingpong-gate");
+
+    // Key on Sidechain with none connected.
+    host.editor.reset();
+    removeSidechain (host);
+    host.set (ids::gateId, 0.0f);
+    host.set (ids::duckId, 40.0f);
+    host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::sidechain));
+    reopen (host);
+    playHits (host, 1.0);
+    CHECK (bodyOf (host).visualizer().message().isNotEmpty());
+    writeShot (host, "6-missing-sidechain");
+}

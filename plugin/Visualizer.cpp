@@ -39,7 +39,6 @@ constexpr int envelopeReach = 4, duckHold = 5, duckRamp = 4, gateReach = 2;
 // Trail's margins around its plot: the switch row above, the L and R labels at its left, the beat ticks below.
 constexpr float marginTop = 46.0f, marginLeft = 34.0f, marginRight = 14.0f, marginBottom = 22.0f;
 
-juce::Font capsFont() { return staple::labelFont().withExtraKerningFactor (size::capsTracking); }
 juce::Font pillFont() { return staple::font (size::fs3, staple::Weight::semiBold); }
 
 double levelDb (double level) { return level > 0.0 ? 20.0 * std::log10 (level) : -1000.0; }
@@ -276,7 +275,7 @@ juce::Colour Visualizer::echoColour (const Echo& echo) const
     // Tone darkens each echo more than the one before: the High Cut works on it again each time round the loop.
     const double darkness = settings.toneHz > 0.0 ? std::clamp (std::log2 (20000.0 / settings.toneHz) / 4.3, 0.0, 1.0) : 0.0;
     const double amount = darkness * std::min (1.0, (echo.number - 1) / 4.0);
-    return palette::amber.interpolatedWith (juce::Colour (0xFF7A4E10), static_cast<float> (amount));
+    return palette::amber.interpolatedWith (colour::curveMainDeep, static_cast<float> (amount));
 }
 
 void Visualizer::paintEcho (juce::Graphics& g, juce::Rectangle<float> shape, juce::Colour c, int number, bool round)
@@ -383,7 +382,7 @@ void Visualizer::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
     // The view's ground: a dark well, icy while Freeze holds.
-    g.setColour (juce::Colours::black.withAlpha (0.22f));
+    g.setColour (colour::shadow.withAlpha (0.22f));
     g.fillRoundedRectangle (bounds, size::r3);
     if (settings.freeze)
     {
@@ -402,7 +401,7 @@ void Visualizer::paint (juce::Graphics& g)
     if (settings.freeze)
     {
         // What Freeze is doing, across the top.
-        g.setFont (capsFont());
+        g.setFont (staple::capsLabelFont());
         g.setColour (palette::ice.withAlpha (0.85f));
         g.drawText (frozenCaption, bounds.withHeight (marginTop - 10.0f).withTrimmedTop (10.0f), juce::Justification::centred, false);
     }
@@ -478,7 +477,7 @@ void Visualizer::paintTrail (juce::Graphics& g)
             g.setColour (teal.withAlpha (0.55f));
             g.fillRect (open.withHeight (2.0f));
         }
-        g.setFont (capsFont());
+        g.setFont (staple::capsLabelFont());
         g.setColour (teal.withAlpha (0.8f));
         g.drawText ("GATE OPENS OVER " + readoutText (ids::gateThresholdId, settings.gateThresholdDb).toUpperCase(),
                     juce::Rectangle<float> (plot.getX() + 8.0f, plot.getBottom() - 18.0f, 260.0f, 16.0f), juce::Justification::centredLeft, false);
@@ -572,7 +571,7 @@ void Visualizer::paintTrail (juce::Graphics& g)
     g.setColour (colour::text3);
     g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
     g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
-    g.setFont (capsFont());
+    g.setFont (staple::capsLabelFont());
     g.drawText (juce::String (delayModeName (settings.delayMode)).toUpperCase(),
                 juce::Rectangle<float> (plot.getRight() - 160.0f, centreY - 20.0f, 156.0f, 16.0f), juce::Justification::centredRight, false);
     g.setFont (staple::font (size::fs2));

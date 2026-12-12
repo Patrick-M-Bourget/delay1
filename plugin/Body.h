@@ -93,7 +93,7 @@ private:
     plugkit::ui::MeterLabel keyLabel { "Key" };
     plugkit::ui::OutputMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
-    ControlSlab slab;
+    ControlSlab slab { ControlSlab::Shape::flat };
     SegmentedSwitch views;
 
     HeroControl timeHero, feedbackHero, mixHero;

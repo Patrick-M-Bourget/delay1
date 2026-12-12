@@ -15,7 +15,11 @@
 //   own channel or, in Ping-Pong, the other. While Freeze holds, the echo goes back as it is, at 100%.
 // - Out: Width on the wet signal, then Mix (plugkit's DryWet), then Output Gain.
 //
-// Duck and the Gate wait on plugkit's wet ducking and wet gate: their settings are in place and change nothing yet.
+// - Duck and the Gate: on the wet signal only, after the loop and before Width, never on what is fed back. Each listens
+//   to the key Key Source picks: the dry input, or the Sidechain (with none connected, Duck doesn't duck and the Gate
+//   stays open). The Gate (plugkit's GateStage, as wetGateSettings plays it) closes the repeats to silence while the
+//   key is under Gate Threshold; plugkit's Ducker lowers them by up to 24 dB (Duck 100%) while the key is loud. At Duck 0
+//   and Gate Off the wet passes bit for bit.
 //
 // The echo tap: readEchoPeak() takes the echoes' peak since the last read, for the editor's visualizer.
 //
@@ -28,10 +32,13 @@
 #include "plugkit/DelayLine.h"
 #include "plugkit/DelayTime.h"
 #include "plugkit/DryWet.h"
+#include "plugkit/Ducker.h"
 #include "plugkit/FeedbackLoop.h"
 #include "plugkit/Lfo.h"
 #include "plugkit/Smoother.h"
 #include "plugkit/Transport.h"
+#include "plugkit/KeySource.h"
+#include "plugkit/WetGate.h"
 
 #include <array>
 #include <atomic>
@@ -79,6 +86,9 @@ public:
     // The time a channel's delay is moving to, in samples, before Wow.
     double targetDelaySamples (int channel) const { return times[static_cast<std::size_t> (channel)].getTarget(); }
 
+    // How far Duck lowers the wet signal at Duck 100%, in dB.
+    static constexpr double fullDuckDb = 24.0;
+
     // The echoes' peak since the last read, over every channel, as read from the line before Width and Mix, so it
     // shows the repeats at any Mix; this read resets it. The audio thread raises it once a piece; one reader thread
     // (the editor's) takes it. Lock-free, allocating nothing.
@@ -88,7 +98,7 @@ private:
     // Hands the current settings and transport to every stage, at once with snap.
     void apply (bool snap);
     // A piece of at most a run, from the run grid's runPosition.
-    void processPiece (AudioBlock main);
+    void processPiece (AudioBlock main, const ConstAudioBlock* sidechain);
     // The settings' delay time for a channel, in samples, before Wow: base, Feel and Spread, held within the line.
     double targetSamples (int channel) const;
     // The loop's routing for the settings and the channels prepared.
@@ -117,6 +127,9 @@ private:
     bool lowCutOn = false, toneOn = false, saturationOn = false;
     plugkit::DryWet dryWet;
     plugkit::Smoother gain;
+    plugkit::dynamics::Ducker ducker;
+    plugkit::dynamics::GateStage wetGate;
+    std::array<std::array<float, plugkit::runSamples>, maxChannels> keyCopy {}; // a piece's dry input, the Input key
     std::atomic<float> echoPeak { 0.0f };
     static_assert (std::atomic<float>::is_always_lock_free);
 };

@@ -121,8 +121,8 @@ struct Settings
     // Low Cut and Tone (the High Cut) in the loop, in Hz; 0 is Off.
     double lowCutHz = 80.0;
     double toneHz = 6000.0;
-    // Duck and the Gate on the repeats, keyed from keySource. In place, waiting on plugkit's wet ducking and wet gate:
-    // they don't change the sound yet.
+    // Duck and the Gate on the repeats, keyed from keySource: Duck lowers them by up to 24 dB while the key is loud, and
+    // the Gate closes them while it is under gateThresholdDb (plugkit's Ducker and wet Gate).
     double duck = 0.0;
     bool gateOn = false;
     double gateThresholdDb = -40.0;

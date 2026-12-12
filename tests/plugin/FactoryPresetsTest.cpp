@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <vector>
 #include <set>
 
 using Catch::Matchers::WithinAbs;
@@ -205,40 +206,50 @@ TEST_CASE ("Each Factory Preset sets the spec's Style, Stereo mode and time, and
 TEST_CASE ("Every Factory Preset plays: echoes come back, finite and bounded, even Runaway")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
-    host::TemporaryProcessor processor;
-    auto& session = processor.session();
-    for (const auto& preset : session.presetLibrary().factoryPresets())
+    // Renders a tone for 40 blocks, then silence, with the preset loaded and Mix at mix (as a share), into out.
+    const auto render = [] (host::TemporaryProcessor& processor, const juce::ValueTree& preset, const juce::String& name, float mixPercent, std::vector<float>& out)
     {
-        CAPTURE (preset.name);
-        REQUIRE (session.loadPreset (preset.preset, preset.name));
+        REQUIRE (processor.session().loadPreset (preset, name));
+        if (mixPercent >= 0.0f)
+            set (processor, ids::mixId, mixPercent);
         processor.prepareToPlay (48000.0, 512);
         const int channels = std::max (processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels());
         juce::AudioBuffer<float> buffer (channels, 512);
         juce::MidiBuffer midi;
-        float wetPeak = 0.0f;
-        bool finite = true;
-        // A short burst of tone, then silence: whatever comes out after it is the echoes.
-        for (int block = 0; block < 400; ++block)
+        out.clear();
+        for (int block = 0; block < 300; ++block)
         {
             buffer.clear();
-            if (block < 4)
+            if (block < 40)
                 for (int ch = 0; ch < 2; ++ch)
                     for (int i = 0; i < 512; ++i)
                         buffer.setSample (ch, i, 0.5f * std::sin (0.06f * static_cast<float> (block * 512 + i)));
             processor.processBlock (buffer, midi);
-            for (int ch = 0; ch < 2; ++ch)
-                for (int i = 0; i < 512; ++i)
-                {
-                    const float s = buffer.getSample (ch, i);
-                    finite = finite && std::isfinite (s);
-                    if (block >= 4) // the burst has stopped: only echoes are left
-                        wetPeak = std::max (wetPeak, std::abs (s));
-                }
+            for (int i = 0; i < 512; ++i)
+                out.push_back (buffer.getSample (0, i));
+        }
+        processor.releaseResources();
+    };
+    host::TemporaryProcessor probe;
+    for (const auto& preset : probe.session().presetLibrary().factoryPresets())
+    {
+        CAPTURE (preset.name);
+        host::TemporaryProcessor withEchoes, dryOnly;
+        std::vector<float> played, dry;
+        render (withEchoes, preset.preset, preset.name, -1.0f, played);
+        const float mix = plainValue (*parameter (withEchoes, ids::mixId)) / 100.0f;
+        render (dryOnly, preset.preset, preset.name, 0.0f, dry);
+        // What the preset plays less its share of the dry signal is Mix times the echoes.
+        float wetPeak = 0.0f;
+        bool finite = true;
+        for (std::size_t i = 0; i < played.size(); ++i)
+        {
+            finite = finite && std::isfinite (played[i]);
+            wetPeak = std::max (wetPeak, std::abs (played[i] - (1.0f - mix) * dry[i]));
         }
         CHECK (finite);
-        CHECK (wetPeak > 1.0e-3f);
+        CHECK (wetPeak > 1.0e-2f);
         CHECK (wetPeak < 4.0f);
-        processor.releaseResources();
     }
 }
 

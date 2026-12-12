@@ -1,7 +1,6 @@
 // The delay itself, from its settings to what it plays: echoes land where Time, Sync, Feel and Spread put them at
 // every sample rate, Ping-Pong bounces, Freeze holds the repeats, the loop stays bounded at any Feedback and Drive, and
-// changing any setting while it plays makes no click. Duck and Gate are in Settings but change nothing until plugkit's
-// wet duck and wet gate are in the plugkit release delay1 pins.
+// changing any setting while it plays makes no click. Duck and the Gate are DuckGateTest.cpp's.
 
 #include "delay1/Engine.h"
 #include "delay1/Tap.h"
@@ -288,27 +287,6 @@ TEST_CASE ("Width 0% plays the repeats in mono; 100% plays them as they are")
     wide.process (std::vector<float*> { impulses[0].data(), impulses[1].data() }.data(), 2, 4000);
     CHECK (loudestAt (impulses[0]) == 1920);
     CHECK (loudestAt (impulses[1]) == 2640);
-}
-
-TEST_CASE ("Duck and Gate change nothing until plugkit's wet duck and gate are in delay1's plugkit release")
-{
-    delay1::Settings settings { .feedback = 0.6, .mix = 0.5 };
-    auto keyed = settings;
-    keyed.duck = 1.0;
-    keyed.gateOn = true;
-    keyed.gateThresholdDb = 0.0;
-    keyed.keySource = delay1::KeySource::sidechain;
-
-    delay1::Engine plainEngine, keyedEngine;
-    plainEngine.setSettings (settings);
-    keyedEngine.setSettings (keyed);
-    plainEngine.prepare (48000.0, 512, 2);
-    keyedEngine.prepare (48000.0, 512, 2);
-    auto a = plugkit::test::noise (2, 48000, 9);
-    auto b = a;
-    play (plainEngine, a);
-    play (keyedEngine, b);
-    CHECK (a == b);
 }
 
 TEST_CASE ("Changing Time jumps with a crossfade in Jump, and glides through the times between in Glide")

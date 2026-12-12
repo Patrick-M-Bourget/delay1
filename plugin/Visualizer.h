@@ -8,7 +8,7 @@
 // is as tall as its level, Feedback to the power of the echo before it; in Ping-Pong the left echoes stand above the
 // centre line and the right ones below it, in Single and Dual each channel's on its own side. Later echoes darken as
 // Tone (the High Cut) works on them. Duck draws a red band along the top and bottom edges, deeper where the key plays
-// (Duck changes nothing yet: the band shows its setting), and the Gate, while on, shades the stretches where the key is
+// (the band shows its setting and the key's level), and the Gate, while on, shades the stretches where the key is
 // over Gate Threshold, where it lets the echoes through. Dragging the first echo sideways sets Time (Left's, the
 // Note Value nearest it while Sync is on, else ms); dragging the tail's handle up or down sets Feedback.
 //

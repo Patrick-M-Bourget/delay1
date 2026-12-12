@@ -4,7 +4,6 @@
 #include "Parameters.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Tokens.h"
-#include "plugkit/ui/staple/controls/HandlePainting.h"
 
 #include <algorithm>
 #include <array>
@@ -27,9 +26,8 @@ constexpr double quietestDb = -48.0;
 constexpr double echoesShown = 5.5, minimumBeats = 4.0;
 constexpr double longestSpan = longestDelaySeconds * echoesShown + 1.0;
 constexpr std::size_t mostReadings = 3200;
-// Field: how deep the first echo sits, and where the horizon is.
+// Field: how deep the first echo sits.
 constexpr double firstDepth = 0.6;
-constexpr float horizonShare = 0.04f;
 // Across the top while Freeze holds.
 const juce::String frozenCaption = juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE ECHOES HOLD UNTIL YOU LET GO");
 // Trail's input picture: how many bins either side its envelope averages over; Duck's band, how many bins it holds
@@ -39,49 +37,91 @@ constexpr int envelopeReach = 4, duckHold = 5, duckRamp = 4, gateReach = 2;
 // Trail's margins around its plot: the switch row above, the L and R labels at its left, the beat ticks below.
 constexpr float marginTop = 46.0f, marginLeft = 34.0f, marginRight = 14.0f, marginBottom = 22.0f;
 
-juce::Font capsFont() { return staple::labelFont().withExtraKerningFactor (size::capsTracking); }
-juce::Font pillFont() { return staple::font (size::fs3, staple::Weight::semiBold); }
+juce::Font capsFont() { return staple::capsLabelFont(); }
 
 double levelDb (double level) { return level > 0.0 ? 20.0 * std::log10 (level) : -1000.0; }
 // A level in dBFS as a share of the picture's 60 dB.
 double share60 (double db) { return std::clamp ((db + 60.0) / 60.0, 0.0, 1.0); }
 
 const juce::String middleDot = juce::String::fromUTF8 (" \xc2\xb7 ");
+
+// The echoes a handle stands on: Left's, or every echo in Ping-Pong, in time order.
+std::vector<Visualizer::Echo> streamOf (const std::vector<Visualizer::Echo>& echoes, DelayMode mode)
+{
+    std::vector<Visualizer::Echo> stream;
+    for (const auto& e : echoes)
+        if (mode == DelayMode::pingPong || e.channel == 0)
+            stream.push_back (e);
+    return stream;
+}
 } // namespace
 
-const char* Visualizer::missingSidechainText = "No sidechain connected. Send one from your DAW, or set Key to Input.";
-
 Visualizer::Visualizer (PluginProcessor& p)
-    : processor (p),
+    : TimeEffectView ("Visualizer", { "Trail", "Field" }),
+      processor (p),
       noteLeft (*p.parameterState().getParameter (ids::noteLeftId)),
       timeLeft (*p.parameterState().getParameter (ids::timeLeftId)),
       feedback (*p.parameterState().getParameter (ids::feedbackId)),
-      width (*p.parameterState().getParameter (ids::widthId))
+      width (*p.parameterState().getParameter (ids::widthId)),
+      history (longestSpan, mostReadings),
+      // Where handles overlap, the one added later takes the press: Time over Feedback, the Width arrows over both.
+      feedbackHandle (addHandle (feedback, "Feedback", Handle::Axis::vertical,
+                                 [this] (double from, float pixels, bool fine) {
+                                     // Up for more: the view's height is the whole range.
+                                     const auto range = feedback.getNormalisableRange();
+                                     const float dy = -pixels * (fine ? 0.25f : 1.0f);
+                                     return static_cast<double> (juce::jlimit (range.start, range.end,
+                                                                               static_cast<float> (from) - dy / std::max (1.0f, plotArea().getHeight()) * (range.end - range.start)));
+                                 })),
+      timeHandle (addHandle (noteLeft, "Time", Handle::Axis::horizontal,
+                             [this] (double from, float pixels, bool fine) { return timeDraggedBy (from, pixels, fine); })),
+      widthLeft (addHandle (width, "Width", Handle::Axis::horizontal,
+                            [this] (double from, float pixels, bool fine) {
+                                const auto range = width.getNormalisableRange();
+                                return plugkit::ui::FieldFloor::widthDraggedBy (from, pixels, fine, false, { range.start, range.end }, plotArea().getWidth() * 0.35f);
+                            })),
+      widthRight (addHandle (width, "Width", Handle::Axis::horizontal, [this] (double from, float pixels, bool fine) {
+          const auto range = width.getNormalisableRange();
+          return plugkit::ui::FieldFloor::widthDraggedBy (from, pixels, fine, true, { range.start, range.end }, plotArea().getWidth() * 0.35f);
+      }))
 {
-    setName ("Visualizer");
-    setTitle ("Visualizer");
-    setOpaque (false);
+    setStateWords ("Echoing", "Frozen");
+    setFrozenCaption (frozenCaption);
+    // The left arrow is the right one's twin: one Width for a screen reader and for Tab.
+    widthLeft.setAccessible (false);
+    widthLeft.setWantsKeyboardFocus (false);
+    for (auto* h : { &feedbackHandle, &timeHandle, &widthLeft, &widthRight })
+    {
+        h->onValueChange = [this] {
+            layOut();
+            repaint();
+        };
+        // A drag holds the span it started with, so the echoes don't rescale under the pointer.
+        h->onGrab = [this] { heldSpan = spanSeconds; };
+        h->onLetGo = [this] {
+            heldSpan.reset();
+            layOut();
+            repaint();
+        };
+    }
     layOut();
 }
 
 Visualizer::~Visualizer() = default;
 
-std::unique_ptr<juce::AccessibilityHandler> Visualizer::createAccessibilityHandler()
-{
-    return createIgnoredAccessibilityHandler (*this);
-}
-
 PluginProcessor::View Visualizer::view() const { return processor.view(); }
+
+void Visualizer::setView (PluginProcessor::View v)
+{
+    TimeEffectView::setView (v == PluginProcessor::View::field ? 1 : 0);
+    layOut();
+    repaint();
+}
 
 void Visualizer::update (const PluginProcessor::Levels& levels, double seconds)
 {
-    for (auto& r : readings)
-        r.age += seconds;
-    readings.push_back ({ 0.0, levels.inputDb, levels.keyDb });
-    while (! readings.empty() && (readings.front().age > longestSpan || readings.size() > mostReadings))
-        readings.erase (readings.begin());
+    history.add (levels.inputDb, levels.keyDb, seconds);
     echoDb = echoBallistics.update (levels.echoDb, seconds);
-    inputDb = inputBallistics.update (levels.inputDb, seconds);
     layOut();
     if (! settings.freeze)
         wobblePhase = std::fmod (wobblePhase + seconds * 2.0 * std::numbers::pi * std::max (0.4, voicing (settings.style).wowRateHz),
@@ -91,11 +131,9 @@ void Visualizer::update (const PluginProcessor::Levels& levels, double seconds)
 
 bool Visualizer::isMoving() const
 {
-    if (inputDb > -70.0 || echoDb > -70.0)
+    if (history.shownInputDb() > -70.0 || echoDb > -70.0)
         return true;
-    return std::any_of (readings.begin(), readings.end(), [this] (const Reading& r) {
-        return r.age <= spanSeconds && (r.inputDb > -60.0 || r.keyDb > -60.0);
-    });
+    return history.hasSound (spanSeconds, -60.0);
 }
 
 // ---- Layout -----------------------------------------------------------------------------------------------------
@@ -110,10 +148,18 @@ juce::Rectangle<float> Visualizer::plotArea() const
     return area;
 }
 
-void Visualizer::resized() { layOut(); }
+void Visualizer::resized()
+{
+    TimeEffectView::resized();
+    floor.setArea (getLocalBounds().toFloat());
+    layOut();
+}
 
 void Visualizer::layOut()
 {
+    if (layingOut)
+        return;
+    const juce::ScopedValueSetter<bool> busy (layingOut, true);
     settings = processor.heldSettings();
     bpm = processor.tempo();
     beatSeconds = 60.0 / bpm;
@@ -146,6 +192,32 @@ void Visualizer::layOut()
         stream (times[0], 0, false);
         stream (times[1], 1, false);
     }
+    // Field: the echo time Trail spaces its span by stands firstDepth deep.
+    floor.setTimeScale (spanSeconds / echoesShown, firstDepth);
+
+    setFrozen (settings.freeze);
+    setMessage (settings.keySource == KeySource::sidechain && ! processor.sidechainConnected() ? juce::String (missingSidechainText) : juce::String());
+    placeHandles();
+}
+
+void Visualizer::placeHandles()
+{
+    const bool field = view() == PluginProcessor::View::field;
+    if (TimeEffectView::view() != (field ? 1 : 0))
+        TimeEffectView::setView (field ? 1 : 0);
+    const auto stream = streamOf (echoes, settings.delayMode);
+    timeHandle.attachTo (settings.sync ? noteLeft : timeLeft);
+    timeHandle.setAxis (field ? Handle::Axis::vertical : Handle::Axis::horizontal);
+    timeHandle.setVisible (! stream.empty());
+    timeHandle.place (firstEchoHandle());
+    feedbackHandle.setVisible (stream.size() > 1);
+    feedbackHandle.place (tailHandle());
+    for (auto* arrow : { &widthLeft, &widthRight })
+    {
+        const bool right = arrow == &widthRight;
+        arrow->setVisible (field);
+        arrow->place (widthArrow (right), floor.widthGrab (right));
+    }
 }
 
 float Visualizer::trailX (double seconds) const
@@ -158,22 +230,6 @@ float Visualizer::barHeight (double level) const
 {
     const float half = plotArea().getHeight() / 2.0f - 10.0f;
     return half * 0.92f * static_cast<float> (std::clamp (1.0 - levelDb (level) / quietestDb, 0.0, 1.0));
-}
-
-double Visualizer::depthScale (double depth) { return 1.0 / (1.0 + depth); }
-
-double Visualizer::depthOf (double seconds) const
-{
-    // The echo time Trail spaces its span by stands firstDepth deep.
-    return firstDepth * seconds / (spanSeconds / echoesShown);
-}
-
-juce::Point<float> Visualizer::fieldPoint (double depth, double pan) const
-{
-    const auto floor = getLocalBounds().toFloat().withTrimmedBottom (8.0f);
-    const float horizon = floor.getY() + horizonShare * floor.getHeight() + 30.0f;
-    const auto s = static_cast<float> (depthScale (depth));
-    return { floor.getCentreX() + static_cast<float> (pan) * floor.getWidth() * 0.46f * s, horizon + (floor.getBottom() - horizon) * s };
 }
 
 double Visualizer::panOf (const Echo& echo) const
@@ -191,23 +247,10 @@ double Visualizer::panOf (const Echo& echo) const
 juce::Point<float> Visualizer::echoPoint (const Echo& echo) const
 {
     if (view() == PluginProcessor::View::field)
-        return fieldPoint (depthOf (echo.seconds), panOf (echo));
+        return floor.point (floor.depthOf (echo.seconds), panOf (echo));
     const float y = plotArea().getCentreY();
     return { trailX (echo.seconds), echo.channel == 0 ? y - barHeight (echo.level) : y + barHeight (echo.level) };
 }
-
-namespace
-{
-// The echoes a handle stands on: Left's, or every echo in Ping-Pong, in time order.
-std::vector<Visualizer::Echo> streamOf (const std::vector<Visualizer::Echo>& echoes, DelayMode mode)
-{
-    std::vector<Visualizer::Echo> stream;
-    for (const auto& e : echoes)
-        if (mode == DelayMode::pingPong || e.channel == 0)
-            stream.push_back (e);
-    return stream;
-}
-} // namespace
 
 juce::Point<float> Visualizer::firstEchoHandle() const
 {
@@ -229,7 +272,7 @@ juce::Point<float> Visualizer::tailHandle() const
         // The farthest echo still heard.
         auto farthest = stream[1];
         for (std::size_t i = 2; i < stream.size(); ++i)
-            if (stream[i].level > 0.0 && levelDb (stream[i].level) >= quietestDb && depthScale (depthOf (stream[i].seconds)) >= 0.12)
+            if (stream[i].level > 0.0 && levelDb (stream[i].level) >= quietestDb && plugkit::ui::FieldFloor::scaleOf (floor.depthOf (stream[i].seconds)) >= 0.12)
                 farthest = stream[i];
         return echoPoint (farthest);
     }
@@ -239,11 +282,7 @@ juce::Point<float> Visualizer::tailHandle() const
     return { std::min (trailX (e.seconds), plot.getRight() - handleRadius), plot.getCentreY() - barHeight (e.level) };
 }
 
-juce::Point<float> Visualizer::widthArrow (bool right) const
-{
-    const auto area = getLocalBounds().toFloat();
-    return { right ? area.getRight() - 120.0f : area.getX() + 120.0f, area.getBottom() - 30.0f };
-}
+juce::Point<float> Visualizer::widthArrow (bool right) const { return floor.widthArrow (right); }
 
 juce::String Visualizer::timeReadout() const
 {
@@ -260,23 +299,16 @@ juce::String Visualizer::feedbackReadout() const
 
 juce::String Visualizer::widthReadout() const { return "Width " + readoutText (ids::widthId, settings.width * parameters::percent); }
 
-juce::String Visualizer::message() const
-{
-    if (settings.keySource == KeySource::sidechain && ! processor.sidechainConnected())
-        return missingSidechainText;
-    return {};
-}
-
 // ---- Painting ---------------------------------------------------------------------------------------------------
 
 juce::Colour Visualizer::echoColour (const Echo& echo) const
 {
     if (settings.freeze)
-        return palette::ice;
+        return colour::freeze;
     // Tone darkens each echo more than the one before: the High Cut works on it again each time round the loop.
     const double darkness = settings.toneHz > 0.0 ? std::clamp (std::log2 (20000.0 / settings.toneHz) / 4.3, 0.0, 1.0) : 0.0;
     const double amount = darkness * std::min (1.0, (echo.number - 1) / 4.0);
-    return palette::amber.interpolatedWith (juce::Colour (0xFF7A4E10), static_cast<float> (amount));
+    return colour::curveMain.interpolatedWith (colour::curveMainDeep, static_cast<float> (amount));
 }
 
 void Visualizer::paintEcho (juce::Graphics& g, juce::Rectangle<float> shape, juce::Colour c, int number, bool round)
@@ -343,72 +375,12 @@ void Visualizer::paintEcho (juce::Graphics& g, juce::Rectangle<float> shape, juc
     }
 }
 
-void Visualizer::paintPill (juce::Graphics& g, juce::Point<float> anchor, const juce::String& text, bool lit, bool rightOf)
+void Visualizer::paintView (juce::Graphics& g)
 {
-    const float w = static_cast<float> (staple::textWidth (pillFont(), text)) + 28.0f, h = 24.0f;
-    auto pill = juce::Rectangle<float> (w, h).withCentre (anchor);
-    pill.setX (rightOf ? anchor.x + 18.0f : anchor.x - 18.0f - w);
-    // Kept inside the view.
-    const auto bounds = getLocalBounds().toFloat().reduced (4.0f);
-    pill.setX (juce::jlimit (bounds.getX(), std::max (bounds.getX(), bounds.getRight() - w), pill.getX()));
-    pill.setY (juce::jlimit (bounds.getY(), std::max (bounds.getY(), bounds.getBottom() - h), pill.getY()));
-    const auto accent = settings.freeze ? palette::ice : palette::amber;
-    g.setColour (lit ? accent : colour::menu.withAlpha (0.92f));
-    g.fillRoundedRectangle (pill, h / 2.0f);
-    g.setColour (accent.withAlpha (lit ? 1.0f : 0.75f));
-    g.drawRoundedRectangle (pill.reduced (0.5f), h / 2.0f, 1.0f);
-    g.setColour (lit ? colour::menu : accent);
-    g.setFont (pillFont());
-    g.drawText (text, pill, juce::Justification::centred, false);
-}
-
-void Visualizer::paintMessage (juce::Graphics& g)
-{
-    const auto text = message();
-    if (text.isEmpty())
-        return;
-    const auto font = staple::font (size::fs4, staple::Weight::medium);
-    const float w = static_cast<float> (staple::textWidth (font, text)) + 40.0f;
-    const auto box = juce::Rectangle<float> (std::min (w, static_cast<float> (getWidth()) - 20.0f), 40.0f).withCentre (getLocalBounds().toFloat().getCentre());
-    g.setColour (colour::dialog);
-    g.fillRoundedRectangle (box, size::r2);
-    g.setColour (colour::anSc.withAlpha (0.6f));
-    g.drawRoundedRectangle (box.reduced (0.5f), size::r2, 1.0f);
-    g.setColour (colour::text1);
-    g.setFont (font);
-    g.drawFittedText (text, box.toNearestInt().reduced (12, 2), juce::Justification::centred, 2);
-}
-
-void Visualizer::paint (juce::Graphics& g)
-{
-    const auto bounds = getLocalBounds().toFloat();
-    // The view's ground: a dark well, icy while Freeze holds.
-    g.setColour (juce::Colours::black.withAlpha (0.22f));
-    g.fillRoundedRectangle (bounds, size::r3);
-    if (settings.freeze)
-    {
-        g.setGradientFill (juce::ColourGradient (palette::ice.withAlpha (0.10f), bounds.getCentreX(), bounds.getY(), palette::ice.withAlpha (0.02f),
-                                                 bounds.getCentreX(), bounds.getBottom(), false));
-        g.fillRoundedRectangle (bounds, size::r3);
-    }
-    {
-        const juce::Graphics::ScopedSaveState saved (g);
-        g.reduceClipRegion (bounds.toNearestInt());
-        if (view() == PluginProcessor::View::field)
-            paintField (g);
-        else
-            paintTrail (g);
-    }
-    if (settings.freeze)
-    {
-        // What Freeze is doing, across the top.
-        g.setFont (capsFont());
-        g.setColour (palette::ice.withAlpha (0.85f));
-        g.drawText (frozenCaption, bounds.withHeight (marginTop - 10.0f).withTrimmedTop (10.0f), juce::Justification::centred, false);
-    }
-    g.setColour (colour::line1);
-    g.drawRoundedRectangle (bounds.reduced (0.5f), size::r3, 1.0f);
-    paintMessage (g);
+    if (view() == PluginProcessor::View::field)
+        paintField (g);
+    else
+        paintTrail (g);
 }
 
 void Visualizer::paintTrail (juce::Graphics& g)
@@ -420,15 +392,7 @@ void Visualizer::paintTrail (juce::Graphics& g)
     // The picture of the input and the key, binned across the span: each bin the loudest reading of its age.
     constexpr int binCount = 180;
     std::array<double, binCount> input {}, key {};
-    input.fill (plugkit::levelFloorDb);
-    key.fill (plugkit::levelFloorDb);
-    for (const auto& r : readings)
-        if (r.age <= spanSeconds)
-        {
-            const auto bin = std::clamp (static_cast<int> (r.age / spanSeconds * binCount), 0, binCount - 1);
-            input[static_cast<std::size_t> (bin)] = std::max (input[static_cast<std::size_t> (bin)], r.inputDb);
-            key[static_cast<std::size_t> (bin)] = std::max (key[static_cast<std::size_t> (bin)], r.keyDb);
-        }
+    history.bin (spanSeconds, input, key);
     const auto binX = [&] (int bin) { return plot.getX() + plot.getWidth() * static_cast<float> (bin) / static_cast<float> (binCount - 1); };
     // A level's envelope, as drawn: each bin's share of the 60 dB scale, averaged with its neighbours, so a phrase
     // reads as one shape rather than as each block's peak.
@@ -605,7 +569,7 @@ void Visualizer::paintTrail (juce::Graphics& g)
 
     // The decay: a dashed curve over the tops of the echoes the handles stand on.
     const auto stream = streamOf (echoes, settings.delayMode);
-    const auto accent = settings.freeze ? palette::ice : palette::amber;
+    const auto tint = accent();
     if (stream.size() > 1)
     {
         juce::Path curve;
@@ -616,7 +580,7 @@ void Visualizer::paintTrail (juce::Graphics& g)
         juce::Path dashed;
         const float dashes[] { 4.0f, 4.0f };
         juce::PathStrokeType (1.2f).createDashedStroke (dashed, curve, dashes, 2);
-        g.setColour (accent.withAlpha (0.7f));
+        g.setColour (tint.withAlpha (0.7f));
         g.fillPath (dashed);
     }
 
@@ -624,25 +588,23 @@ void Visualizer::paintTrail (juce::Graphics& g)
     if (! stream.empty())
     {
         const auto handle = firstEchoHandle();
-        const auto lit = hovered == Handle::time || dragging == Handle::time;
+        const auto lit = timeHandle.isLit();
         const float dots[] { 2.0f, 3.0f };
-        g.setColour (accent.withAlpha (0.6f));
+        g.setColour (tint.withAlpha (0.6f));
         g.drawDashedLine (juce::Line<float> (handle.x, handle.y + handleRadius, handle.x, centreY - barHeight (stream.front().level)), dots, 2, 1.0f);
         g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
         g.drawText (juce::String::fromUTF8 ("\xe2\x86\x90"), juce::Rectangle<float> (handle.x - 30.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
         g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), juce::Rectangle<float> (handle.x + 14.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        staple::handles::paint (g, handle, { handleRadius, dragging == Handle::time, hovered == Handle::time, 1.0f });
+        paintHandle (g, timeHandle);
         paintPill (g, { handle.x + 18.0f, handle.y }, timeReadout(), lit);
     }
     // The tail's handle on the curve: Feedback.
     if (stream.size() > 1)
     {
         const auto tail = tailHandle();
-        const bool lit = hovered == Handle::feedback || dragging == Handle::feedback;
-        g.setColour (colour::bg0);
-        g.fillEllipse (juce::Rectangle<float> (2.0f * handleRadius, 2.0f * handleRadius).withCentre (tail));
-        g.setColour (accent);
-        g.drawEllipse (juce::Rectangle<float> (2.0f * handleRadius, 2.0f * handleRadius).withCentre (tail), lit ? 2.5f : 1.8f);
+        const bool lit = feedbackHandle.isLit();
+        paintRing (g, tail, lit, true);
+        g.setColour (tint);
         g.setFont (staple::font (size::fs3, staple::Weight::semiBold));
         g.drawText (juce::String::fromUTF8 ("\xe2\x86\x95"), juce::Rectangle<float> (tail.x - 8.0f, tail.y - 26.0f, 16.0f, 14.0f), juce::Justification::centred, false);
         paintPill (g, { tail.x, tail.y - 28.0f }, feedbackReadout(), lit);
@@ -651,49 +613,22 @@ void Visualizer::paintTrail (juce::Graphics& g)
 
 void Visualizer::paintField (juce::Graphics& g)
 {
-    const auto area = getLocalBounds().toFloat();
-    const auto accent = settings.freeze ? palette::ice : palette::amber;
-    constexpr double farDepth = 14.0;
+    const auto tint = accent();
+    floor.paintGrid (g);
 
-    // The floor: lines running into the distance, and the floor's edge.
-    for (int i = -12; i <= 12; ++i)
-    {
-        const double pan = i / 4.0;
-        g.setColour (i == 0 ? colour::gridMajor : colour::gridMinor.withMultipliedAlpha (2.2f));
-        g.drawLine (juce::Line<float> (fieldPoint (farDepth, pan), fieldPoint (0.0, pan)), 1.0f);
-    }
-    // A line across the floor at each echo of the stream, labelled at its right end with how many echo times in it
-    // is ("2× 1/4." for two dotted quarters), where the label clears the one nearer and the Feedback handle's echo.
+    // A line across the floor at each echo of the stream, labelled with how many echo times in it is ("2× 1/4." for
+    // two dotted quarters), where the label clears the one nearer and the Feedback handle's echo.
     const auto stream = streamOf (echoes, settings.delayMode);
     const auto every = settings.sync ? parameters::noteValueText (settings.noteLeft).replace (" dotted", ".").replace (" triplet", "T")
                                      : msText (baseDelaySeconds (settings, 0, bpm) * 1000.0);
-    const auto tailAt = tailHandle();
-    g.setFont (staple::font (size::fs2));
-    float lastLabelY = area.getBottom();
+    std::vector<plugkit::ui::FieldFloor::Mark> marks;
     for (const auto& e : stream)
-    {
-        const auto depth = depthOf (e.seconds);
-        if (depthScale (depth) < 0.12)
-            break;
-        const auto left = fieldPoint (depth, -1.6), right = fieldPoint (depth, 1.6);
-        g.setColour (colour::gridMajor);
-        g.drawLine (juce::Line<float> (left, right), 1.0f);
-        const auto label = juce::Rectangle<float> (std::min (right.x + 6.0f, area.getRight() - 90.0f), right.y - 8.0f, 84.0f, 16.0f);
-        if (lastLabelY - label.getCentreY() < 16.0f || label.expanded (0.0f, 6.0f).contains (label.getX(), tailAt.y))
-            continue;
-        lastLabelY = label.getCentreY();
-        g.setColour (colour::text4);
-        g.drawText (juce::String (e.number) + juce::String::fromUTF8 ("\xc3\x97 ") + every, label, juce::Justification::centredLeft, false);
-    }
+        marks.push_back ({ floor.depthOf (e.seconds), juce::String (e.number) + juce::String::fromUTF8 ("\xc3\x97 ") + every });
+    floor.paintDepthMarks (g, marks, tailHandle().y);
 
     // Your input, at the front centre, as big as it is loud.
-    const auto front = fieldPoint (0.0, 0.0).translated (0.0f, -34.0f);
-    const float inputRadius = 18.0f + 12.0f * static_cast<float> (share60 (inputDb));
-    g.setColour (colour::text1.withAlpha (0.10f));
-    g.fillEllipse (juce::Rectangle<float> (2.0f * inputRadius, 2.0f * inputRadius).withCentre (front));
-    g.setColour (colour::text3);
-    g.setFont (staple::font (size::fs2));
-    g.drawText ("your input", juce::Rectangle<float> (front.x - 50.0f, front.y + inputRadius + 2.0f, 100.0f, 14.0f), juce::Justification::centred, false);
+    floor.paintInput (g, history.shownInputDb());
+    const auto front = floor.inputPoint();
 
     // The path the sound takes: from the input to each echo in turn, dashed.
     std::vector<Echo> inOrder;
@@ -701,16 +636,17 @@ void Visualizer::paintField (juce::Graphics& g)
         if (! (settings.delayMode == DelayMode::single && settings.spreadMs <= 0.0 && e.channel == 1))
             inOrder.push_back (e);
     std::sort (inOrder.begin(), inOrder.end(), [] (const Echo& a, const Echo& b) { return a.seconds < b.seconds; });
+    const auto scaleOf = [this] (const Echo& e) { return plugkit::ui::FieldFloor::scaleOf (floor.depthOf (e.seconds)); };
     {
         juce::Path path;
         path.startNewSubPath (front);
         for (const auto& e : inOrder)
-            if (depthScale (depthOf (e.seconds)) >= 0.12)
+            if (scaleOf (e) >= 0.12)
                 path.lineTo (echoPoint (e));
         juce::Path dashed;
         const float dashes[] { 3.0f, 4.0f };
         juce::PathStrokeType (1.1f).createDashedStroke (dashed, path, dashes, 2);
-        g.setColour (accent.withAlpha (0.55f));
+        g.setColour (tint.withAlpha (0.55f));
         g.fillPath (dashed);
     }
 
@@ -719,7 +655,7 @@ void Visualizer::paintField (juce::Graphics& g)
     for (auto it = inOrder.rbegin(); it != inOrder.rend(); ++it)
     {
         const auto& e = *it;
-        const auto s = static_cast<float> (depthScale (depthOf (e.seconds)));
+        const auto s = static_cast<float> (scaleOf (e));
         if (s < 0.12f || e.level <= 0.0 || levelDb (e.level) < quietestDb)
             continue;
         const auto loud = static_cast<float> (std::clamp (1.0 - levelDb (e.level) / quietestDb, 0.0, 1.0));
@@ -731,183 +667,57 @@ void Visualizer::paintField (juce::Graphics& g)
     // The handles: the first echo (Time) and the farthest (Feedback).
     if (! stream.empty())
     {
-        const auto first = firstEchoHandle();
-        staple::handles::paint (g, first, { handleRadius, dragging == Handle::time, hovered == Handle::time, 1.0f });
-        paintPill (g, first, timeReadout(), hovered == Handle::time || dragging == Handle::time);
+        paintHandle (g, timeHandle);
+        paintPill (g, firstEchoHandle(), timeReadout(), timeHandle.isLit());
     }
     if (stream.size() > 1)
     {
         const auto tail = tailHandle();
-        const bool lit = hovered == Handle::feedback || dragging == Handle::feedback;
-        g.setColour (accent);
-        g.drawEllipse (juce::Rectangle<float> (2.0f * handleRadius, 2.0f * handleRadius).withCentre (tail), lit ? 2.5f : 1.8f);
-        paintPill (g, tail, feedbackReadout(), lit);
+        paintRing (g, tail, feedbackHandle.isLit(), false);
+        paintPill (g, tail, feedbackReadout(), feedbackHandle.isLit());
     }
 
     // Width: an arrow at each edge of the floor, dragged outwards wider, and the L and R corners.
-    for (const bool right : { false, true })
-    {
-        const auto at = widthArrow (right);
-        const bool lit = hovered == (right ? Handle::widthRight : Handle::widthLeft) || dragging == (right ? Handle::widthRight : Handle::widthLeft);
-        g.setColour (lit ? accent : accent.withAlpha (0.8f));
-        g.drawArrow (juce::Line<float> (at.x + (right ? -16.0f : 16.0f), at.y, at.x + (right ? 16.0f : -16.0f), at.y), lit ? 2.5f : 1.8f, 9.0f, 9.0f);
-    }
-    g.setColour (colour::text2);
-    g.setFont (staple::font (size::fs3));
-    const auto left = widthArrow (false);
-    g.drawText (widthReadout(), juce::Rectangle<float> (left.x - 60.0f, left.y - 30.0f, 120.0f, 16.0f), juce::Justification::centred, false);
-    g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-    g.setColour (colour::text3);
-    g.drawText ("L", juce::Rectangle<float> (area.getX() + 14.0f, area.getBottom() - 30.0f, 20.0f, 18.0f), juce::Justification::centred, false);
-    g.drawText ("R", juce::Rectangle<float> (area.getRight() - 34.0f, area.getBottom() - 30.0f, 20.0f, 18.0f), juce::Justification::centred, false);
+    floor.paintWidth (g, widthReadout(), widthLeft.isLit(), widthRight.isLit(), tint);
 }
 
 // ---- Dragging ---------------------------------------------------------------------------------------------------
 
-std::optional<Visualizer::Handle> Visualizer::handleAt (juce::Point<float> p) const
+double Visualizer::firstEchoSeconds (double from) const
 {
-    const auto near = [&p] (juce::Point<float> at) { return at.getDistanceFrom (p) <= hitRadius; };
-    if (view() == PluginProcessor::View::field)
-    {
-        if (near (widthArrow (false)) || juce::Rectangle<float> (40.0f, 24.0f).withCentre (widthArrow (false)).contains (p))
-            return Handle::widthLeft;
-        if (near (widthArrow (true)) || juce::Rectangle<float> (40.0f, 24.0f).withCentre (widthArrow (true)).contains (p))
-            return Handle::widthRight;
-    }
-    if (echoes.empty())
-        return std::nullopt;
-    if (near (firstEchoHandle()))
-        return Handle::time;
-    if (streamOf (echoes, settings.delayMode).size() > 1 && near (tailHandle()))
-        return Handle::feedback;
-    return std::nullopt;
+    // Where the first echo of the stream lands with Time at from: Left's time plus what Feel and Spread add.
+    auto at = settings;
+    if (at.sync)
+        at.noteLeft = noteValueAt (static_cast<int> (std::lround (from)));
+    else
+        at.timeLeftMs = from;
+    const double spread = at.delayMode == DelayMode::single ? at.spreadMs / 1000.0 : 0.0;
+    return std::max (0.001, baseDelaySeconds (at, 0, bpm) + at.feelMs / 1000.0 + spread);
 }
 
-bool Visualizer::hitTest (int x, int y) { return handleAt ({ static_cast<float> (x), static_cast<float> (y) }).has_value(); }
-
-void Visualizer::mouseMove (const juce::MouseEvent& e)
-{
-    const auto now = handleAt (e.position);
-    if (now != hovered)
-    {
-        hovered = now;
-        setMouseCursor (! now                               ? juce::MouseCursor::NormalCursor
-                        : *now == Handle::feedback          ? juce::MouseCursor::UpDownResizeCursor
-                        : view() == PluginProcessor::View::field && *now == Handle::time ? juce::MouseCursor::UpDownResizeCursor
-                                                                                       : juce::MouseCursor::LeftRightResizeCursor);
-        repaint();
-    }
-}
-
-void Visualizer::mouseExit (const juce::MouseEvent&)
-{
-    hovered.reset();
-    repaint();
-}
-
-juce::RangedAudioParameter& Visualizer::parameterOf (Handle handle) const
-{
-    switch (handle)
-    {
-        case Handle::time: return settings.sync ? noteLeft : timeLeft;
-        case Handle::feedback: return feedback;
-        case Handle::widthLeft:
-        case Handle::widthRight: break;
-    }
-    return width;
-}
-
-void Visualizer::mouseDown (const juce::MouseEvent& e)
-{
-    dragging = handleAt (e.position);
-    if (! dragging)
-        return;
-    heldSpan = spanSeconds;
-    auto& p = parameterOf (*dragging);
-    dragFromValue = p.convertFrom0to1 (p.getValue());
-    const auto stream = streamOf (echoes, settings.delayMode);
-    dragFromSeconds = stream.empty() ? 0.0 : stream.front().seconds;
-    p.beginChangeGesture();
-    repaint();
-}
-
-void Visualizer::writeTime (double seconds)
+double Visualizer::timeValueFor (double seconds) const
 {
     // The echo's time less what Feel and Spread add to Left's.
     const double spread = settings.delayMode == DelayMode::single ? settings.spreadMs / 1000.0 : 0.0;
     const double base = std::max (0.001, seconds - settings.feelMs / 1000.0 - spread);
-    auto& p = parameterOf (Handle::time);
-    const double plain = settings.sync ? static_cast<double> (noteValueIndex (nearestNoteValue (base, bpm)))
-                                       : std::clamp (base * 1000.0, parameterRanges::timeMs.low, parameterRanges::timeMs.high);
-    p.setValueNotifyingHost (p.convertTo0to1 (static_cast<float> (plain)));
+    return settings.sync ? static_cast<double> (noteValueIndex (nearestNoteValue (base, bpm)))
+                         : std::clamp (base * 1000.0, parameterRanges::timeMs.low, parameterRanges::timeMs.high);
 }
 
-void Visualizer::mouseDrag (const juce::MouseEvent& e)
+double Visualizer::timeDraggedBy (double from, float pixels, bool fine) const
 {
-    if (! dragging)
-        return;
-    const float fine = e.mods.isShiftDown() ? 0.25f : 1.0f;
-    const auto plot = plotArea();
-    const auto dx = static_cast<float> (e.getDistanceFromDragStartX()) * fine;
-    const auto dy = static_cast<float> (e.getDistanceFromDragStartY()) * fine;
-    switch (*dragging)
+    const float moved = pixels * (fine ? 0.25f : 1.0f);
+    const double startSeconds = firstEchoSeconds (from);
+    if (view() == PluginProcessor::View::field)
     {
-        case Handle::time:
-            if (view() == PluginProcessor::View::field)
-            {
-                // Nearer or farther along the floor: the depth under the pointer, back to seconds.
-                const auto floor = getLocalBounds().toFloat().withTrimmedBottom (8.0f);
-                const float horizon = floor.getY() + horizonShare * floor.getHeight() + 30.0f;
-                const float startY = fieldPoint (depthOf (dragFromSeconds), 0.0).y;
-                const float s = juce::jlimit (0.06f, 0.98f, (startY + dy - horizon) / std::max (1.0f, floor.getBottom() - horizon));
-                const double depth = 1.0 / static_cast<double> (s) - 1.0;
-                writeTime (depth / firstDepth * (spanSeconds / echoesShown));
-            }
-            else
-                writeTime (dragFromSeconds + static_cast<double> (dx / plot.getWidth()) * spanSeconds);
-            break;
-        case Handle::feedback:
-        {
-            // Up for more: the view's height is the whole range.
-            const auto range = feedback.getNormalisableRange();
-            const float plain = juce::jlimit (range.start, range.end, dragFromValue - dy / std::max (1.0f, plot.getHeight()) * (range.end - range.start));
-            feedback.setValueNotifyingHost (feedback.convertTo0to1 (plain));
-            break;
-        }
-        case Handle::widthLeft:
-        case Handle::widthRight:
-        {
-            const float outwards = *dragging == Handle::widthRight ? dx : -dx;
-            const auto range = width.getNormalisableRange();
-            const float plain = juce::jlimit (range.start, range.end, dragFromValue + outwards / std::max (1.0f, plot.getWidth() * 0.35f) * (range.end - range.start));
-            width.setValueNotifyingHost (width.convertTo0to1 (plain));
-            break;
-        }
+        // Nearer or farther along the floor (pixels count upwards, farther): the depth under the pointer, back to
+        // seconds.
+        const float startY = floor.point (floor.depthOf (startSeconds), 0.0).y;
+        const float s = juce::jlimit (0.06f, 0.98f, floor.scaleAt (startY - moved));
+        const double depth = 1.0 / static_cast<double> (s) - 1.0;
+        return timeValueFor (depth / firstDepth * (spanSeconds / echoesShown));
     }
-    layOut();
-    repaint();
-}
-
-void Visualizer::mouseUp (const juce::MouseEvent&)
-{
-    if (! dragging)
-        return;
-    parameterOf (*dragging).endChangeGesture();
-    dragging.reset();
-    heldSpan.reset();
-    layOut();
-    repaint();
-}
-
-void Visualizer::mouseDoubleClick (const juce::MouseEvent& e)
-{
-    const auto which = handleAt (e.position);
-    if (! which)
-        return;
-    auto& p = parameterOf (*which);
-    p.beginChangeGesture();
-    p.setValueNotifyingHost (p.getDefaultValue());
-    p.endChangeGesture();
+    return timeValueFor (startSeconds + static_cast<double> (moved / plotArea().getWidth()) * spanSeconds);
 }
 
 // ---- KeyMeter ---------------------------------------------------------------------------------------------------

@@ -12,8 +12,8 @@
 //
 // "Show advanced" opens the advanced row above the main row: Low Cut; Feel, Spread (greyed and marked Single only
 // outside Single), Width and Time Change; the Gate's release; and a note on what Duck and the Gate listen to. Whether
-// it is open, and which view the visualizer shows (the Trail and Field switch in its top-left corner, beside the state
-// light: Echoing or Frozen), the processor holds and saves with the session, in no Preset or A/B side and no undo step.
+// it is open, and which view the visualizer shows (the Trail and Field switch in its top-left corner, which the
+// visualizer's frame draws with the state light: Echoing or Frozen), the processor holds and saves with the session, in no Preset or A/B side and no undo step.
 
 #include "Controls.h"
 #include "PluginProcessor.h"
@@ -49,13 +49,13 @@ public:
     void setView (PluginProcessor::View view);
 
     // The state light's word: "Echoing", or "Frozen" while Freeze holds.
-    juce::String stateText() const { return state; }
+    juce::String stateText() const { return picture.stateText(); }
 
     Visualizer& visualizer() { return picture; }
     KeyMeter& keyMeter() { return key; }
     plugkit::ui::OutputMeter& outputMeter() { return output; }
     ControlSlab& controlSlab() { return slab; }
-    SegmentedSwitch& viewSwitch() { return views; }
+    ::staple::SegmentedSwitch& viewSwitch() { return picture.viewSwitch(); }
     SegmentedSwitch& channelSwitch() { return channels; }
     SegmentedSwitch& timeChangeSwitch() { return timeChange; }
     HeroControl& timeControl() { return timeHero; }
@@ -85,7 +85,6 @@ private:
     juce::RangedAudioParameter& parameter (const juce::String& id);
     // Attaches the Time knob to the parameter it sets now, if that changed.
     void attachTime (const Settings& settings);
-    juce::Rectangle<float> stateArea() const;
 
     PluginProcessor& processor;
     Visualizer picture;
@@ -94,7 +93,6 @@ private:
     plugkit::ui::OutputMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
     ControlSlab slab;
-    SegmentedSwitch views;
 
     HeroControl timeHero, feedbackHero, mixHero;
     std::unique_ptr<juce::SliderParameterAttachment> timeAttachment;
@@ -128,7 +126,6 @@ private:
         Kind kind;
     };
     std::vector<Words> words;
-    juce::String state { "Echoing" };
     Settings shown;
 };
 

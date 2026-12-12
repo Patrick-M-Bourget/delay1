@@ -21,12 +21,18 @@
 // loud as the first, with a line across the top saying they hold until you let go. With Key on Sidechain and no
 // Sidechain connected, it says so in its centre.
 //
-// Every drag is one gesture, one undo step (Shift for fine), and a double-click sets the setting back to its default.
-// A screen reader skips the visualizer: its knobs are the same controls.
+// It is drawn in plugkit's Time-effect View (plugkit/ui/TimeEffectView.h), as every time effect in the suite is: the
+// frame, the Trail and Field switch with the state light (Echoing or Frozen) beside it, Freeze's tint and caption, the
+// message and the value pills are the kit's, and Field stands on the kit's floor (plugkit/ui/FieldFloor.h). Every drag
+// is one gesture, one undo step (Shift for fine), and a double-click sets the setting back to its default; a screen
+// reader reads the handles as sliders (Time, Feedback, Width) and the switch's views.
 
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/FieldFloor.h"
+#include "plugkit/ui/InputHistory.h"
 #include "plugkit/ui/LevelBallistics.h"
+#include "plugkit/ui/TimeEffectView.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -36,7 +42,7 @@
 namespace delay1
 {
 
-class Visualizer final : public juce::Component
+class Visualizer final : public plugkit::ui::TimeEffectView
 {
 public:
     explicit Visualizer (PluginProcessor& processor);
@@ -47,8 +53,9 @@ public:
     // Whether it is animating: sound in its picture, echoes ringing, or Wow wobbling them.
     bool isMoving() const;
 
-    // What it draws on: the view and the area its echoes take.
+    // What it draws on: the view (the processor's, which the switch shows) and the area its echoes take.
     PluginProcessor::View view() const;
+    void setView (PluginProcessor::View view);
     juce::Rectangle<float> plotArea() const;
 
     // The handles a drag moves, in its own coordinates: the first echo's (Time), the tail's or farthest echo's
@@ -62,21 +69,8 @@ public:
     juce::String widthReadout() const;
     // How many echoes it draws (Single, Dual: each channel's).
     int echoCount() const { return static_cast<int> (echoes.size()); }
-    // The message in its centre with Key on Sidechain and no Sidechain connected, else empty.
-    juce::String message() const;
-    static const char* missingSidechainText;
 
-    void paint (juce::Graphics& g) override;
     void resized() override;
-    bool hitTest (int x, int y) override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-
-    static constexpr float handleRadius = 7.0f, hitRadius = 13.0f;
 
     // One echo as drawn: when it comes, in seconds after the input, its channel (0 Left, 1 Right) and its level, as a
     // gain, 1 for the first.
@@ -89,64 +83,50 @@ public:
     };
 
 private:
-    enum class Handle
-    {
-        time,
-        feedback,
-        widthLeft,
-        widthRight
-    };
-
-    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
-    // Lays the echoes out from the settings, the host's tempo and, while one is dragged, the span it started with.
+    void paintView (juce::Graphics& g) override;
+    // Lays the echoes out from the settings, the host's tempo and, while one is dragged, the span it started with, and
+    // places the handles on them.
     void layOut();
-    std::optional<Handle> handleAt (juce::Point<float> p) const;
+    void placeHandles();
 
     // Trail's mapping: seconds after the input to x, and an echo's level to its bar's height.
     float trailX (double seconds) const;
     float barHeight (double level) const;
-    // Field's mapping: depth (0 near, growing farther) and pan (-1 left to 1 right) to a point on the floor, and its
-    // scale there.
-    static double depthScale (double depth);
-    juce::Point<float> fieldPoint (double depth, double pan) const;
-    double depthOf (double seconds) const;
+    // Field's: an echo's pan (-1 left to 1 right) and its point on the floor.
     double panOf (const Echo& echo) const;
     juce::Point<float> echoPoint (const Echo& echo) const;
 
     void paintTrail (juce::Graphics& g);
     void paintField (juce::Graphics& g);
     void paintEcho (juce::Graphics& g, juce::Rectangle<float> shape, juce::Colour colour, int number, bool round);
-    void paintPill (juce::Graphics& g, juce::Point<float> anchor, const juce::String& text, bool lit, bool rightOf = true);
-    void paintMessage (juce::Graphics& g);
     juce::Colour echoColour (const Echo& echo) const;
 
-    // The setting a drag moves, written as one gesture.
-    juce::RangedAudioParameter& parameterOf (Handle handle) const;
-    void writeTime (double seconds);
+    // Where a drag of the Time handle by pixels (right in Trail, up the floor in Field) from the value from takes it, and
+    // the first echo's time with Time at a value.
+    double timeDraggedBy (double from, float pixels, bool fine) const;
+    double firstEchoSeconds (double timeValue) const;
+    // The Time parameter's value for the first echo at seconds.
+    double timeValueFor (double seconds) const;
 
     PluginProcessor& processor;
     juce::RangedAudioParameter &noteLeft, &timeLeft, &feedback, &width;
     Settings settings;
     double bpm = plugkit::fallbackBpm;
 
-    // The picture of the input and the key: each reading's age in seconds and level in dBFS, newest last.
-    struct Reading
-    {
-        double age = 0.0, inputDb = plugkit::levelFloorDb, keyDb = plugkit::levelFloorDb;
-    };
-    std::vector<Reading> readings;
-    plugkit::ui::LevelBallistics echoBallistics, inputBallistics;
-    double echoDb = plugkit::levelFloorDb, inputDb = plugkit::levelFloorDb;
+    // The picture of the input and the key.
+    plugkit::ui::InputHistory history;
+    plugkit::ui::LevelBallistics echoBallistics;
+    double echoDb = plugkit::levelFloorDb;
     double wobblePhase = 0.0;
+    plugkit::ui::FieldFloor floor;
 
     std::vector<Echo> echoes;
     double spanSeconds = 3.0;  // Trail's width in seconds after the input, and Field's depth scale
     double beatSeconds = 0.5;
     std::optional<double> heldSpan; // the span a drag started with, held until it ends
+    bool layingOut = false;
 
-    std::optional<Handle> hovered, dragging;
-    float dragFromValue = 0.0f;
-    double dragFromSeconds = 0.0;
+    Handle &feedbackHandle, &timeHandle, &widthLeft, &widthRight;
 };
 
 // The Key meter: the key's level (the input, or the Sidechain on Key Source Sidechain), 0 to −60 dBFS, its scale at its

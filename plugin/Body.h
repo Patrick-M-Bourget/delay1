@@ -1,6 +1,6 @@
 #pragma once
 
-// delay1's editor body, laid out as gate1's is: the visualizer (Visualizer.h) fills the top, with the Key meter and the
+// delay1's editor body, laid out as gate1's is: the visualizer (Visualizer.h) fills the top, with plugkit's Key meter and
 // Output Meter at its right, and the controls sit on one slab along the bottom (the spec's Layout and visualizer).
 //
 // Up front, in three groups: Time (with its Sync button), Feedback and Mix as large knobs; Color, with Tone (the High
@@ -12,13 +12,15 @@
 //
 // "Show advanced" opens the advanced row above the main row: Low Cut; Feel, Spread (greyed and marked Single only
 // outside Single), Width and Time Change; the Gate's release; and a note on what Duck and the Gate listen to. Whether
-// it is open, and which view the visualizer shows (the Trail and Field switch in its top-left corner, beside the state
-// light: Echoing or Frozen), the processor holds and saves with the session, in no Preset or A/B side and no undo step.
+// it is open, and which view the visualizer shows (the Trail and Field switch in its top-left corner, which the
+// visualizer's frame draws with the state light: Echoing or Frozen), the processor holds and saves with the session,
+// in no Preset or A/B side and no undo step.
 
 #include "Controls.h"
 #include "PluginProcessor.h"
 #include "Visualizer.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/KeyMeter.h"
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
@@ -49,13 +51,13 @@ public:
     void setView (PluginProcessor::View view);
 
     // The state light's word: "Echoing", or "Frozen" while Freeze holds.
-    juce::String stateText() const { return state; }
+    juce::String stateText() const { return picture.stateText(); }
 
     Visualizer& visualizer() { return picture; }
-    KeyMeter& keyMeter() { return key; }
+    plugkit::ui::KeyMeter& keyMeter() { return key; }
     plugkit::ui::OutputMeter& outputMeter() { return output; }
     ControlSlab& controlSlab() { return slab; }
-    SegmentedSwitch& viewSwitch() { return views; }
+    SegmentedSwitch& viewSwitch() { return picture.viewSwitch(); }
     SegmentedSwitch& channelSwitch() { return channels; }
     SegmentedSwitch& timeChangeSwitch() { return timeChange; }
     HeroControl& timeControl() { return timeHero; }
@@ -85,16 +87,14 @@ private:
     juce::RangedAudioParameter& parameter (const juce::String& id);
     // Attaches the Time knob to the parameter it sets now, if that changed.
     void attachTime (const Settings& settings);
-    juce::Rectangle<float> stateArea() const;
 
     PluginProcessor& processor;
     Visualizer picture;
-    KeyMeter key;
+    plugkit::ui::KeyMeter key;
     plugkit::ui::MeterLabel keyLabel { "Key" };
     plugkit::ui::OutputMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
     ControlSlab slab { ControlSlab::Shape::flat };
-    SegmentedSwitch views;
 
     HeroControl timeHero, feedbackHero, mixHero;
     std::unique_ptr<juce::SliderParameterAttachment> timeAttachment;
@@ -128,7 +128,6 @@ private:
         Kind kind;
     };
     std::vector<Words> words;
-    juce::String state { "Echoing" };
     Settings shown;
 };
 

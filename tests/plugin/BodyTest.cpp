@@ -162,7 +162,8 @@ TEST_CASE ("Up front: Time, Feedback and Mix, Color, Duck & Gate, Tap, Freeze an
     CHECK (body.visualizer().getBottom() <= body.controlSlab().getY());
     CHECK (body.keyMeter().getX() >= body.visualizer().getRight());
     CHECK (body.outputMeter().getX() >= body.keyMeter().getRight());
-    CHECK (body.visualizer().getBounds().contains (body.viewSwitch().getBounds()));
+    CHECK (body.viewSwitch().getParentComponent() == &body.visualizer());
+    CHECK (body.visualizer().getLocalBounds().contains (body.viewSwitch().getBounds()));
 }
 
 TEST_CASE ("Every knob moves its own host parameter, the advanced row's too, and the buttons and Time Change theirs")

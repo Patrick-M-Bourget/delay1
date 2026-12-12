@@ -27,9 +27,9 @@ Body::Body (PluginProcessor& p)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p),
       picture (p),
-      key (p, parameter (ids::gateThresholdId)),
+      key (parameter (ids::gateThresholdId), [&p] { return p.heldSettings().gateOn; },
+           [&p] { return p.heldSettings().keySource == KeySource::sidechain; }),
       output (p),
-      views ("View", { "Trail", "Field" }, [this] (int choice) { setView (choice == 1 ? PluginProcessor::View::field : PluginProcessor::View::trail); }),
       timeHero ("Time", timeHint, staple::tokens::knob::gain),
       feedbackHero ("Feedback", "How many repeats", staple::tokens::knob::gain),
       mixHero ("Mix", "How loud the echoes are", staple::tokens::knob::gain),
@@ -45,7 +45,7 @@ Body::Body (PluginProcessor& p)
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&key),
                                 static_cast<juce::Component*> (&keyLabel), static_cast<juce::Component*> (&output),
                                 static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&slab),
-                                static_cast<juce::Component*> (&views), static_cast<juce::Component*> (&timeHero),
+                                static_cast<juce::Component*> (&timeHero),
                                 static_cast<juce::Component*> (&feedbackHero), static_cast<juce::Component*> (&mixHero),
                                 static_cast<juce::Component*> (&sync), static_cast<juce::Component*> (&tap),
                                 static_cast<juce::Component*> (&freeze), static_cast<juce::Component*> (&expand),
@@ -100,7 +100,7 @@ Body::Body (PluginProcessor& p)
 
     // Tab goes as the eye does: the view, the main row left to right, Show advanced, then the advanced row.
     int order = 0;
-    for (juce::Component* c : { static_cast<juce::Component*> (&views), static_cast<juce::Component*> (&sync),
+    for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&sync),
                                 static_cast<juce::Component*> (&timeHero.knob()), static_cast<juce::Component*> (&channels),
                                 static_cast<juce::Component*> (&feedbackHero.knob()), static_cast<juce::Component*> (&mixHero.knob()),
                                 static_cast<juce::Component*> (&toneKnob->knob()), static_cast<juce::Component*> (&driveKnob->knob()),
@@ -113,6 +113,7 @@ Body::Body (PluginProcessor& p)
                                 static_cast<juce::Component*> (&releaseKnob->knob()) })
         c->setExplicitFocusOrder (++order);
 
+    picture.onViewPicked = [this] (int choice) { setView (choice == 1 ? PluginProcessor::View::field : PluginProcessor::View::trail); };
     attachTime (processor.heldSettings());
     setView (processor.view());
     setExpanded (processor.expandedView());
@@ -182,8 +183,7 @@ PluginProcessor::View Body::view() const { return processor.view(); }
 void Body::setView (PluginProcessor::View v)
 {
     processor.setView (v);
-    views.setChosen (v == PluginProcessor::View::field ? 1 : 0);
-    picture.repaint();
+    picture.setView (v);
 }
 
 void Body::tick (double seconds)
@@ -191,7 +191,7 @@ void Body::tick (double seconds)
     // A restored session can change the view and open or close the advanced row.
     if (expand.getToggleState() != processor.expandedView())
         setExpanded (processor.expandedView());
-    if (views.chosen() != (processor.view() == PluginProcessor::View::field ? 1 : 0))
+    if (picture.viewSwitch().chosen() != (processor.view() == PluginProcessor::View::field ? 1 : 0))
         setView (processor.view());
 
     const auto levels = processor.readLevels();
@@ -229,32 +229,10 @@ void Body::tick (double seconds)
             k->repaint();
         shown = settings;
     }
-
-    const juce::String now = settings.freeze ? "Frozen" : "Echoing";
-    if (now != state)
-    {
-        state = now;
-        repaint (stateArea().toNearestInt().expanded (4));
-    }
-}
-
-juce::Rectangle<float> Body::stateArea() const
-{
-    // Right of the view switch, in the visualizer's top-left corner.
-    return { static_cast<float> (views.getRight()) + 16.0f, static_cast<float> (views.getY()), 120.0f, static_cast<float> (SegmentedSwitch::height) };
 }
 
 void Body::paintOverChildren (juce::Graphics& g)
 {
-    // The state light: amber while it echoes, ice while Freeze holds.
-    const auto area = stateArea();
-    const bool frozen = state == "Frozen";
-    g.setColour (frozen ? palette::ice : palette::amber);
-    g.fillEllipse (juce::Rectangle<float> (area.getX(), area.getCentreY() - 3.5f, 7.0f, 7.0f));
-    g.setColour (colour::text2);
-    g.setFont (staple::capsLabelFont());
-    g.drawText (state.toUpperCase(), area.withTrimmedLeft (15.0f), juce::Justification::centredLeft, false);
-
     for (const auto& w : words)
     {
         if (w.kind == Words::Kind::caption)
@@ -303,7 +281,6 @@ void Body::resized()
     meters.removeFromLeft (gap);
     placeMeter (output, outputLabel, outputMeterWidth);
     picture.setBounds (area);
-    views.setBounds (area.getX() + 12, area.getY() + 10, views.idealWidth(), SegmentedSwitch::height);
 
     auto content = slabBounds.withTrimmedTop (slabPaddingTop).withTrimmedBottom (slabPaddingBottom).reduced (slabPaddingSide, 0);
     std::vector<juce::Rectangle<int>> dividers;

@@ -40,11 +40,12 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
 
     // Every glide at plugkit's time constant, settled once within a millionth.
     const double timeConstant = plugkit::glideTimeConstantSeconds * sampleRate;
-    for (auto* smoother : { &wowOffset[0], &wowOffset[1], &wowDepth, &feedback, &inputShare, &freezeShare, &width,
+    for (auto* smoother : { &wowOffset[0], &wowOffset[1], &wowDepth, &feedback, &width,
                             &lowCutOctaves, &toneOctaves, &driveDb, &gain })
         smoother->configure (timeConstant, 1.0e-6);
     for (auto& offset : wowOffset)
         offset.reset (0.0);
+    freeze.prepare (sampleRate);
     // Pieces of at most a run, so the Dry path never holds more.
     dryWet.prepare (sampleRate, channels, plugkit::runSamples, 0);
     ducker.prepare (sampleRate);
@@ -133,8 +134,10 @@ void Engine::apply (bool snap)
     };
     glideTo (wowDepth, current.wow * wowDepthMs / 1000.0 * sampleRate);
     glideTo (feedback, current.feedback);
-    glideTo (inputShare, current.freeze || current.globalBypass ? 0.0 : 1.0);
-    glideTo (freezeShare, current.freeze ? 1.0 : 0.0);
+    freeze.setFrozen (current.freeze);
+    freeze.setBypassed (current.globalBypass);
+    if (snap)
+        freeze.snap();
     glideTo (width, current.width);
     glideTo (gain, current.globalBypass ? 1.0 : plugkit::decibelsToGain (current.outputGainDb));
 
@@ -257,8 +260,7 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
     for (int i = 0; i < main.numSamples; ++i)
     {
         const double fb = feedback.next();
-        const double in = inputShare.next();
-        const double frozen = freezeShare.next();
+        const auto share = freeze.next();
         const double depth = wowDepth.next();
         const double wide = width.next();
 
@@ -286,20 +288,20 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
             else
                 plugkit::feedbackMatrix (route, level).apply (echo[0], echo[1], to[0], to[1]);
         };
-        if (frozen == 0.0)
+        if (share.hold == 0.0)
             feedBack (staged, fb, back);
         else
         {
             const std::array<double, maxChannels> raw { static_cast<double> (echoes[0]), static_cast<double> (echoes[1]) };
             std::array<double, maxChannels> held {};
             feedBack (raw, 1.0, held);
-            if (frozen == 1.0)
+            if (share.hold == 1.0)
                 back = held;
             else
             {
                 feedBack (staged, fb, back);
                 for (std::size_t c = 0; c < back.size(); ++c)
-                    back[c] = (1.0 - frozen) * back[c] + frozen * held[c];
+                    back[c] = (1.0 - share.hold) * back[c] + share.hold * held[c];
             }
         }
 
@@ -312,7 +314,7 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         for (int ch = 0; ch < channels; ++ch)
         {
             const auto c = static_cast<std::size_t> (ch);
-            line.write (ch, static_cast<float> ((in == 0.0 ? 0.0 : in * into[c]) + back[c]));
+            line.write (ch, static_cast<float> ((share.input == 0.0 ? 0.0 : share.input * into[c]) + back[c]));
         }
         line.advance();
 

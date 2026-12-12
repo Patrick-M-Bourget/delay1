@@ -31,7 +31,7 @@ void set (juce::AudioProcessor& processor, const juce::String& id, float plain)
 
 } // namespace
 
-TEST_CASE ("A saved session restores every parameter in a new instance")
+TEST_CASE ("A saved session restores every parameter in a new instance, with Freeze off")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor saved;
@@ -58,7 +58,9 @@ TEST_CASE ("A saved session restores every parameter in a new instance")
     for (const auto& [id, plain] : values)
     {
         CAPTURE (id);
-        CHECK (std::abs (value (restored, id) - plain) <= 1.0e-3f * std::max (1.0f, std::abs (plain)));
+        // Freeze restores off: the echoes it held are not saved, so held on it would hold silence.
+        const float expected = juce::String (id) == ids::freezeId ? 0.0f : plain;
+        CHECK (std::abs (value (restored, id) - expected) <= 1.0e-3f * std::max (1.0f, std::abs (expected)));
     }
 }
 

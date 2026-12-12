@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<delay1 version="2">
+  <PARAM id="style" value="0.0"/>
+  <PARAM id="note_left" value="6.0"/>
+  <PARAM id="note_right" value="6.0"/>
+  <PARAM id="feedback" value="40.0"/>
+  <PARAM id="mix" value="40.0"/>
+  <PARAM id="low_cut" value="20.0"/>
+  <PARAM id="tone" value="12000.0"/>
+  <PARAM id="gate" value="1.0"/>
+  <PARAM id="gate_threshold" value="-30.0"/>
+  <PARAM id="gate_release" value="80.0"/>
+  <PARAM id="key_source" value="1.0"/>
+</delay1>

@@ -38,6 +38,11 @@ void migrate (juce::ValueTree& state)
         state.appendChild (plugkit::ui::ABCompare::initialState(), nullptr);
         state.setProperty (versionProperty, 2, nullptr);
     }
+    // Freeze never comes back on: a Preset always plays when it loads, and a restored session's echoes are gone, so a
+    // Freeze held on would hold silence. Whatever a Preset file or a saved session holds, it loads with Freeze off.
+    for (auto setting : state)
+        if (setting.hasType ("PARAM") && setting.getProperty ("id").toString() == delay1::parameters::freezeId)
+            setting.setProperty ("value", 0.0, nullptr);
 }
 
 // The Factory Presets the plugin bundles (presets/factory), each named by its file's name without the extension.

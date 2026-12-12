@@ -23,9 +23,12 @@ juce_add_plugin(delay1
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
 target_sources(delay1 PRIVATE
+    Body.cpp
+    Controls.cpp
     Parameters.cpp
     PluginEditor.cpp
-    PluginProcessor.cpp)
+    PluginProcessor.cpp
+    Visualizer.cpp)
 
 # The Factory Presets, bundled into the plugin: every file in presets/factory, found again at each build
 # (CONFIGURE_DEPENDS), so adding or removing one needs no edit here.

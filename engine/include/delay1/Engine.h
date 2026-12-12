@@ -17,6 +17,8 @@
 //
 // Duck and the Gate wait on plugkit's wet ducking and wet gate: their settings are in place and change nothing yet.
 //
+// The echo tap: readEchoPeak() takes the echoes' peak since the last read, for the editor's visualizer.
+//
 // The loop reads before it writes and the saturation runs at 1x, so the Engine adds no latency. Under Global Bypass
 // the input into the loop fades out and the repeats ring out over the dry signal (plugkit's docs/adr/0005).
 
@@ -32,6 +34,7 @@
 #include "plugkit/Transport.h"
 
 #include <array>
+#include <atomic>
 
 namespace delay1
 {
@@ -76,6 +79,11 @@ public:
     // The time a channel's delay is moving to, in samples, before Wow.
     double targetDelaySamples (int channel) const { return times[static_cast<std::size_t> (channel)].getTarget(); }
 
+    // The echoes' peak since the last read, over every channel, as read from the line before Width and Mix, so it
+    // shows the repeats at any Mix; this read resets it. The audio thread raises it once a piece; one reader thread
+    // (the editor's) takes it. Lock-free, allocating nothing.
+    float readEchoPeak() { return echoPeak.exchange (0.0f, std::memory_order_relaxed); }
+
 private:
     // Hands the current settings and transport to every stage, at once with snap.
     void apply (bool snap);
@@ -109,6 +117,8 @@ private:
     bool lowCutOn = false, toneOn = false, saturationOn = false;
     plugkit::DryWet dryWet;
     plugkit::Smoother gain;
+    std::atomic<float> echoPeak { 0.0f };
+    static_assert (std::atomic<float>::is_always_lock_free);
 };
 
 } // namespace delay1

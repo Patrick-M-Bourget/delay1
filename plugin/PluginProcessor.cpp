@@ -4,9 +4,11 @@
 #include "PluginEditor.h"
 
 #include "plugkit/NoSubnormals.h"
+#include "plugkit/Units.h"
 #include "plugkit/ui/HostTransport.h"
 #include "plugkit/ui/SetTogether.h"
 
+#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -17,6 +19,12 @@ namespace
 {
 
 const juce::Identifier versionProperty { "version" };
+// The editor's own view, saved with the session beside the parameters: which view the visualizer shows, and whether
+// the advanced row is open.
+const juce::Identifier viewProperty { "view" }, advancedProperty { "advanced" };
+const juce::String trailView { "trail" }, fieldView { "field" }, advancedOpen { "open" }, advancedClosed { "closed" };
+
+double peakDb (float peak) { return peak > 0.0f ? std::max (plugkit::levelFloorDb, plugkit::gainToDecibels (static_cast<double> (peak))) : plugkit::levelFloorDb; }
 
 // Brings a saved state, or a Preset, from an older version up to stateVersion, one version at a time.
 void migrate (juce::ValueTree& state)
@@ -80,6 +88,9 @@ PluginProcessor::PluginProcessor (juce::File userSettingsFile, juce::File preset
 void PluginProcessor::prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock)
 {
     engine.prepare (sampleRate, maximumExpectedSamplesPerBlock, getMainBusNumOutputChannels());
+    for (auto& tap : outputLevels)
+        tap.prepare (sampleRate);
+    sidechainHeard.store (false);
     publishedSincePrepare = false;
     latency.reportNow (Engine::latencySamplesFor (reader.read(), sampleRate));
 }
@@ -127,8 +138,82 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     auto main = getBusBuffer (buffer, false, 0);
     const auto sidechainBuffer = getBusBuffer (buffer, true, 1);
     const ConstAudioBlock sidechain { sidechainBuffer.getArrayOfReadPointers(), sidechainBuffer.getNumChannels(), sidechainBuffer.getNumSamples() };
-    engine.process ({ main.getArrayOfWritePointers(), main.getNumChannels(), main.getNumSamples() },
+
+    // The level feed: the input's peak before the Engine plays it, and the key's (getMagnitude allocates nothing).
+    const int samples = main.getNumSamples();
+    const auto magnitude = [samples] (const juce::AudioBuffer<float>& audio) {
+        float peak = 0.0f;
+        for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+            peak = std::max (peak, audio.getMagnitude (ch, 0, samples));
+        return std::isfinite (peak) ? peak : 0.0f;
+    };
+    const float inputLevel = magnitude (main);
+    const float sidechainLevel = sidechain.numChannels > 0 ? magnitude (sidechainBuffer) : 0.0f;
+    if (sidechainLevel > 0.0f && ! sidechainHeard.load (std::memory_order_relaxed))
+        sidechainHeard.store (true, std::memory_order_relaxed);
+    // Keyed by the Sidechain, the key is the Sidechain's, silent while none is connected.
+    raise (inputPeak, inputLevel);
+    raise (keyPeak, settings.keySource == KeySource::sidechain ? sidechainLevel : inputLevel);
+
+    engine.process ({ main.getArrayOfWritePointers(), main.getNumChannels(), samples },
                     sidechain.numChannels > 0 ? &sidechain : nullptr);
+    for (int ch = 0; ch < std::min (main.getNumChannels(), static_cast<int> (outputLevels.size())); ++ch)
+        outputLevels[static_cast<std::size_t> (ch)].process (main.getReadPointer (ch), samples);
+}
+
+void PluginProcessor::raise (std::atomic<float>& peak, float value)
+{
+    float held = peak.load (std::memory_order_relaxed);
+    while (value > held && ! peak.compare_exchange_weak (held, value, std::memory_order_relaxed))
+    {
+    }
+}
+
+PluginProcessor::Levels PluginProcessor::readLevels()
+{
+    return { .inputDb = peakDb (inputPeak.exchange (0.0f, std::memory_order_relaxed)),
+             .echoDb = peakDb (engine.readEchoPeak()),
+             .keyDb = peakDb (keyPeak.exchange (0.0f, std::memory_order_relaxed)) };
+}
+
+bool PluginProcessor::sidechainConnected() const
+{
+    return getChannelCountOfBus (true, 1) > 0 && sidechainHeard.load (std::memory_order_relaxed);
+}
+
+plugkit::OutputLevel PluginProcessor::readOutputLevel (int channel)
+{
+    if (channel < 0 || channel >= static_cast<int> (outputLevels.size()))
+        return {};
+    return clipLights.note (channel, outputLevels[static_cast<std::size_t> (channel)].read());
+}
+
+void PluginProcessor::tap (double nowSeconds)
+{
+    const auto interval = tapTempo.tap (nowSeconds);
+    if (! interval)
+        return;
+    const auto settings = reader.read();
+    std::vector<plugkit::ui::NewValue> values;
+    const auto write = [this, &values] (const char* id, double plain) {
+        auto* parameter = parameters.getParameter (id);
+        values.push_back ({ parameter, parameter->convertTo0to1 (static_cast<float> (plain)) });
+    };
+    if (settings.sync)
+    {
+        const auto note = static_cast<double> (noteValueIndex (nearestNoteValue (*interval, lastTempo.load())));
+        write (parameters::noteLeftId, note);
+        write (parameters::noteRightId, note);
+    }
+    else
+    {
+        const double ms = std::clamp (*interval * 1000.0, parameterRanges::timeMs.low, parameterRanges::timeMs.high);
+        write (parameters::timeLeftId, ms);
+        write (parameters::timeRightId, ms);
+    }
+    sessionState.editHistory().beginTransaction();
+    plugkit::ui::setTogether (values);
+    sessionState.editHistory().endTransaction();
 }
 
 void PluginProcessor::chooseStyle (Style style)
@@ -159,7 +244,10 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor()
 
 void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (const auto xml = sessionState.saved().createXml())
+    auto state = sessionState.saved();
+    state.setProperty (viewProperty, view() == View::field ? fieldView : trailView, nullptr);
+    state.setProperty (advancedProperty, expandedView() ? advancedOpen : advancedClosed, nullptr);
+    if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
@@ -168,7 +256,16 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
     const auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
         return;
-    sessionState.restore (juce::ValueTree::fromXml (*xml));
+    // A session saved without the editor's view, or by a host that dropped it, opens on Trail with the advanced row
+    // closed.
+    sessionState.restore (juce::ValueTree::fromXml (*xml), [this] (juce::ValueTree& state) {
+        setView (state.getProperty (viewProperty).toString() == fieldView ? View::field : View::trail);
+        setExpandedView (state.getProperty (advancedProperty).toString() == advancedOpen);
+        state.removeProperty (viewProperty, nullptr);
+        state.removeProperty (advancedProperty, nullptr);
+    });
+    // The Clip Lights belong to the playing, not the session: a restored one starts with them out.
+    clearClipLights();
 }
 
 } // namespace delay1

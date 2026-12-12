@@ -2,11 +2,17 @@
 
 #include "Parameters.h"
 #include "delay1/Engine.h"
+#include "delay1/Tap.h"
+#include "plugkit/OutputLevelTap.h"
+#include "plugkit/ui/ClipLights.h"
 #include "plugkit/ui/LatencyReporter.h"
+#include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/Session.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 
 namespace delay1
@@ -17,7 +23,11 @@ namespace delay1
 // saves, restores and edits them through its Session: Presets, A/B Compare and undo and redo. It tells the host the
 // Engine's tail and latency for the settings it plays, and tells it again when a setting changes the latency. Not final: a test's
 // processor derives from it only to keep its per-user settings and User Presets in a folder of its own.
-class PluginProcessor : public juce::AudioProcessor
+//
+// The editor reads its level feed through it: the Output Meter the Output Level and Clip Lights, and the visualizer and
+// the Key meter the input's, the echoes' and the key's peaks (readLevels). It also holds the editor's own view (Trail or
+// Field, and whether the advanced row is open), saved with the session but in no Preset or A/B side, and no undo step.
+class PluginProcessor : public juce::AudioProcessor, public plugkit::ui::OutputLevelSource
 {
 public:
     // As it ships: the per-user settings in UserSettings::defaultFile ("delay1"), and User Presets in
@@ -77,6 +87,46 @@ public:
     // Style's starting colour can then be moved. Drive, Wow, Feedback, Time and Mix stay as they are. Message thread.
     void chooseStyle (Style style);
 
+    // The Tap button, tapped at nowSeconds (any clock that never goes back): from the second tap of a count on, the
+    // time between taps (TapTempo) sets Left's and Right's time, both, as one undo step: with Sync on, the Note Value
+    // nearest it at the host's tempo last played (nearestNoteValue), else the time in ms. Message thread.
+    void tap (double nowSeconds);
+    // The host's tempo in the last block played, 120 BPM until one has played. Any thread.
+    double tempo() const { return lastTempo.load(); }
+
+    // The level feed's peaks since the last readLevels(), each over every channel, in dBFS down to plugkit's
+    // levelFloorDb: the input, before the Engine; the echoes, before Width and Mix (Engine::readEchoPeak); and the key
+    // Duck and the Gate listen to: the input, or the Sidechain on Key Source Sidechain (silent while none is connected).
+    struct Levels
+    {
+        double inputDb = plugkit::levelFloorDb, echoDb = plugkit::levelFloorDb, keyDb = plugkit::levelFloorDb;
+    };
+    // Takes the peaks, which this read resets. One reader thread (the editor's).
+    Levels readLevels();
+    // Whether a Sidechain is connected: the host gives the Sidechain bus channels, and something other than silence
+    // has arrived on it since playback was prepared. Any thread.
+    bool sidechainConnected() const;
+
+    // The Output Meter's source (plugkit::ui::OutputLevelSource), on the message thread: the main bus's channels.
+    int outputLevelChannels() const override { return std::clamp (getMainBusNumOutputChannels(), 1, plugkit::ui::ClipLights::numChannels); }
+    plugkit::OutputLevel readOutputLevel (int channel) override;
+    bool isClipLit (int channel) const override { return clipLights.isLit (channel); }
+    void clearClipLights() override { clipLights.clear(); }
+
+    // The visualizer's view, Trail by default.
+    enum class View
+    {
+        trail,
+        field
+    };
+    // The view the editor shows, and whether it shows its advanced row (Show advanced). Held here so they stay while
+    // the editor closes and opens again, and saved with the session as the view is: in no Preset or A/B side, and no
+    // undo step. A restored session sets them, from any thread; the editor follows them on its tick.
+    View view() const { return heldView.load(); }
+    void setView (View v) { heldView.store (v); }
+    bool expandedView() const { return expanded.load(); }
+    void setExpandedView (bool on) { expanded.store (on); }
+
 private:
     void play (juce::AudioBuffer<float>& buffer, bool hostBypassed);
 
@@ -91,6 +141,17 @@ private:
     std::atomic<double> lastTempo { plugkit::fallbackBpm };
     // The Engine's latency, posted from the audio thread and given to the host on the message thread.
     plugkit::ui::LatencyReporter latency { *this };
+
+    // The level feed: peaks raised on the audio thread and taken by the editor, lock-free.
+    static void raise (std::atomic<float>& peak, float value);
+    std::atomic<float> inputPeak { 0.0f }, keyPeak { 0.0f };
+    std::atomic<bool> sidechainHeard { false };
+    std::array<plugkit::OutputLevelTap, plugkit::ui::ClipLights::numChannels> outputLevels;
+    plugkit::ui::ClipLights clipLights;
+    std::atomic<View> heldView { View::trail };
+    std::atomic<bool> expanded { false };
+    // The Tap button's count, on the message thread.
+    TapTempo tapTempo;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

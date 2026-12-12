@@ -1,0 +1,418 @@
+// The delay itself, from its settings to what it plays: echoes land where Time, Sync, Feel and Spread put them at
+// every sample rate, Ping-Pong bounces, Freeze holds the repeats, the loop stays bounded at any Feedback and Drive, and
+// changing any setting while it plays makes no click. Duck and Gate are in Settings but change nothing until plugkit's
+// wet duck and wet gate are in the plugkit release delay1 pins.
+
+#include "delay1/Engine.h"
+#include "delay1/Tap.h"
+
+#include <plugkit/test/Measure.h>
+#include <plugkit/test/Signals.h>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <vector>
+
+namespace
+{
+
+using plugkit::test::Channels;
+
+// A delay that plays its echo as it went in: Clean, no Wow, no Drive, both cuts off, Sync off, all wet.
+delay1::Settings plain (double timeMs, double feedback = 0.0)
+{
+    return { .style = delay1::Style::clean,
+             .sync = false,
+             .timeLeftMs = timeMs,
+             .timeRightMs = timeMs,
+             .feedback = feedback,
+             .mix = 1.0,
+             .wow = 0.0,
+             .lowCutHz = 0.0,
+             .toneHz = 0.0 };
+}
+
+void play (delay1::Engine& engine, Channels& audio, const std::vector<int>& blocks = { 512 })
+{
+    plugkit::test::processInBlocks ([&engine] (float* const* channels, int numChannels, int numSamples)
+                                    { engine.process (channels, numChannels, numSamples); },
+                                    audio,
+                                    blocks);
+}
+
+std::size_t loudestAt (const std::vector<float>& samples, std::size_t from = 0, std::size_t to = 0)
+{
+    if (to == 0 || to > samples.size())
+        to = samples.size();
+    std::size_t at = from;
+    for (auto i = from; i < to; ++i)
+        if (std::abs (samples[i]) > std::abs (samples[at]))
+            at = i;
+    return at;
+}
+
+plugkit::Transport at (double bpm)
+{
+    plugkit::Transport transport;
+    transport.bpm = bpm;
+    return transport;
+}
+
+} // namespace
+
+TEST_CASE ("Mix at 0% plays the input bit for bit, whatever the repeats are doing")
+{
+    const auto style = GENERATE (delay1::Style::clean, delay1::Style::tape, delay1::Style::analog, delay1::Style::loFi);
+    delay1::Settings settings { .style = style, .feedback = 0.9, .mix = 0.0, .driveDb = 12.0, .wow = 1.0, .width = 0.3 };
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+    const auto input = plugkit::test::noise (2, 48000, 7);
+    auto audio = input;
+    for (const auto& blocks : plugkit::test::blockCuts())
+    {
+        audio = input;
+        play (engine, audio, blocks);
+        REQUIRE (audio == input);
+    }
+}
+
+TEST_CASE ("The echo lands Time after the input, at every sample rate")
+{
+    const double sampleRate = GENERATE (44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0);
+    const double timeMs = GENERATE (1.0, 100.0, 4000.0);
+    INFO ("at " << sampleRate << " Hz, " << timeMs << " ms");
+    delay1::Engine engine;
+    engine.setSettings (plain (timeMs));
+    engine.prepare (sampleRate, 512, 2);
+
+    const double exact = timeMs / 1000.0 * sampleRate;
+    const auto delay = static_cast<std::size_t> (std::lround (exact));
+    const auto length = static_cast<int> (delay + 1000);
+    Channels audio { plugkit::test::impulse (length, 10), plugkit::test::impulse (length, 10) };
+    play (engine, audio);
+    for (const auto& channel : audio)
+    {
+        CHECK (loudestAt (channel) == 10 + delay);
+        // A whole number of samples plays the impulse as it was; a fraction spreads it over the samples around.
+        if (exact == std::round (exact))
+            CHECK (std::abs (channel[10 + delay] - 1.0f) < 0.02f);
+        else
+            CHECK (std::abs (channel[10 + delay]) > 0.5f);
+        CHECK (channel[10] == 0.0f);
+    }
+}
+
+TEST_CASE ("Sync sets Time from the Note Value and the host's tempo, 120 BPM when the host gives none")
+{
+    delay1::Settings settings = plain (100.0);
+    settings.sync = true;
+    settings.noteLeft = { plugkit::NoteLength::eighth, plugkit::NoteFeel::dotted };
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+    // A dotted 1/8 at 120 BPM is 375 ms.
+    CHECK (std::abs (engine.targetDelaySamples (0) - 18000.0) < 1.0e-6);
+
+    engine.setTransport (at (90.0));
+    CHECK (std::abs (engine.targetDelaySamples (0) - 24000.0) < 1.0e-6);
+    CHECK (std::abs (engine.targetDelaySamples (1) - 24000.0) < 1.0e-6);
+
+    settings.noteLeft = { plugkit::NoteLength::quarter, plugkit::NoteFeel::triplet };
+    engine.setSettings (settings);
+    CHECK (std::abs (engine.targetDelaySamples (0) - 48000.0 * (2.0 / 3.0) * (60.0 / 90.0)) < 1.0e-6);
+}
+
+TEST_CASE ("Dual sets each side's time on its own; Single uses the left time on both")
+{
+    delay1::Settings settings = plain (100.0);
+    settings.timeRightMs = 250.0;
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+    CHECK (std::abs (engine.targetDelaySamples (0) - (4800.0)) < 1.0e-9);
+    CHECK (std::abs (engine.targetDelaySamples (1) - (4800.0)) < 1.0e-9);
+
+    settings.delayMode = delay1::DelayMode::dual;
+    engine.setSettings (settings);
+    CHECK (std::abs (engine.targetDelaySamples (0) - (4800.0)) < 1.0e-9);
+    CHECK (std::abs (engine.targetDelaySamples (1) - (12000.0)) < 1.0e-9);
+}
+
+TEST_CASE ("Feel moves both sides later or earlier; Spread pulls them apart in Single")
+{
+    delay1::Settings settings = plain (100.0);
+    settings.feelMs = 5.0;
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+    CHECK (std::abs (engine.targetDelaySamples (0) - (4800.0 + 240.0)) < 1.0e-9);
+    CHECK (std::abs (engine.targetDelaySamples (1) - (4800.0 + 240.0)) < 1.0e-9);
+
+    settings.feelMs = -20.0;
+    settings.spreadMs = 10.0;
+    engine.setSettings (settings);
+    CHECK (std::abs (engine.targetDelaySamples (0) - (4800.0 - 960.0 + 480.0)) < 1.0e-9);
+    CHECK (std::abs (engine.targetDelaySamples (1) - (4800.0 - 960.0 - 480.0)) < 1.0e-9);
+
+    // At the shortest time, Feel cannot pull the echo before the input.
+    settings = plain (1.0);
+    settings.feelMs = -20.0;
+    engine.setSettings (settings);
+    CHECK (engine.targetDelaySamples (0) >= 2.0);
+}
+
+TEST_CASE ("Ping-Pong sends the input to the left first, then bounces each repeat to the other side")
+{
+    delay1::Settings settings = plain (100.0, 0.5);
+    settings.delayMode = delay1::DelayMode::pingPong;
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+
+    constexpr std::size_t delay = 4800;
+    Channels audio { plugkit::test::impulse (16000, 0), plugkit::test::impulse (16000, 0) };
+    play (engine, audio);
+    auto& left = audio[0];
+    auto& right = audio[1];
+    CHECK (loudestAt (left, 0, delay + delay / 2) == delay);
+    CHECK (std::abs (left[delay] - 1.0f) < 0.02f);
+    CHECK (std::abs (right[delay]) < 1.0e-6f);
+    CHECK (loudestAt (right, delay + delay / 2, 2 * delay + delay / 2) == 2 * delay);
+    CHECK (std::abs (right[2 * delay] - 0.5f) < 0.02f);
+    CHECK (loudestAt (left, 2 * delay + delay / 2, 3 * delay + delay / 2) == 3 * delay);
+}
+
+TEST_CASE ("Feedback sets how much of each repeat comes back")
+{
+    const double feedback = GENERATE (0.25, 0.5, 0.9);
+    delay1::Engine engine;
+    engine.setSettings (plain (50.0, feedback));
+    engine.prepare (48000.0, 512, 2);
+    constexpr std::size_t delay = 2400;
+    Channels audio { plugkit::test::impulse (6 * delay, 0), plugkit::test::impulse (6 * delay, 0) };
+    play (engine, audio);
+    for (std::size_t repeat = 1; repeat < 5; ++repeat)
+        CHECK (std::abs (audio[0][repeat * delay + delay] / audio[0][repeat * delay] - static_cast<float> (feedback)) < 0.01f);
+}
+
+TEST_CASE ("At any Feedback and Drive, every Style's repeats stay finite and bounded")
+{
+    const auto style = GENERATE (delay1::Style::clean, delay1::Style::tape, delay1::Style::analog, delay1::Style::loFi);
+    const auto mode = GENERATE (delay1::DelayMode::single, delay1::DelayMode::dual, delay1::DelayMode::pingPong);
+    delay1::Engine engine;
+    engine.setSettings ({ .style = style, .delayMode = mode, .sync = false, .timeLeftMs = 30.0, .timeRightMs = 45.0,
+                          .feedback = 2.0, .mix = 1.0, .driveDb = 24.0, .wow = 1.0, .lowCutHz = 0.0, .toneHz = 0.0 });
+    engine.prepare (48000.0, 512, 2);
+    auto audio = plugkit::test::noise (2, 4 * 48000, 3);
+    play (engine, audio);
+    double peak = 0.0;
+    for (const auto& channel : audio)
+        for (const float sample : channel)
+        {
+            REQUIRE (std::isfinite (sample));
+            peak = std::max (peak, static_cast<double> (std::abs (sample)));
+        }
+    // The loop's soft limit holds each repeat to 2, Feedback brings back at most twice that and the input adds 1; the
+    // read between two samples can overshoot by a quarter at most (Hermite).
+    INFO (delay1::styleName (style) << ", mode " << static_cast<int> (mode));
+    CHECK (peak <= 1.25 * (2.0 * 2.0 + 1.0));
+}
+
+TEST_CASE ("Freeze repeats what is in the loop bit for bit, and lets no new input in")
+{
+    delay1::Settings settings = plain (100.0, 0.3);
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+    auto audio = plugkit::test::noise (2, 48000, 11);
+    play (engine, audio);
+
+    settings.freeze = true;
+    engine.setSettings (settings);
+    audio = plugkit::test::noise (2, 3 * 48000, 12);
+    play (engine, audio);
+    constexpr std::size_t delay = 4800;
+    // Once the fade into Freeze has settled, each repeat is the one before it.
+    for (const auto& channel : audio)
+    {
+        CHECK (plugkit::test::samplePeak ({ channel }) > 0.1);
+        for (std::size_t i = 48000; i < channel.size(); ++i)
+            REQUIRE (channel[i] == channel[i - delay]);
+    }
+}
+
+TEST_CASE ("Freeze and Global Bypass let the repeats ring on while the dry signal plays")
+{
+    delay1::Settings settings = plain (100.0, 0.5);
+    settings.mix = 0.5;
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+    constexpr std::size_t delay = 4800;
+    Channels audio { plugkit::test::impulse (delay / 2, 0), plugkit::test::impulse (delay / 2, 0) };
+    play (engine, audio);
+
+    settings.globalBypass = true;
+    engine.setSettings (settings);
+    Channels rest { std::vector<float> (3 * delay), std::vector<float> (3 * delay) };
+    play (engine, rest);
+    // The first repeat, still at Mix's level, though Global Bypass came on before it.
+    CHECK (std::abs (rest[0][delay / 2] - 0.5f) < 0.02f);
+    CHECK (std::abs (rest[0][delay / 2 + delay]) > 0.2f);
+}
+
+TEST_CASE ("Width 0% plays the repeats in mono; 100% plays them as they are")
+{
+    delay1::Settings settings = plain (40.0, 0.4);
+    settings.delayMode = delay1::DelayMode::dual;
+    settings.timeRightMs = 55.0;
+    settings.width = 0.0;
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+    auto audio = plugkit::test::noise (2, 48000, 5);
+    play (engine, audio);
+    for (std::size_t i = 0; i < audio[0].size(); ++i)
+        REQUIRE (std::abs (audio[0][i] - audio[1][i]) < 1.0e-6f);
+
+    settings.width = 1.0;
+    delay1::Engine wide;
+    wide.setSettings (settings);
+    wide.prepare (48000.0, 512, 2);
+    Channels impulses { plugkit::test::impulse (4000, 0), plugkit::test::impulse (4000, 0) };
+    wide.process (std::vector<float*> { impulses[0].data(), impulses[1].data() }.data(), 2, 4000);
+    CHECK (loudestAt (impulses[0]) == 1920);
+    CHECK (loudestAt (impulses[1]) == 2640);
+}
+
+TEST_CASE ("Duck and Gate change nothing until plugkit's wet duck and gate are in delay1's plugkit release")
+{
+    delay1::Settings settings { .feedback = 0.6, .mix = 0.5 };
+    auto keyed = settings;
+    keyed.duck = 1.0;
+    keyed.gateOn = true;
+    keyed.gateThresholdDb = 0.0;
+    keyed.keySource = delay1::KeySource::sidechain;
+
+    delay1::Engine plainEngine, keyedEngine;
+    plainEngine.setSettings (settings);
+    keyedEngine.setSettings (keyed);
+    plainEngine.prepare (48000.0, 512, 2);
+    keyedEngine.prepare (48000.0, 512, 2);
+    auto a = plugkit::test::noise (2, 48000, 9);
+    auto b = a;
+    play (plainEngine, a);
+    play (keyedEngine, b);
+    CHECK (a == b);
+}
+
+TEST_CASE ("Changing Time jumps with a crossfade in Jump, and glides through the times between in Glide")
+{
+    delay1::Settings settings = plain (100.0, 0.4);
+    settings.mix = 0.5;
+    settings.timeChange = delay1::TimeChange::glide;
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 64, 2);
+    Channels audio { std::vector<float> (64), std::vector<float> (64) };
+    play (engine, audio);
+    settings.timeLeftMs = settings.timeRightMs = 300.0;
+    engine.setSettings (settings);
+    play (engine, audio);
+    CHECK (engine.delaySamples (0) > 4800.0);
+    CHECK (engine.delaySamples (0) < 14400.0);
+    for (int i = 0; i < 2000; ++i)
+        play (engine, audio);
+    CHECK (std::abs (engine.delaySamples (0) - 14400.0) < 1.0);
+
+    // Jump: a tone through the repeats, with Time changing under it, makes no click.
+    const double sampleRate = 48000.0;
+    settings = plain (100.0, 0.4);
+    settings.mix = 0.5;
+    settings.timeChange = delay1::TimeChange::jump;
+    delay1::Engine jumping;
+    jumping.setSettings (settings);
+    jumping.prepare (sampleRate, 512, 2);
+    const auto tone = plugkit::test::sine (220.0, -12.0, sampleRate, 512 * 280);
+    Channels played { tone, tone };
+    std::vector<float*> pointers (2);
+    for (std::size_t start = 0, block = 0; start + 512 <= tone.size(); start += 512, ++block)
+    {
+        if (block % 40 == 39)
+        {
+            settings.timeLeftMs = settings.timeRightMs = block % 80 == 79 ? 100.0 : 173.0;
+            jumping.setSettings (settings);
+        }
+        pointers[0] = played[0].data() + start;
+        pointers[1] = played[1].data() + start;
+        jumping.process (pointers.data(), 2, 512);
+    }
+    // From after the first echo has arrived and the repeats have built up.
+    CHECK (plugkit::test::discontinuity (played, 220.0, sampleRate, static_cast<std::size_t> (sampleRate / 2.0))
+           < plugkit::test::clickLimit);
+}
+
+TEST_CASE ("Moving any setting while a tone plays makes no click")
+{
+    const double sampleRate = GENERATE (44100.0, 96000.0);
+    delay1::Settings settings = plain (80.0, 0.3);
+    settings.style = delay1::Style::tape;
+    settings.mix = 0.3;
+    settings.lowCutHz = 80.0;
+    settings.toneHz = 6000.0;
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (sampleRate, 256, 2);
+
+    // Whole blocks, so every sample measured went through the Engine.
+    const auto tone = plugkit::test::sine (330.0, -24.0, sampleRate, 256 * static_cast<int> (6 * sampleRate / 256));
+    Channels played { tone, tone };
+    std::vector<float*> pointers (2);
+    for (std::size_t start = 0, block = 0; start + 256 <= tone.size(); start += 256, ++block)
+    {
+        const double step = static_cast<double> (block % 50) / 49.0;
+        switch (block / 50 % 8)
+        {
+            case 0: settings.feedback = 0.9 * step; break;
+            case 1: settings.mix = step; break;
+            case 2: settings.driveDb = 6.0 * step; break;
+            case 3: settings.toneHz = 20000.0 - 18000.0 * step; break;
+            case 4: settings.lowCutHz = 20.0 + 400.0 * step; break;
+            case 5: settings.width = 1.0 - step; break;
+            case 6: settings.outputGainDb = -12.0 * step; break;
+            default: settings.style = block % 2 == 0 ? delay1::Style::analog : delay1::Style::tape; break;
+        }
+        engine.setSettings (settings);
+        pointers[0] = played[0].data() + start;
+        pointers[1] = played[1].data() + start;
+        engine.process (pointers.data(), 2, 256);
+    }
+    CHECK (plugkit::test::discontinuity (played, 330.0, sampleRate, static_cast<std::size_t> (sampleRate / 4.0))
+           < plugkit::test::clickLimit);
+}
+
+TEST_CASE ("Tap averages the last taps, and starts over after a pause")
+{
+    delay1::TapTempo tap;
+    CHECK_FALSE (tap.tap (10.0).has_value());
+    CHECK (std::abs (*tap.tap (10.5) - 0.5) < 1.0e-12);
+    CHECK (std::abs (*tap.tap (11.1) - 0.55) < 1.0e-12);
+    // A pause longer than two seconds starts a new count.
+    CHECK_FALSE (tap.tap (14.0).has_value());
+    CHECK (std::abs (*tap.tap (14.25) - 0.25) < 1.0e-12);
+
+    // At 120 BPM, half a second is a quarter note and 0.375 s a dotted eighth.
+    CHECK (delay1::nearestNoteValue (0.5, 120.0) == plugkit::NoteValue { plugkit::NoteLength::quarter, plugkit::NoteFeel::straight });
+    CHECK (delay1::nearestNoteValue (0.37, 120.0) == plugkit::NoteValue { plugkit::NoteLength::eighth, plugkit::NoteFeel::dotted });
+}
+
+TEST_CASE ("Every Note Value has an index, and the index gives it back")
+{
+    for (int index = 0; index < delay1::noteValueCount; ++index)
+        CHECK (delay1::noteValueIndex (delay1::noteValueAt (index)) == index);
+}

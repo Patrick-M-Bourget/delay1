@@ -6,6 +6,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -32,15 +35,31 @@ TEST_CASE ("A saved session restores every parameter in a new instance")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor saved;
-    set (saved, delay1::parameters::outputGainId, -7.5f);
-    set (saved, delay1::parameters::globalBypassId, 1.0f);
+    namespace ids = delay1::parameters;
+    // A value away from its default for each parameter, as the host saves it.
+    const std::vector<std::pair<const char*, float>> values {
+        { ids::styleId, 3.0f },           { ids::delayModeId, 2.0f },  { ids::syncId, 0.0f },
+        { ids::noteLeftId, 7.0f },        { ids::noteRightId, 13.0f }, { ids::timeLeftId, 250.0f },
+        { ids::timeRightId, 1234.5f },    { ids::feedbackId, 150.0f }, { ids::mixId, 62.5f },
+        { ids::driveId, 9.5f },           { ids::wowId, 40.0f },       { ids::lowCutId, 300.0f },
+        { ids::toneId, 2500.0f },         { ids::duckId, 35.0f },      { ids::gateId, 1.0f },
+        { ids::gateThresholdId, -22.5f }, { ids::gateReleaseId, 400.0f }, { ids::keySourceId, 1.0f },
+        { ids::widthId, 55.0f },          { ids::freezeId, 1.0f },     { ids::feelId, -7.5f },
+        { ids::spreadId, 12.0f },         { ids::timeChangeId, 2.0f }, { ids::outputGainId, -7.5f },
+        { ids::globalBypassId, 1.0f },
+    };
+    for (const auto& [id, plain] : values)
+        set (saved, id, plain);
     juce::MemoryBlock state;
     saved.getStateInformation (state);
 
     host::TemporaryProcessor restored;
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
-    CHECK (value (restored, delay1::parameters::outputGainId) == -7.5f);
-    CHECK (value (restored, delay1::parameters::globalBypassId) == 1.0f);
+    for (const auto& [id, plain] : values)
+    {
+        CAPTURE (id);
+        CHECK (std::abs (value (restored, id) - plain) <= 1.0e-3f * std::max (1.0f, std::abs (plain)));
+    }
 }
 
 TEST_CASE ("A state of another plugin's type changes nothing")

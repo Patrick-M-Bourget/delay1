@@ -1,40 +1,299 @@
 #include "delay1/Engine.h"
 
 #include "plugkit/NonFinite.h"
+#include "plugkit/RunGrid.h"
 #include "plugkit/Units.h"
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <limits>
 
 namespace delay1
 {
 
-void Engine::prepare (double sampleRate, int, int)
+namespace
 {
-    // A glide of plugkit's time constant, settled once within a millionth of the gain.
-    gain.configure (plugkit::glideTimeConstantSeconds * sampleRate, 1.0e-6);
-    gain.reset (targetGain());
+
+constexpr auto interpolation = plugkit::Interpolation::hermite;
+// The shortest delay a Hermite read before writing takes, in samples.
+constexpr double shortestDelaySamples = plugkit::shortestDelay (interpolation) + 1.0;
+// The line holds the longest time plus Feel's and Spread's most and Wow's depth, so none is ever held short.
+constexpr double lineSeconds = longestDelaySeconds + (20.0 + 25.0 + wowDepthMs) / 1000.0;
+// The seed of the Wow LFO's random shapes: fixed, so a render is the same every time.
+constexpr std::uint64_t wowSeed = 0x64656c6179317775ull;
+
+double octavesOf (double hz) { return std::log2 (hz); }
+
+} // namespace
+
+void Engine::prepare (double newSampleRate, int, int numChannels)
+{
+    assert (newSampleRate > 0.0 && numChannels >= 1 && numChannels <= maxChannels);
+    sampleRate = newSampleRate;
+    channels = std::clamp (numChannels, 1, maxChannels);
+    line.prepare (channels, lineSeconds, sampleRate);
+    for (auto& stage : stages)
+        stage.prepare (sampleRate);
+    wowLfo.prepare (sampleRate, maxChannels);
+
+    // Every glide at plugkit's time constant, settled once within a millionth.
+    const double timeConstant = plugkit::glideTimeConstantSeconds * sampleRate;
+    for (auto* smoother : { &wowOffset[0], &wowOffset[1], &wowDepth, &feedback, &inputShare, &freezeShare, &width,
+                            &lowCutOctaves, &toneOctaves, &driveDb, &gain })
+        smoother->configure (timeConstant, 1.0e-6);
+    for (auto& offset : wowOffset)
+        offset.reset (0.0);
+    // Pieces of at most a run, so the Dry path never holds more.
+    dryWet.prepare (sampleRate, channels, plugkit::runSamples, 0);
+    for (std::size_t ch = 0; ch < times.size(); ++ch)
+        times[ch].prepare (sampleRate, targetSamples (static_cast<int> (ch)));
+    runPosition = 0;
+    apply (true);
 }
 
 void Engine::setSettings (const Settings& settings)
 {
     current = settings;
-    gain.setTarget (targetGain());
+    apply (false);
 }
 
-double Engine::tailSecondsFor (const Settings&) { return 0.0; }
+void Engine::setTransport (const plugkit::Transport& newTransport)
+{
+    transport = newTransport;
+    for (std::size_t ch = 0; ch < times.size(); ++ch)
+        times[ch].setTarget (targetSamples (static_cast<int> (ch)));
+    wowLfo.beginBlock (transport);
+}
+
+double Engine::tailSecondsFor (const Settings& settings, double bpm)
+{
+    if (settings.freeze || settings.feedback >= 1.0)
+        return longestTailSeconds;
+    double longest = 0.0;
+    for (int ch = 0; ch < maxChannels; ++ch)
+        longest = std::max (longest, baseDelaySeconds (settings, ch, bpm));
+    longest += (std::max (settings.feelMs, 0.0) + settings.spreadMs + wowDepthMs * settings.wow) / 1000.0;
+    if (settings.feedback <= 0.0)
+        return std::min (longest, longestTailSeconds);
+    return std::min (longest * 3.0 / std::log10 (1.0 / settings.feedback), longestTailSeconds);
+}
 
 int Engine::latencySamplesFor (const Settings&, double) { return 0; }
 
-double Engine::targetGain() const { return current.globalBypass ? 1.0 : plugkit::decibelsToGain (current.outputGainDb); }
-
-void Engine::process (float* const* channels, int numChannels, int numSamples)
+plugkit::FeedbackRouting Engine::routing() const
 {
-    // A NaN or infinite input sample plays as silence, before anything reads it: once inside a filter's state, a
-    // detector or a feedback loop, one would make every sample after it NaN.
-    plugkit::silenceNonFinite ({ channels, numChannels, numSamples });
-    for (int i = 0; i < numSamples; ++i)
+    return current.delayMode == DelayMode::pingPong && channels == 2 ? plugkit::FeedbackRouting::pingPong
+                                                                      : plugkit::FeedbackRouting::straight;
+}
+
+double Engine::targetSamples (int channel) const
+{
+    double seconds = baseDelaySeconds (current, channel, transport.tempo()) + current.feelMs / 1000.0;
+    if (current.delayMode == DelayMode::single && channels == 2)
+        seconds += (channel == 0 ? 1.0 : -1.0) * current.spreadMs / 1000.0;
+    // Wow moves the read either way, so the time leaves room for it at both ends of the line.
+    // Wow swings below the shortest delay only at the shortest times, where readEcho holds it at the shortest.
+    const double wowRoom = wowDepthMs / 1000.0 * sampleRate;
+    return std::clamp (seconds * sampleRate, shortestDelaySamples, static_cast<double> (line.getLength()) - wowRoom);
+}
+
+void Engine::apply (bool snap)
+{
+    const auto style = voicing (current.style);
+
+    for (std::size_t ch = 0; ch < times.size(); ++ch)
+    {
+        auto& time = times[ch];
+        time.setMode (timeChangeGlides (current) ? plugkit::DelayTimeMode::glide : plugkit::DelayTimeMode::crossfade);
+        if (snap)
+            time.jumpTo (targetSamples (static_cast<int> (ch)));
+        else
+            time.setTarget (targetSamples (static_cast<int> (ch)));
+    }
+
+    plugkit::LfoSettings wow;
+    wow.shape = style.wowShape;
+    wow.rateHz = style.wowRateHz;
+    wow.spreadCycles = style.wowSpreadCycles;
+    wow.retrigger = false;
+    wow.seed = wowSeed;
+    if (! (wow == wowLfo.settings()))
+        wowLfo.setSettings (wow);
+
+    const auto glideTo = [snap] (plugkit::Smoother& smoother, double value)
+    {
+        if (snap)
+            smoother.reset (value);
+        else
+            smoother.setTarget (value);
+    };
+    glideTo (wowDepth, current.wow * wowDepthMs / 1000.0 * sampleRate);
+    glideTo (feedback, current.feedback);
+    glideTo (inputShare, current.freeze || current.globalBypass ? 0.0 : 1.0);
+    glideTo (freezeShare, current.freeze ? 1.0 : 0.0);
+    glideTo (width, current.width);
+    glideTo (gain, current.globalBypass ? 1.0 : plugkit::decibelsToGain (current.outputGainDb));
+
+    // A cut switched on or off jumps; one that moves while on glides, in octaves.
+    const bool lowCutWasOn = lowCutOn, toneWasOn = toneOn;
+    lowCutOn = current.lowCutHz > 0.0;
+    toneOn = current.toneHz > 0.0;
+    if (lowCutOn)
+        glideTo (lowCutOctaves, octavesOf (current.lowCutHz));
+    if (lowCutOn && (snap || ! lowCutWasOn))
+        lowCutOctaves.reset (octavesOf (current.lowCutHz));
+    if (toneOn)
+        glideTo (toneOctaves, octavesOf (current.toneHz));
+    if (toneOn && (snap || ! toneWasOn))
+        toneOctaves.reset (octavesOf (current.toneHz));
+    saturationOn = style.saturatesAtZeroDrive || current.driveDb > 0.0;
+    glideTo (driveDb, current.driveDb + style.driveOffsetDb);
+
+    // Mix: dry 1 - mix and wet mix. Under Global Bypass the dry signal plays whole and the repeats ring out at the
+    // level they had.
+    const double dry = current.globalBypass ? 1.0 : 1.0 - current.mix;
+    const auto toDb = [] (double share)
+    { return share <= 0.0 ? -std::numeric_limits<double>::infinity() : plugkit::gainToDecibels (share); };
+    dryWet.setLevels (toDb (dry), toDb (current.mix), snap);
+
+    if (snap)
+        for (auto& stage : stages)
+            stage.reset();
+}
+
+float Engine::readEcho (int channel, double wowSamples) const
+{
+    const auto& time = times[static_cast<std::size_t> (channel)];
+    const double longest = static_cast<double> (line.getLength());
+    const float newRead = line.read (channel, std::clamp (time.delay() + wowSamples, shortestDelaySamples, longest), interpolation);
+    if (! time.isCrossfading())
+        return newRead;
+    const float oldRead = line.read (channel, std::clamp (time.fadingFrom() + wowSamples, shortestDelaySamples, longest), interpolation);
+    const double share = time.newShare();
+    return static_cast<float> ((1.0 - share) * static_cast<double> (oldRead) + share * static_cast<double> (newRead));
+}
+
+void Engine::process (AudioBlock main, const ConstAudioBlock*)
+{
+    assert (main.numChannels == channels);
+    // A NaN or infinite input sample plays as silence, before anything reads it: once inside the loop, one would make
+    // every sample after it NaN.
+    plugkit::silenceNonFinite (main);
+    for (int start = 0; start < main.numSamples;)
+    {
+        const int length = std::min (main.numSamples - start, plugkit::runSamples - runPosition);
+        std::array<float*, maxChannels> pointers {};
+        for (int ch = 0; ch < main.numChannels; ++ch)
+            pointers[static_cast<std::size_t> (ch)] = main.channels[ch] + start;
+        processPiece ({ pointers.data(), main.numChannels, length });
+        start += length;
+    }
+}
+
+void Engine::processPiece (AudioBlock main)
+{
+    // At each run's start, the loop stages take the cuts and the drive as they glide.
+    if (runPosition == 0)
+    {
+        lowCutOctaves.skip (plugkit::runSamples);
+        toneOctaves.skip (plugkit::runSamples);
+        driveDb.skip (plugkit::runSamples);
+        const double lowCut = lowCutOn ? std::exp2 (lowCutOctaves.value()) : 0.0;
+        const double tone = toneOn ? std::exp2 (toneOctaves.value()) : 0.0;
+        const double drive = saturationOn ? plugkit::decibelsToGain (driveDb.value()) : 0.0;
+        for (auto& stage : stages)
+        {
+            if (stage.getLowCut() != lowCut)
+                stage.setLowCut (lowCut);
+            if (stage.getHighCut() != tone)
+                stage.setHighCut (tone);
+            stage.setDrive (drive);
+        }
+    }
+    runPosition = (runPosition + main.numSamples) % plugkit::runSamples;
+
+    dryWet.split ({ main.channels, main.numChannels, main.numSamples }, false);
+
+    const auto route = routing();
+    for (int i = 0; i < main.numSamples; ++i)
+    {
+        const double fb = feedback.next();
+        const double in = inputShare.next();
+        const double frozen = freezeShare.next();
+        const double depth = wowDepth.next();
+        const double wide = width.next();
+
+        std::array<float, maxChannels> echoes {};
+        std::array<double, maxChannels> staged {};
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            const auto c = static_cast<std::size_t> (ch);
+            times[c].next();
+            wowOffset[c].setTarget (depth * wowLfo.value (ch));
+            echoes[c] = readEcho (ch, wowOffset[c].next());
+            staged[c] = static_cast<double> (stages[c].process (echoes[c]));
+        }
+        wowLfo.advance();
+
+        // What goes back: the staged echo at Feedback, or, while Freeze holds, the echo as it is at 100%; between the
+        // two while Freeze fades in or out.
+        std::array<double, maxChannels> back {};
+        const auto feedBack = [&] (const std::array<double, maxChannels>& echo, double level, std::array<double, maxChannels>& to)
+        {
+            if (channels == 1)
+                to[0] = level * echo[0];
+            else
+                plugkit::feedbackMatrix (route, level).apply (echo[0], echo[1], to[0], to[1]);
+        };
+        if (frozen == 0.0)
+            feedBack (staged, fb, back);
+        else
+        {
+            const std::array<double, maxChannels> raw { static_cast<double> (echoes[0]), static_cast<double> (echoes[1]) };
+            std::array<double, maxChannels> held {};
+            feedBack (raw, 1.0, held);
+            if (frozen == 1.0)
+                back = held;
+            else
+            {
+                feedBack (staged, fb, back);
+                for (std::size_t c = 0; c < back.size(); ++c)
+                    back[c] = (1.0 - frozen) * back[c] + frozen * held[c];
+            }
+        }
+
+        // Into the loop: Left and Right as they are, or summed to mono into Left in Ping-Pong.
+        std::array<double, maxChannels> into {};
+        for (int ch = 0; ch < channels; ++ch)
+            into[static_cast<std::size_t> (ch)] = static_cast<double> (main.channels[ch][i]);
+        if (route == plugkit::FeedbackRouting::pingPong)
+            into = { 0.5 * (into[0] + into[1]), 0.0 };
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            const auto c = static_cast<std::size_t> (ch);
+            line.write (ch, static_cast<float> ((in == 0.0 ? 0.0 : in * into[c]) + back[c]));
+        }
+        line.advance();
+
+        // The wet signal: the echoes, at Width.
+        if (channels == 2 && wide != 1.0)
+        {
+            const double mid = 0.5 * (static_cast<double> (echoes[0]) + static_cast<double> (echoes[1]));
+            const double side = 0.5 * wide * (static_cast<double> (echoes[0]) - static_cast<double> (echoes[1]));
+            echoes = { static_cast<float> (mid + side), static_cast<float> (mid - side) };
+        }
+        for (int ch = 0; ch < channels; ++ch)
+            main.channels[ch][i] = echoes[static_cast<std::size_t> (ch)];
+    }
+
+    dryWet.sum (main);
+
+    for (int i = 0; i < main.numSamples; ++i)
     {
         const auto g = static_cast<float> (gain.next());
-        for (int channel = 0; channel < numChannels; ++channel)
-            channels[channel][i] *= g;
+        for (int ch = 0; ch < main.numChannels; ++ch)
+            main.channels[ch][i] *= g;
     }
 }
 

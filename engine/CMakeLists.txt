@@ -2,6 +2,8 @@
 add_compile_options(${delay1_compile_options})
 add_library(delay1_engine STATIC
     src/Engine.cpp
+    src/Settings.cpp
+    src/Tap.cpp
 )
 add_library(delay1::engine ALIAS delay1_engine)
 
@@ -16,3 +18,4 @@ if(MSVC)
 else()
     target_compile_options(delay1_engine PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
 endif()
+set_target_properties(delay1_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)

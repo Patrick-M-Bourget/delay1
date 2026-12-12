@@ -4,8 +4,11 @@
 #include "PluginEditor.h"
 
 #include "plugkit/NoSubnormals.h"
+#include "plugkit/ui/HostTransport.h"
+#include "plugkit/ui/SetTogether.h"
 
 #include <utility>
+#include <vector>
 
 namespace delay1
 {
@@ -67,6 +70,7 @@ PluginProcessor::PluginProcessor() : PluginProcessor (plugkit::ui::UserSettings:
 PluginProcessor::PluginProcessor (juce::File userSettingsFile, juce::File presetFolder)
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                          .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       parameters (*this, nullptr, "delay1", parameters::createLayout()),
       sessionState (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder)))
@@ -82,9 +86,12 @@ void PluginProcessor::prepareToPlay (double sampleRate, int maximumExpectedSampl
 
 bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    // Mono and stereo tracks, the same in and out.
+    // Mono and stereo tracks, the same in and out, with a stereo, mono or no Sidechain.
     const auto& main = layouts.getMainOutputChannelSet();
-    return layouts.getMainInputChannelSet() == main && (main == juce::AudioChannelSet::mono() || main == juce::AudioChannelSet::stereo());
+    const auto sidechain = layouts.getChannelSet (true, 1);
+    return layouts.getMainInputChannelSet() == main
+           && (main == juce::AudioChannelSet::mono() || main == juce::AudioChannelSet::stereo())
+           && (sidechain.isDisabled() || sidechain == juce::AudioChannelSet::mono() || sidechain == juce::AudioChannelSet::stereo());
 }
 
 void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -113,8 +120,36 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
         latency.post (Engine::latencySamplesFor (settings, getSampleRate()));
     }
 
+    const auto transport = plugkit::ui::hostTransport (getPlayHead());
+    engine.setTransport (transport);
+    lastTempo.store (transport.tempo());
+
     auto main = getBusBuffer (buffer, false, 0);
-    engine.process (main.getArrayOfWritePointers(), main.getNumChannels(), main.getNumSamples());
+    const auto sidechainBuffer = getBusBuffer (buffer, true, 1);
+    const ConstAudioBlock sidechain { sidechainBuffer.getArrayOfReadPointers(), sidechainBuffer.getNumChannels(), sidechainBuffer.getNumSamples() };
+    engine.process ({ main.getArrayOfWritePointers(), main.getNumChannels(), main.getNumSamples() },
+                    sidechain.numChannels > 0 ? &sidechain : nullptr);
+}
+
+void PluginProcessor::chooseStyle (Style style)
+{
+    const auto v = voicing (style);
+    // Off is the bottom of Low Cut's range and the top of Tone's.
+    const std::vector<std::pair<const char*, double>> writes {
+        { parameters::styleId, static_cast<double> (style) },
+        { parameters::lowCutId, v.lowCutHz > 0.0 ? v.lowCutHz : parameterRanges::lowCutHz.low },
+        { parameters::toneId, v.toneHz > 0.0 ? v.toneHz : parameterRanges::toneHz.high },
+    };
+    std::vector<plugkit::ui::NewValue> values;
+    for (const auto& [id, plain] : writes)
+    {
+        auto* parameter = parameters.getParameter (id);
+        values.push_back ({ parameter, parameter->convertTo0to1 (static_cast<float> (plain)) });
+    }
+    // One transaction around the gestures, so the pick is one undo step however the host orders them.
+    sessionState.editHistory().beginTransaction();
+    plugkit::ui::setTogether (values);
+    sessionState.editHistory().endTransaction();
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor()

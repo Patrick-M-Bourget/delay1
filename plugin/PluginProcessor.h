@@ -7,10 +7,13 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <atomic>
+
 namespace delay1
 {
 
-// The Plugin Shell: the JUCE processor around the Engine. It turns the host parameters into Settings once a block, and
+// The Plugin Shell: the JUCE processor around the Engine. It turns the host parameters into Settings, and the host's
+// play head into a Transport, once a block, keys Duck and Gate from the optional Sidechain input, and
 // saves, restores and edits them through its Session: Presets, A/B Compare and undo and redo. It tells the host the
 // Engine's tail and latency for the settings it plays, and tells it again when a setting changes the latency. Not final: a test's
 // processor derives from it only to keep its per-user settings and User Presets in a folder of its own.
@@ -42,7 +45,8 @@ public:
     bool isMidiEffect() const override { return false; }
     // The Engine's tail for the settings the host parameters hold. Hosts read it when they choose, often as playback
     // starts.
-    double getTailLengthSeconds() const override { return Engine::tailSecondsFor (heldSettings()); }
+    // Synced times are read at the host's tempo last played, 120 BPM until a block has played.
+    double getTailLengthSeconds() const override { return Engine::tailSecondsFor (heldSettings(), lastTempo.load()); }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -69,6 +73,9 @@ public:
     // Brings the latency the host has up to the Engine's for the settings last played. Message thread: a timer does it
     // every plugkit::ui::LatencyReporter::intervalMs, and a test calls it as the timer would.
     void reportLatency() { latency.report(); }
+    // Chooses a Style: writes it, and its Low Cut and Tone into those knobs, as one undo step inside gestures, so the
+    // Style's starting colour can then be moved. Drive, Wow, Feedback, Time and Mix stay as they are. Message thread.
+    void chooseStyle (Style style);
 
 private:
     void play (juce::AudioBuffer<float>& buffer, bool hostBypassed);
@@ -80,6 +87,8 @@ private:
     // The Settings last handed to the Engine, on the audio thread only.
     Settings publishedSettings;
     bool publishedSincePrepare = false;
+    // The host's tempo in the last block played, for the tail.
+    std::atomic<double> lastTempo { plugkit::fallbackBpm };
     // The Engine's latency, posted from the audio thread and given to the host on the message thread.
     plugkit::ui::LatencyReporter latency { *this };
 

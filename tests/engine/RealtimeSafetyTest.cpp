@@ -5,7 +5,7 @@
 
 #include <vector>
 
-TEST_CASE ("Engine does not allocate while processing or taking new settings")
+TEST_CASE ("Engine does not allocate while processing or taking new settings and transports")
 {
     constexpr int blockSize = 512;
     delay1::Engine engine;
@@ -17,7 +17,32 @@ TEST_CASE ("Engine does not allocate while processing or taking new settings")
     for (int block = 0; block < 64; ++block)
     {
         // Every setting moving every block, and blocks of every length.
-        engine.setSettings ({ .outputGainDb = 3.0 * (block % 17) - 24.0, .globalBypass = block % 5 == 4 });
+        delay1::Settings settings;
+        settings.style = delay1::styles[static_cast<std::size_t> (block % 4)];
+        settings.delayMode = delay1::delayModes[static_cast<std::size_t> (block % 3)];
+        settings.sync = block % 2 == 0;
+        settings.noteLeft = delay1::noteValueAt (block % delay1::noteValueCount);
+        settings.timeLeftMs = 1.0 + 97.0 * block;
+        settings.timeRightMs = 4000.0 - 31.0 * block;
+        settings.feedback = 0.03 * block;
+        settings.mix = (block % 11) / 10.0;
+        settings.driveDb = block % 25;
+        settings.wow = (block % 7) / 6.0;
+        settings.lowCutHz = block % 3 == 0 ? 0.0 : 20.0 * block;
+        settings.toneHz = block % 4 == 0 ? 0.0 : 1000.0 + 250.0 * block;
+        settings.width = (block % 5) / 4.0;
+        settings.freeze = block % 9 > 5;
+        settings.feelMs = block % 41 - 20.0;
+        settings.spreadMs = block % 26;
+        settings.timeChange = delay1::timeChanges[static_cast<std::size_t> (block % 3)];
+        settings.outputGainDb = 3.0 * (block % 17) - 24.0;
+        settings.globalBypass = block % 5 == 4;
+        engine.setSettings (settings);
+        plugkit::Transport transport;
+        transport.bpm = 60.0 + block;
+        transport.playing = true;
+        transport.ppqPosition = 0.25 * block;
+        engine.setTransport (transport);
         engine.process (channels, 2, block % 3 == 0 ? blockSize : 1 + (block * 37) % blockSize);
     }
 

@@ -10,6 +10,7 @@ include(Catch)
 
 # One source per line, sorted, so tickets adding tests in parallel merge cleanly.
 add_executable(delay1_engine_tests
+    engine/DelayTest.cpp
     engine/NonFiniteInputTest.cpp
     engine/OutputGainTest.cpp
     engine/RealtimeSafetyTest.cpp
@@ -40,6 +41,8 @@ if(DELAY1_BUILD_PLUGIN)
     # Host-level checks drive the Plugin Shell the way a host does. One source per line, as above.
     add_executable(delay1_plugin_tests
         plugin/EditorTest.cpp
+        plugin/ParametersTest.cpp
+        plugin/SidechainTest.cpp
         plugin/StateTest.cpp
         plugin/TailAndLatencyTest.cpp
     )

@@ -265,14 +265,14 @@ void Body::paintOverChildren (juce::Graphics& g)
         }
         else if (w.kind == Words::Kind::label)
         {
-            g.setFont (staple::capsLabelFont());
-            g.setColour (colour::text2);
-            g.drawText (w.text.toUpperCase(), w.area, juce::Justification::centred, false);
+            g.setFont (staple::readoutLabelFont());
+            g.setColour (staple::tokens::readout::label);
+            g.drawText (w.text, w.area, juce::Justification::centred, false);
         }
         else
         {
-            g.setFont (staple::font (size::fs2));
-            g.setColour (colour::text3);
+            g.setFont (staple::readoutLabelFont());
+            g.setColour (staple::tokens::readout::hint);
             g.drawFittedText (w.text, w.area, juce::Justification::centred, 3, 1.0f);
         }
     }

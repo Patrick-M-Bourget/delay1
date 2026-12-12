@@ -9,6 +9,7 @@
 #include "TemporaryProcessor.h"
 #include "delay1/Tap.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/PresetBrowser.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -626,7 +627,7 @@ TEST_CASE ("Tap sets the time between taps on both channels: in ms with Sync off
     CHECK (processor.session().editHistory().undoSteps() >= before);
 }
 
-TEST_CASE ("The editor's snapshots: Trail, advanced, Field, Field frozen on Lo-Fi, Ping-Pong with the Gate, a missing Sidechain")
+TEST_CASE ("The editor's snapshots: Trail, advanced, Field, Field frozen on Lo-Fi, Ping-Pong with the Gate, a missing Sidechain, the preset menu")
 {
     Editor host;
     auto& footer = editorOf (host).footer();
@@ -686,4 +687,16 @@ TEST_CASE ("The editor's snapshots: Trail, advanced, Field, Field frozen on Lo-F
     playHits (host, 1.0);
     CHECK (bodyOf (host).visualizer().message().isNotEmpty());
     writeShot (host, "6-missing-sidechain");
+
+    // The preset menu, open on the Vocals group with Vocal Throw highlighted: its Try note under the list.
+    auto* browser = harness::findChild<plugkit::ui::PresetBrowser> (*host.editor);
+    REQUIRE (browser != nullptr);
+    const plugkit::ui::PresetLibrary::Entry loaded { "Slapback", "Factory/Vocals", {}, {} };
+    browser->open ("Slapback", &loaded);
+    auto* list = harness::findChild<juce::ListBox> (*browser);
+    REQUIRE (list != nullptr);
+    list->selectRow (1);
+    CHECK (browser->getListTitle() == "Vocals");
+    CHECK (browser->getHintText() == "Try: Duck, then Mix.");
+    writeShot (host, "7-preset-menu");
 }

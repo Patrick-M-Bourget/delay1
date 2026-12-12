@@ -9,6 +9,7 @@
 #include "plugkit/ui/SetTogether.h"
 
 #include <cmath>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -45,18 +46,52 @@ void migrate (juce::ValueTree& state)
             setting.setProperty ("value", 0.0, nullptr);
 }
 
-// The Factory Presets the plugin bundles (presets/factory), each named by its file's name without the extension.
+// The Factory Presets the plugin bundles (presets/factory). Default is one file named Default; each other is named
+// "Group – Name" and lists as Name in its group (Factory/Group in the Preset browser), the groups and their Presets in
+// the spec's order by job, each with its one-line Try note, shown under the browser's list while it is highlighted.
+struct FactoryPresetInfo
+{
+    const char* group;
+    const char* name;
+    const char* hint;
+};
+const std::vector<FactoryPresetInfo>& factoryPresetInfo()
+{
+    static const std::vector<FactoryPresetInfo> info {
+        { "Vocals", "Slapback", "Try: Time, then Mix." },
+        { "Vocals", "Vocal Throw", "Try: Duck, then Mix." },
+        { "Vocals", "Gated Echo", "Try: drag the Gate line on the Key meter." },
+        { "Guitar", "Dotted Eighth", "Try: Tap, then Feedback." },
+        { "Guitar", "Tape Echo", "Try: Drive and Wow." },
+        { "Keys & Synths", "Ping-Pong Synth", "Try: Width, by the edge arrows in Field view." },
+        { "Keys & Synths", "Ambient Wash", "Try: Feedback, then Tone." },
+        { "Keys & Synths", "Freeze Pad", "Try: play a chord, then press Freeze." },
+        { "Drums", "Gated Drums", "Try: send a kick to the sidechain, then drag the Gate line." },
+        { "Creative", "Lo-Fi Haze", "Try: Wow, then Freeze." },
+        { "Creative", "Runaway", "Try: ride Feedback and turn Time for pitch swoops." },
+        { "Mix Tools", "Wide Double", "Try: Spread, under Show advanced." },
+    };
+    return info;
+}
+
 std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> factoryPresets (const juce::String& fileExtension)
 {
-    std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> presets;
+    const auto dash = juce::String::fromUTF8 (" \xe2\x80\x93 ");
+    std::map<juce::String, plugkit::ui::PresetLibrary::FactoryPresetData> files; // by file name, without the extension
     for (int i = 0; i < FactoryPresets::namedResourceListSize; ++i)
     {
         int size = 0;
         const auto* data = FactoryPresets::getNamedResource (FactoryPresets::namedResourceList[i], size);
-        presets.push_back ({ juce::String::fromUTF8 (FactoryPresets::originalFilenames[i]).upToLastOccurrenceOf (fileExtension, false, false),
-                             data,
-                             size });
+        const auto fileName = juce::String::fromUTF8 (FactoryPresets::originalFilenames[i]).upToLastOccurrenceOf (fileExtension, false, false);
+        files[fileName] = { fileName, data, size };
     }
+    std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> presets;
+    for (const auto& [group, name, hint] : factoryPresetInfo())
+        if (const auto file = files.extract (juce::String (group) + dash + name))
+            presets.push_back ({ name, file.mapped().data, file.mapped().size, group, hint });
+    // Default, and any file the table doesn't name, in Factory itself.
+    for (const auto& [fileName, data] : files)
+        presets.push_back (data);
     return presets;
 }
 

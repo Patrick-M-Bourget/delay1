@@ -1,5 +1,5 @@
-// The Factory Presets (presets/factory, the spec's Factory presets): Default, and twelve more named Group – Name in six
-// groups by job, so the browser's list keeps each group together. Each loads and sets every host parameter it names
+// The Factory Presets (presets/factory, the spec's Factory presets): Default, and twelve more in six groups by job, each
+// listed by its name in its group (Factory/Group in the Preset browser), in the spec's order, with its Try note. Each loads and sets every host parameter it names
 // to the value it holds, and every other one to its default, so loading one never leaves a setting behind. None holds
 // Freeze or Global Bypass, and Freeze never comes back on from a Preset or a restored session, so a Preset always
 // plays.
@@ -23,7 +23,6 @@ namespace ids = delay1::parameters;
 namespace
 {
 
-const juce::String dash = juce::String::fromUTF8 (" \xe2\x80\x93 ");
 
 juce::RangedAudioParameter* parameter (juce::AudioProcessor& processor, const juce::String& id)
 {
@@ -65,40 +64,50 @@ const juce::StringArray groups { "Vocals", "Guitar", "Keys & Synths", "Drums", "
 
 } // namespace
 
-TEST_CASE ("Default and twelve Factory Presets in six groups are bundled, named Group – Name")
+TEST_CASE ("Default and twelve Factory Presets in six groups by job are bundled, in the spec's order, each with its Try note")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
-    juce::StringArray names;
-    for (const auto& p : processor.session().presetLibrary().factoryPresets())
-        names.add (p.name);
-    names.sort (false);
-    juce::StringArray expected { "Default",
-                                 "Vocals" + dash + "Slapback",
-                                 "Vocals" + dash + "Vocal Throw",
-                                 "Vocals" + dash + "Gated Echo",
-                                 "Guitar" + dash + "Dotted Eighth",
-                                 "Guitar" + dash + "Tape Echo",
-                                 "Keys & Synths" + dash + "Ping-Pong Synth",
-                                 "Keys & Synths" + dash + "Ambient Wash",
-                                 "Keys & Synths" + dash + "Freeze Pad",
-                                 "Drums" + dash + "Gated Drums",
-                                 "Creative" + dash + "Lo-Fi Haze",
-                                 "Creative" + dash + "Runaway",
-                                 "Mix Tools" + dash + "Wide Double" };
-    expected.sort (false);
-    CHECK (names == expected);
-
-    std::set<juce::String> used;
-    for (const auto& name : names)
-        if (name != "Default")
+    const auto& library = processor.session().presetLibrary();
+    juce::StringArray listed;
+    for (const auto& entry : library.listing())
+        if (entry.folder.startsWith ("Factory"))
         {
-            CAPTURE (name);
-            const auto group = name.upToFirstOccurrenceOf (dash, false, false);
-            CHECK (groups.contains (group));
-            used.insert (group);
+            listed.add (entry.folder + ": " + entry.name);
+            CAPTURE (entry.name);
+            // Each but Default has a one-line Try note, as the spec's menu shows under the list.
+            if (entry.name == "Default")
+                CHECK (entry.hint.isEmpty());
+            else
+            {
+                CHECK (entry.hint.startsWith ("Try: "));
+                CHECK_FALSE (entry.hint.containsChar ('\n'));
+            }
         }
-    CHECK (used.size() == 6);
+    CHECK (listed
+           == juce::StringArray ({ "Factory: Default",
+                                   "Factory/Vocals: Slapback",
+                                   "Factory/Vocals: Vocal Throw",
+                                   "Factory/Vocals: Gated Echo",
+                                   "Factory/Guitar: Dotted Eighth",
+                                   "Factory/Guitar: Tape Echo",
+                                   "Factory/Keys & Synths: Ping-Pong Synth",
+                                   "Factory/Keys & Synths: Ambient Wash",
+                                   "Factory/Keys & Synths: Freeze Pad",
+                                   "Factory/Drums: Gated Drums",
+                                   "Factory/Creative: Lo-Fi Haze",
+                                   "Factory/Creative: Runaway",
+                                   "Factory/Mix Tools: Wide Double" }));
+
+    // The browser's folders: Factory, then the six groups in that order, then User.
+    juce::StringArray folders;
+    for (const auto& folder : plugkit::ui::PresetLibrary::folders (library.listing()))
+        folders.add (folder.path);
+    juce::StringArray expected { "Factory" };
+    for (const auto& group : groups)
+        expected.add ("Factory/" + group);
+    expected.add ("User");
+    CHECK (folders == expected);
 }
 
 TEST_CASE ("Every Factory Preset loads each parameter it holds exactly, and the rest to their defaults")
@@ -159,18 +168,18 @@ TEST_CASE ("Each Factory Preset sets the spec's Style, Stereo mode and time, and
     using S = delay1::Style;
     using M = delay1::DelayMode;
     const std::map<juce::String, Want> wanted {
-        { "Vocals" + dash + "Slapback", { S::tape, M::single, "110" } },
-        { "Vocals" + dash + "Vocal Throw", { S::tape, M::pingPong, "1/4" } },
-        { "Vocals" + dash + "Gated Echo", { S::analog, M::single, "1/8" } },
-        { "Guitar" + dash + "Dotted Eighth", { S::clean, M::single, "1/8 dotted" } },
-        { "Guitar" + dash + "Tape Echo", { S::tape, M::single, "1/4" } },
-        { "Keys & Synths" + dash + "Ping-Pong Synth", { S::clean, M::pingPong, "1/8" } },
-        { "Keys & Synths" + dash + "Ambient Wash", { S::analog, M::pingPong, "1/2" } },
-        { "Keys & Synths" + dash + "Freeze Pad", { S::clean, M::pingPong, "1/4" } },
-        { "Drums" + dash + "Gated Drums", { S::clean, M::single, "1/16" } },
-        { "Creative" + dash + "Lo-Fi Haze", { S::loFi, M::pingPong, "1/4 dotted" } },
-        { "Creative" + dash + "Runaway", { S::tape, M::single, "1/8" } },
-        { "Mix Tools" + dash + "Wide Double", { S::clean, M::single, "25" } },
+        { "Slapback", { S::tape, M::single, "110" } },
+        { "Vocal Throw", { S::tape, M::pingPong, "1/4" } },
+        { "Gated Echo", { S::analog, M::single, "1/8" } },
+        { "Dotted Eighth", { S::clean, M::single, "1/8 dotted" } },
+        { "Tape Echo", { S::tape, M::single, "1/4" } },
+        { "Ping-Pong Synth", { S::clean, M::pingPong, "1/8" } },
+        { "Ambient Wash", { S::analog, M::pingPong, "1/2" } },
+        { "Freeze Pad", { S::clean, M::pingPong, "1/4" } },
+        { "Gated Drums", { S::clean, M::single, "1/16" } },
+        { "Lo-Fi Haze", { S::loFi, M::pingPong, "1/4 dotted" } },
+        { "Runaway", { S::tape, M::single, "1/8" } },
+        { "Wide Double", { S::clean, M::single, "25" } },
     };
     int checked = 0;
     for (const auto& preset : session.presetLibrary().factoryPresets())

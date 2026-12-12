@@ -1,0 +1,148 @@
+// delay1's host parameters as a host and the Engine see them: the IDs sessions are saved by, the Settings read from
+// them (percent to share, Low Cut and Tone's Off ends), and choosing a Style, which writes its Low Cut and Tone.
+
+#include "Parameters.h"
+#include "TemporaryProcessor.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+namespace
+{
+
+juce::RangedAudioParameter& parameter (juce::AudioProcessor& processor, const juce::String& id)
+{
+    for (auto* p : processor.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p); ranged != nullptr && ranged->getParameterID() == id)
+            return *ranged;
+    FAIL ("No host parameter has the ID " << id);
+    throw std::logic_error ("unreachable");
+}
+
+void set (juce::AudioProcessor& processor, const juce::String& id, float plain)
+{
+    auto& p = parameter (processor, id);
+    p.setValueNotifyingHost (p.convertTo0to1 (plain));
+}
+
+float value (juce::AudioProcessor& processor, const juce::String& id)
+{
+    auto& p = parameter (processor, id);
+    return p.convertFrom0to1 (p.getValue());
+}
+
+} // namespace
+
+TEST_CASE ("The host parameters are the spec's, under IDs that never change")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    const std::set<juce::String> expected { "style",    "delay_mode", "sync",       "note_left",      "note_right",
+                                            "time_left", "time_right", "feedback",   "mix",            "drive",
+                                            "wow",      "low_cut",    "tone",       "duck",           "gate",
+                                            "gate_threshold", "gate_release", "key_source", "width",  "freeze",
+                                            "feel",     "spread",     "time_change", "output_gain",   "global_bypass" };
+    std::set<juce::String> ids;
+    for (auto* p : processor.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
+            ids.insert (ranged->getParameterID());
+    CHECK (ids == expected);
+}
+
+TEST_CASE ("A new instance holds the Engine's default Settings")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    const auto held = processor.heldSettings();
+    const delay1::Settings defaults;
+    // The host holds each as a float, so a value can differ in its last bits.
+    const auto near = [] (double a, double b) { return std::abs (a - b) <= 1.0e-5 * std::max (1.0, std::abs (b)); };
+    CHECK (held.style == defaults.style);
+    CHECK (held.delayMode == defaults.delayMode);
+    CHECK (held.sync == defaults.sync);
+    CHECK (held.noteLeft == defaults.noteLeft);
+    CHECK (held.noteRight == defaults.noteRight);
+    CHECK (near (held.timeLeftMs, defaults.timeLeftMs));
+    CHECK (near (held.timeRightMs, defaults.timeRightMs));
+    CHECK (near (held.feedback, defaults.feedback));
+    CHECK (near (held.mix, defaults.mix));
+    CHECK (near (held.driveDb, defaults.driveDb));
+    CHECK (near (held.wow, defaults.wow));
+    CHECK (near (held.lowCutHz, defaults.lowCutHz));
+    CHECK (near (held.toneHz, defaults.toneHz));
+    CHECK (near (held.duck, defaults.duck));
+    CHECK (held.gateOn == defaults.gateOn);
+    CHECK (near (held.gateThresholdDb, defaults.gateThresholdDb));
+    CHECK (near (held.gateReleaseMs, defaults.gateReleaseMs));
+    CHECK (held.keySource == defaults.keySource);
+    CHECK (near (held.width, defaults.width));
+    CHECK (held.freeze == defaults.freeze);
+    CHECK (near (held.feelMs, defaults.feelMs));
+    CHECK (near (held.spreadMs, defaults.spreadMs));
+    CHECK (held.timeChange == defaults.timeChange);
+    CHECK (near (held.outputGainDb, defaults.outputGainDb));
+    CHECK (held.globalBypass == defaults.globalBypass);
+}
+
+TEST_CASE ("Percent controls reach the Engine as shares, and Low Cut and Tone switch off at their ends")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    namespace ids = delay1::parameters;
+    set (processor, ids::feedbackId, 150.0f);
+    set (processor, ids::mixId, 50.0f);
+    set (processor, ids::widthId, 25.0f);
+    auto settings = processor.heldSettings();
+    CHECK (std::abs (settings.feedback - 1.5) < 1.0e-6);
+    CHECK (std::abs (settings.mix - 0.5) < 1.0e-6);
+    CHECK (std::abs (settings.width - 0.25) < 1.0e-6);
+
+    set (processor, ids::lowCutId, 20.0f);
+    set (processor, ids::toneId, 20000.0f);
+    settings = processor.heldSettings();
+    CHECK (settings.lowCutHz == 0.0);
+    CHECK (settings.toneHz == 0.0);
+    CHECK (parameter (processor, ids::lowCutId).getCurrentValueAsText() == "Off");
+    CHECK (parameter (processor, ids::toneId).getCurrentValueAsText() == "Off");
+
+    set (processor, ids::lowCutId, 120.0f);
+    set (processor, ids::toneId, 3500.0f);
+    settings = processor.heldSettings();
+    CHECK (std::abs (settings.lowCutHz - 120.0) < 0.01);
+    CHECK (std::abs (settings.toneHz - 3500.0) < 0.1);
+}
+
+TEST_CASE ("The Note Values read as their names, 1/64 to 2 bars")
+{
+    const auto names = delay1::parameters::noteValueNames();
+    REQUIRE (names.size() == delay1::noteValueCount);
+    CHECK (names.contains ("1/8 dotted"));
+    CHECK (names[delay1::noteValueIndex (delay1::Settings {}.noteLeft)] == "1/8 dotted");
+}
+
+TEST_CASE ("Choosing a Style writes its Low Cut and Tone, as one undo step, and leaves the rest as it is")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    namespace ids = delay1::parameters;
+    set (processor, ids::driveId, 7.0f);
+    set (processor, ids::feedbackId, 80.0f);
+    const int steps = processor.session().editHistory().undoSteps();
+
+    processor.chooseStyle (delay1::Style::loFi);
+    auto settings = processor.heldSettings();
+    CHECK (settings.style == delay1::Style::loFi);
+    CHECK (std::abs (settings.lowCutHz - 300.0) < 0.01);
+    CHECK (std::abs (settings.toneHz - 3000.0) < 0.1);
+    CHECK (value (processor, ids::driveId) == 7.0f);
+    CHECK (std::abs (value (processor, ids::feedbackId) - 80.0f) < 1.0e-4f);
+    CHECK (processor.session().editHistory().undoSteps() == steps + 1);
+
+    processor.chooseStyle (delay1::Style::clean);
+    settings = processor.heldSettings();
+    CHECK (settings.lowCutHz == 0.0);
+    CHECK (settings.toneHz == 0.0);
+}

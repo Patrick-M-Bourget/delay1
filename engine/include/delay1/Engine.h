@@ -1,50 +1,113 @@
 #pragma once
 
-// delay1's DSP Engine: plain C++, with no JUCE (tests/engine/NoJuce.cmake checks it). It starts as Output Gain alone,
-// gliding to each new level (plugkit's Smoother), and Global Bypass. The Plugin Shell (plugin/) owns one, and feeds
-// it its Settings and its audio on the audio thread, and tells the host its tail and its latency.
+// delay1's DSP Engine: plain C++, with no JUCE (tests/engine/NoJuce.cmake checks it). The Plugin Shell (plugin/) owns
+// one, and feeds it its Settings, the host's Transport and its audio on the audio thread, and tells the host its tail
+// and its latency.
 //
-// Under Global Bypass a tail rings out (plugkit's docs/adr/0005): an Engine with one, such as a delay's or a reverb's,
-// stops feeding the input into it, with the bypass fade, and lets what is already in it ring out over the input.
+// A stereo echo built from plugkit's feedback pieces (the spec's Signal flow):
+// - Into the loop: the input on Left and Right as it is (Single, Dual), or summed to mono into Left (Ping-Pong).
+//   Freeze and Global Bypass fade it out.
+// - Read: each channel is read before it is written (plugkit's DelayLine, a cubic Hermite read) at its delay time:
+//   Time, or its Note Value at the host's tempo, plus Feel, plus or minus Spread in Single, moved by the Wow LFO
+//   (plugkit's Lfo, shaped by the Style). plugkit's DelayTime glides each new time, or jumps to it with a crossfade.
+// - Loop stage: each echo goes through plugkit's LoopStage (Low Cut, Tone as the High Cut, saturation at Drive plus
+//   the Style's offset, the DC blocker and the soft limit) and back through the feedback matrix at Feedback, into its
+//   own channel or, in Ping-Pong, the other. While Freeze holds, the echo goes back as it is, at 100%.
+// - Out: Width on the wet signal, then Mix (plugkit's DryWet), then Output Gain.
+//
+// Duck and the Gate wait on plugkit's wet ducking and wet gate: their settings are in place and change nothing yet.
+//
+// The loop reads before it writes and the saturation runs at 1x, so the Engine adds no latency. Under Global Bypass
+// the input into the loop fades out and the repeats ring out over the dry signal (plugkit's docs/adr/0005).
 
 #include "delay1/Settings.h"
 
+#include "plugkit/AudioBlock.h"
+#include "plugkit/DelayLine.h"
+#include "plugkit/DelayTime.h"
+#include "plugkit/DryWet.h"
+#include "plugkit/FeedbackLoop.h"
+#include "plugkit/Lfo.h"
 #include "plugkit/Smoother.h"
+#include "plugkit/Transport.h"
+
+#include <array>
 
 namespace delay1
 {
 
+using plugkit::AudioBlock;
+using plugkit::ConstAudioBlock;
+
 class Engine
 {
 public:
-    // Before the first block, and whenever the sample rate or the most samples a block holds changes. Allocates
-    // nothing that process() needs to allocate later. The gain jumps to the current settings' level.
+    static constexpr int maxChannels = 2;
+
+    // Before the first block, and whenever the sample rate, the most samples a block holds, or the main channels (1 or
+    // 2) change. Allocates the delay line (longestDelaySeconds) and whatever process() needs, and clears it. Everything
+    // jumps to the current settings.
     void prepare (double sampleRate, int maximumBlockSize, int numChannels);
 
     // The settings for the next block onward. Audio thread; allocates nothing.
     void setSettings (const Settings& settings);
     const Settings& settings() const { return current; }
 
-    // How long the output rings on after the input stops, in seconds, with these settings: the tail the Plugin Shell
-    // gives the host, which keeps calling process() that long after silence. Output Gain alone has none. A delay or a
-    // reverb gives the longest its settings can ring. Any thread.
-    static double tailSecondsFor (const Settings& settings);
+    // The host's tempo and play head for the next block, at its first sample. A synced time follows the tempo by the
+    // Time Change mode. Audio thread; allocates nothing.
+    void setTransport (const plugkit::Transport& transport);
 
-    // How many samples the output lags the input by, with these settings at sampleRate: the latency the Plugin Shell
-    // gives the host, which delays the other tracks to match, and reports again when a setting changes it. Output Gain
-    // alone has none. Global Bypass doesn't change it: what Global Bypass glides to, the input, is delayed by the same,
-    // so switching lines up. Any thread.
+    // How long the output rings on after the input stops, in seconds, with these settings at bpm (the host's tempo, for
+    // a synced time): the time the repeats take to fall 60 dB, the delay times 3 / log10 (1 / Feedback), at most
+    // longestTailSeconds, and longestTailSeconds with Feedback at 100% or more or Freeze on. Any thread.
+    static double tailSecondsFor (const Settings& settings, double bpm = plugkit::fallbackBpm);
+
+    // How many samples the output lags the input by: none, with any settings. Any thread.
     static int latencySamplesFor (const Settings& settings, double sampleRate);
 
-    // Plays numSamples of numChannels channels in place, a NaN or infinite input sample as silence. Audio thread;
-    // allocates nothing.
-    void process (float* const* channels, int numChannels, int numSamples);
+    // Plays main in place, a NaN or infinite input sample as silence, listening to the Sidechain's block (or none),
+    // which holds as many samples. Audio thread; allocates nothing.
+    void process (AudioBlock main, const ConstAudioBlock* sidechain = nullptr);
+    // As above, for a plain array of channels.
+    void process (float* const* audio, int numChannels, int numSamples) { process ({ audio, numChannels, numSamples }); }
+
+    // Channel channel's delay time now, in samples, before Wow: where its read is, or moves to while it crossfades.
+    double delaySamples (int channel) const { return times[static_cast<std::size_t> (channel)].delay(); }
+    // The time a channel's delay is moving to, in samples, before Wow.
+    double targetDelaySamples (int channel) const { return times[static_cast<std::size_t> (channel)].getTarget(); }
 
 private:
-    // The gain the current settings ask for: Output Gain's, or unity under Global Bypass.
-    double targetGain() const;
+    // Hands the current settings and transport to every stage, at once with snap.
+    void apply (bool snap);
+    // A piece of at most a run, from the run grid's runPosition.
+    void processPiece (AudioBlock main);
+    // The settings' delay time for a channel, in samples, before Wow: base, Feel and Spread, held within the line.
+    double targetSamples (int channel) const;
+    // The loop's routing for the settings and the channels prepared.
+    plugkit::FeedbackRouting routing() const;
+    // The read of channel channel this sample, offset by wowSamples.
+    float readEcho (int channel, double wowSamples) const;
 
     Settings current;
+    plugkit::Transport transport;
+    double sampleRate = 48000.0;
+    int channels = 2;
+    int runPosition = 0;
+
+    plugkit::DelayLine line;
+    std::array<plugkit::LoopStage, maxChannels> stages;
+    std::array<plugkit::DelayTime, maxChannels> times;
+    plugkit::Lfo wowLfo;
+    std::array<plugkit::Smoother, maxChannels> wowOffset; // each channel's Wow offset, in samples
+    plugkit::Smoother wowDepth;                             // Wow's depth, in samples
+    plugkit::Smoother feedback;                             // as a gain
+    plugkit::Smoother inputShare;                           // the input into the loop: 0 under Freeze or Global Bypass
+    plugkit::Smoother freezeShare;                          // 1 while Freeze holds: the echo goes back as it is
+    plugkit::Smoother width;
+    plugkit::Smoother lowCutOctaves, toneOctaves;           // Low Cut and Tone, in octaves above 1 Hz, while on
+    plugkit::Smoother driveDb;                              // Drive plus the Style's offset
+    bool lowCutOn = false, toneOn = false, saturationOn = false;
+    plugkit::DryWet dryWet;
     plugkit::Smoother gain;
 };
 

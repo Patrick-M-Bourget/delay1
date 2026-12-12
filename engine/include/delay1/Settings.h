@@ -3,6 +3,11 @@
 // What the Engine plays with: the settings the Plugin Shell reads from its host parameters once per block and hands to
 // the audio thread. Plain C++, as the whole Engine is.
 
+#include "plugkit/Lfo.h"
+#include "plugkit/NoteValue.h"
+
+#include <array>
+
 namespace delay1
 {
 
@@ -17,13 +22,123 @@ namespace parameterRanges
 {
 // Output Gain, in dB.
 inline constexpr ParameterRange outputGain { -24.0, 24.0 };
+// Time, each channel's delay while Sync is off, in ms.
+inline constexpr ParameterRange timeMs { 1.0, 4000.0 };
+// Feedback, as a gain: 1 is 100%, each echo as loud as the last.
+inline constexpr ParameterRange feedback { 0.0, 2.0 };
+// Mix, Wow, Duck and Width, each a share from 0 to 1 (0 to 100%).
+inline constexpr ParameterRange share { 0.0, 1.0 };
+// Drive, in dB.
+inline constexpr ParameterRange driveDb { 0.0, 24.0 };
+// Low Cut, in Hz: its bottom end is Off.
+inline constexpr ParameterRange lowCutHz { 20.0, 2000.0 };
+// Tone, the High Cut, in Hz: its top end is Off.
+inline constexpr ParameterRange toneHz { 1000.0, 20000.0 };
+// Gate Threshold, in dBFS, and Gate Release, in ms.
+inline constexpr ParameterRange gateThresholdDb { -60.0, 0.0 };
+inline constexpr ParameterRange gateReleaseMs { 10.0, 1000.0 };
+// Feel, in ms, early (negative) or late.
+inline constexpr ParameterRange feelMs { -20.0, 20.0 };
+// Spread, in ms, added to Left and taken from Right in Single.
+inline constexpr ParameterRange spreadMs { 0.0, 25.0 };
 } // namespace parameterRanges
+
+// The longest delay the line holds, in seconds: a longer time (a long note at a slow tempo) is held at it.
+inline constexpr double longestDelaySeconds = 8.0;
+// How far Wow moves the read at 100%, either way, in ms.
+inline constexpr double wowDepthMs = 2.0;
+// The longest tail the Engine reports, in seconds: with Feedback at 100% or more, or Freeze on, the repeats never fall
+// away by themselves.
+inline constexpr double longestTailSeconds = 30.0;
+
+// A Style: a set of settings for plugkit's pieces, not an engine of its own. In this order, which never changes, so a
+// choice parameter can store the index.
+enum class Style
+{
+    clean,
+    tape,
+    analog,
+    loFi
+};
+inline constexpr std::array<Style, 4> styles { Style::clean, Style::tape, Style::analog, Style::loFi };
+const char* styleName (Style style);
+
+// How the two channels' echoes run. In this order, which never changes.
+// - single: one time (Left's) on both channels, Spread apart, each fed back into itself.
+// - dual: Left and Right each at their own time, each fed back into itself.
+// - pingPong: the input summed to mono into Left, each echo fed back into the other side, so the echoes bounce.
+enum class DelayMode
+{
+    single,
+    dual,
+    pingPong
+};
+inline constexpr std::array<DelayMode, 3> delayModes { DelayMode::single, DelayMode::dual, DelayMode::pingPong };
+const char* delayModeName (DelayMode mode);
+
+// What a time change does: the Style's way, a Glide that bends the pitch, or a Jump that crossfades with no bend. In
+// this order, which never changes.
+enum class TimeChange
+{
+    byStyle,
+    glide,
+    jump
+};
+inline constexpr std::array<TimeChange, 3> timeChanges { TimeChange::byStyle, TimeChange::glide, TimeChange::jump };
+const char* timeChangeName (TimeChange change);
+
+// What Duck and the Gate listen to: the main input, or the Sidechain. In this order, which never changes.
+enum class KeySource
+{
+    input,
+    sidechain
+};
+inline constexpr std::array<KeySource, 2> keySources { KeySource::input, KeySource::sidechain };
+const char* keySourceName (KeySource source);
+
+// The Note Values a synced time can take, 1/64 to 2 bars, each straight, dotted or triplet: length by length, the
+// three feels of each in turn, so a choice parameter stores the index (noteValueIndex).
+inline constexpr int noteValueCount = 8 * 3;
+plugkit::NoteValue noteValueAt (int index);
+int noteValueIndex (plugkit::NoteValue value);
 
 struct Settings
 {
+    Style style = Style::tape;
+    DelayMode delayMode = DelayMode::single;
+    // Sync on: each channel's time is its Note Value's length at the host's tempo; off, its Time in ms.
+    bool sync = true;
+    plugkit::NoteValue noteLeft { plugkit::NoteLength::eighth, plugkit::NoteFeel::dotted };
+    plugkit::NoteValue noteRight { plugkit::NoteLength::eighth, plugkit::NoteFeel::dotted };
+    double timeLeftMs = 375.0;
+    double timeRightMs = 375.0;
+    // As a gain (parameterRanges::feedback).
+    double feedback = 0.4;
+    // The wet share of the output: dry 1 - mix, wet mix.
+    double mix = 0.3;
+    double driveDb = 0.0;
+    double wow = 0.0;
+    // Low Cut and Tone (the High Cut) in the loop, in Hz; 0 is Off.
+    double lowCutHz = 80.0;
+    double toneHz = 6000.0;
+    // Duck and the Gate on the repeats, keyed from keySource. In place, waiting on plugkit's wet ducking and wet gate:
+    // they don't change the sound yet.
+    double duck = 0.0;
+    bool gateOn = false;
+    double gateThresholdDb = -40.0;
+    double gateReleaseMs = 150.0;
+    KeySource keySource = KeySource::input;
+    // The wet signal's stereo width: 1 as it is, 0 mono.
+    double width = 1.0;
+    // Freeze: the input into the loop fades out and what is in the line repeats unchanged.
+    bool freeze = false;
+    double feelMs = 0.0;
+    double spreadMs = 0.0;
+    TimeChange timeChange = TimeChange::byStyle;
     // The level the output is moved by, in dB (parameterRanges::outputGain).
     double outputGainDb = 0.0;
-    // Global Bypass, or the host's bypass: the input plays as it is, Output Gain gliding back to 0 dB.
+    // Global Bypass, or the host's bypass: the dry signal plays as it is, Output Gain gliding back to 0 dB, and the
+    // repeats ring out over it, the input into the loop faded out (plugkit's docs/adr/0005).
     bool globalBypass = false;
 
 #if defined(__GNUC__)
@@ -35,5 +150,26 @@ struct Settings
     #pragma GCC diagnostic pop
 #endif
 };
+
+// What a Style sets. Choosing one writes its Low Cut and Tone into those controls (the Plugin Shell does that); the
+// rest it sets behind the panel, for as long as it is the Style.
+struct StyleVoicing
+{
+    double lowCutHz, toneHz;   // written into Low Cut and Tone on choosing the Style; 0 is Off
+    double driveOffsetDb;      // added to Drive in the loop's saturation
+    bool saturatesAtZeroDrive; // whether the saturation runs at Drive 0 (Clean's doesn't)
+    plugkit::LfoShape wowShape;
+    double wowRateHz;
+    double wowSpreadCycles;    // how far Right's wow leads Left's, in cycles
+    bool glides;               // a time change glides, or jumps with a crossfade
+};
+StyleVoicing voicing (Style style);
+
+// Whether a time change glides with these settings: Time Change's choice, or the Style's way when it is By Style.
+bool timeChangeGlides (const Settings& settings);
+
+// Channel channel's delay time in seconds before Feel, Spread and Wow, at bpm quarter notes a minute: its Note Value's
+// length while synced, else its Time. Right's is Left's except in Dual. Held at longestDelaySeconds.
+double baseDelaySeconds (const Settings& settings, int channel, double bpm);
 
 } // namespace delay1

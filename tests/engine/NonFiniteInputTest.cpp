@@ -1,9 +1,11 @@
 // What the Engine does with a NaN or infinite input sample, which a host can send: it plays as silence, and the
-// samples after it play as they would have, so one bad sample is never heard as more than a moment of silence.
+// samples after it play as they would have, so one bad sample is never heard as more than a moment of silence, and
+// never gets into the feedback loop, where it would make every echo after it NaN.
 
 #include "delay1/Engine.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <cmath>
 #include <limits>
@@ -13,7 +15,8 @@ TEST_CASE ("A NaN or infinite input sample plays as silence, and the samples aft
 {
     constexpr int blockSize = 64;
     delay1::Engine engine;
-    engine.setSettings ({ .outputGainDb = 0.0 });
+    // Mix at 0%, so the output is the dry input alone.
+    engine.setSettings ({ .mix = 0.0, .outputGainDb = 0.0 });
     engine.prepare (48000.0, blockSize, 2);
 
     std::vector<float> left (blockSize, 0.5f), right (blockSize, -0.5f);
@@ -26,7 +29,7 @@ TEST_CASE ("A NaN or infinite input sample plays as silence, and the samples aft
     CHECK (left[3] == 0.0f);
     CHECK (right[5] == 0.0f);
     CHECK (right[6] == 0.0f);
-    // At 0 dB the gain is unity, so every other sample comes out as it went in.
+    // At Mix 0% and 0 dB, so every other sample comes out as it went in.
     for (int i = 0; i < blockSize; ++i)
     {
         INFO ("sample " << i);
@@ -36,5 +39,36 @@ TEST_CASE ("A NaN or infinite input sample plays as silence, and the samples aft
             CHECK (left[static_cast<std::size_t> (i)] == 0.5f);
         if (i != 5 && i != 6)
             CHECK (right[static_cast<std::size_t> (i)] == -0.5f);
+    }
+}
+
+TEST_CASE ("A NaN or infinite input sample never reaches the repeats, even with Feedback at 100% or more")
+{
+    const double feedback = GENERATE (1.0, 2.0);
+    constexpr int blockSize = 64;
+    delay1::Engine engine;
+    engine.setSettings ({ .sync = false, .timeLeftMs = 10.0, .feedback = feedback, .mix = 1.0 });
+    engine.prepare (48000.0, blockSize, 2);
+
+    std::vector<float> left (blockSize), right (blockSize);
+    float* channels[] = { left.data(), right.data() };
+    for (int block = 0; block < 48000 / blockSize; ++block)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            left[static_cast<std::size_t> (i)] = 0.25f * static_cast<float> (std::sin (0.05 * (block * blockSize + i)));
+            right[static_cast<std::size_t> (i)] = left[static_cast<std::size_t> (i)];
+        }
+        if (block == 3)
+        {
+            left[7] = std::numeric_limits<float>::quiet_NaN();
+            right[9] = -std::numeric_limits<float>::infinity();
+        }
+        engine.process (channels, 2, blockSize);
+        for (int i = 0; i < blockSize; ++i)
+        {
+            REQUIRE (std::isfinite (left[static_cast<std::size_t> (i)]));
+            REQUIRE (std::isfinite (right[static_cast<std::size_t> (i)]));
+        }
     }
 }

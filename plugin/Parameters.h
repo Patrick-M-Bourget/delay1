@@ -12,11 +12,41 @@
 namespace delay1::parameters
 {
 
+inline constexpr const char* styleId = "style";
+inline constexpr const char* delayModeId = "delay_mode";
+inline constexpr const char* syncId = "sync";
+inline constexpr const char* noteLeftId = "note_left";
+inline constexpr const char* noteRightId = "note_right";
+inline constexpr const char* timeLeftId = "time_left";
+inline constexpr const char* timeRightId = "time_right";
+inline constexpr const char* feedbackId = "feedback";
+inline constexpr const char* mixId = "mix";
+inline constexpr const char* driveId = "drive";
+inline constexpr const char* wowId = "wow";
+inline constexpr const char* lowCutId = "low_cut";
+inline constexpr const char* toneId = "tone";
+inline constexpr const char* duckId = "duck";
+inline constexpr const char* gateId = "gate";
+inline constexpr const char* gateThresholdId = "gate_threshold";
+inline constexpr const char* gateReleaseId = "gate_release";
+inline constexpr const char* keySourceId = "key_source";
+inline constexpr const char* widthId = "width";
+inline constexpr const char* freezeId = "freeze";
+inline constexpr const char* feelId = "feel";
+inline constexpr const char* spreadId = "spread";
+inline constexpr const char* timeChangeId = "time_change";
 inline constexpr const char* outputGainId = "output_gain";
 // plugkit's: in no Preset or A/B side, and toggled by Cmd-B (plugkit/ui/PresetSettings.h).
 inline constexpr const char* globalBypassId = "global_bypass";
 
+// Feedback, Mix, Wow, Duck and Width read in percent: the host parameter holds the percent, Settings the share.
+inline constexpr double percent = 100.0;
+
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+
+// The text a Note Value reads as, "1/8 dotted"; the Note Value choices in their order.
+juce::String noteValueText (plugkit::NoteValue value);
+juce::StringArray noteValueNames();
 
 // Reads the Engine's Settings from the host parameters: lock-free, so the audio thread reads it once per block.
 class SettingsReader
@@ -26,6 +56,29 @@ public:
     Settings read() const;
 
 private:
+    std::atomic<float>* style;
+    std::atomic<float>* delayMode;
+    std::atomic<float>* sync;
+    std::atomic<float>* noteLeft;
+    std::atomic<float>* noteRight;
+    std::atomic<float>* timeLeft;
+    std::atomic<float>* timeRight;
+    std::atomic<float>* feedback;
+    std::atomic<float>* mix;
+    std::atomic<float>* drive;
+    std::atomic<float>* wow;
+    std::atomic<float>* lowCut;
+    std::atomic<float>* tone;
+    std::atomic<float>* duck;
+    std::atomic<float>* gate;
+    std::atomic<float>* gateThreshold;
+    std::atomic<float>* gateRelease;
+    std::atomic<float>* keySource;
+    std::atomic<float>* width;
+    std::atomic<float>* freeze;
+    std::atomic<float>* feel;
+    std::atomic<float>* spread;
+    std::atomic<float>* timeChange;
     std::atomic<float>* outputGain;
     std::atomic<float>* globalBypass;
 };

@@ -37,8 +37,6 @@ constexpr int envelopeReach = 4, duckHold = 5, duckRamp = 4, gateReach = 2;
 // Trail's margins around its plot: the switch row above, the L and R labels at its left, the beat ticks below.
 constexpr float marginTop = 46.0f, marginLeft = 34.0f, marginRight = 14.0f, marginBottom = 22.0f;
 
-juce::Font capsFont() { return staple::capsLabelFont(); }
-
 double levelDb (double level) { return level > 0.0 ? 20.0 * std::log10 (level) : -1000.0; }
 // A level in dBFS as a share of the picture's 60 dB.
 double share60 (double db) { return std::clamp ((db + 60.0) / 60.0, 0.0, 1.0); }

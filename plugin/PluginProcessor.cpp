@@ -81,7 +81,7 @@ const std::vector<FactoryPresetInfo>& factoryPresetInfo()
         { "Drums", "Gated Drums", "Try: send a kick to the sidechain, then drag the Gate line." },
         { "Creative", "Lo-Fi Haze", "Try: Wow, then Freeze." },
         { "Creative", "Runaway", "Try: ride Feedback and turn Time for pitch swoops." },
-        { "Mix Tools", "Wide Double", "Try: Spread, under Show advanced." },
+        { "Mix Tools", "Wide Double", "Try: Spread, under Advanced." },
     };
     return info;
 }
@@ -258,7 +258,7 @@ void PluginProcessor::tap (double nowSeconds)
     };
     if (settings.sync)
     {
-        const auto note = static_cast<double> (noteValueIndex (nearestNoteValue (*interval, lastTempo.load())));
+        const auto note = static_cast<double> (plugkit::noteValueIndex (nearestNoteValue (*interval, lastTempo.load()), noteValueCount));
         write (parameters::noteLeftId, note);
         write (parameters::noteRightId, note);
     }

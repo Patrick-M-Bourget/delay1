@@ -49,17 +49,6 @@ const char* keySourceName (KeySource source)
     return "";
 }
 
-plugkit::NoteValue noteValueAt (int index)
-{
-    index = std::clamp (index, 0, noteValueCount - 1);
-    return { plugkit::noteLengths[static_cast<std::size_t> (index / 3)], plugkit::noteFeels[static_cast<std::size_t> (index % 3)] };
-}
-
-int noteValueIndex (plugkit::NoteValue value)
-{
-    return std::clamp (3 * static_cast<int> (value.length) + static_cast<int> (value.feel), 0, noteValueCount - 1);
-}
-
 StyleVoicing voicing (Style style)
 {
     using plugkit::LfoShape;

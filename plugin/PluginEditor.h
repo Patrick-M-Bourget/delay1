@@ -4,9 +4,11 @@
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/FooterAdvanced.h"
+#include "plugkit/ui/FooterBypass.h"
+#include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/OutputReadout.h"
 #include "plugkit/ui/UiScaleMenu.h"
-#include "plugkit/ui/staple/controls/ChoiceChip.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -15,10 +17,11 @@
 namespace delay1
 {
 
-// The footer along the editor's bottom: at its left the dropdown chips, as gate1's, comp1's and eq1's: "Style: Tape",
-// a pick choosing the Style with its Low Cut and Tone as one undo step (PluginProcessor::chooseStyle), "Stereo:
-// Ping-Pong" (Delay Mode) and "Key: Input" (Key Source); at its right the Output readout, draggable as Output Gain,
-// and the UI Scale menu. It reads the processor on the editor's tick.
+// The footer along the editor's bottom, laid out as every plugin's is (plugkit's design-system Footer): at its far
+// left Global Bypass (plugkit-ui's FooterBypass), then the selectors in eq1's look: Style, a pick choosing the Style
+// with its Low Cut and Tone as one undo step (PluginProcessor::chooseStyle), Stereo (Delay Mode) and Key (Key Source).
+// At its right Advanced (plugkit-ui's FooterAdvanced), which opens and closes the body's advanced row, the Output
+// readout, draggable as Output Gain, and the UI Scale menu. It reads the processor on the editor's tick.
 class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
 public:
@@ -26,19 +29,21 @@ public:
 
     void resized() override;
 
+    plugkit::ui::FooterBypass& globalBypass() { return bypass; }
+    plugkit::ui::FooterSelector& styleSelector() { return style; }
+    plugkit::ui::FooterSelector& stereoSelector() { return stereo; }
+    plugkit::ui::FooterSelector& keySelector() { return key; }
+    plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
     plugkit::ui::OutputReadout& outputReadout() { return output; }
     plugkit::ui::UiScaleMenu& uiScaleMenu() { return uiScale; }
-    staple::ChoiceChip& styleChip() { return style; }
-    staple::ChoiceChip& stereoChip() { return stereo; }
-    staple::ChoiceChip& keyChip() { return key; }
-
-    static constexpr int buttonSize = 28, inset = 6, gap = 8, chipGap = 20, outputWidth = 70;
 
 private:
     void tick (double seconds) override;
 
     PluginProcessor& processor;
-    staple::ChoiceChip style, stereo, key;
+    plugkit::ui::FooterBypass bypass;
+    plugkit::ui::FooterSelector style, stereo, key;
+    plugkit::ui::FooterAdvanced advanced;
     plugkit::ui::OutputReadout output;
     std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;
     plugkit::ui::UiScaleMenu uiScale;

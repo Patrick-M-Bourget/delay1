@@ -46,8 +46,7 @@ inline constexpr double percent = 100.0;
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
-// The text a Note Value reads as, "1/8 dotted"; the Note Value choices in their order.
-juce::String noteValueText (plugkit::NoteValue value);
+// The Note Value choices in their order, each as plugkit's valueText::noteValue writes it: "1/8 dotted".
 juce::StringArray noteValueNames();
 
 // Reads the Engine's Settings from the host parameters: lock-free, so the audio thread reads it once per block.

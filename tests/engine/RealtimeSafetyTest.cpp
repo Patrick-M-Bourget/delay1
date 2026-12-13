@@ -21,7 +21,7 @@ TEST_CASE ("Engine does not allocate while processing or taking new settings and
         settings.style = delay1::styles[static_cast<std::size_t> (block % 4)];
         settings.delayMode = delay1::delayModes[static_cast<std::size_t> (block % 3)];
         settings.sync = block % 2 == 0;
-        settings.noteLeft = delay1::noteValueAt (block % delay1::noteValueCount);
+        settings.noteLeft = plugkit::noteValueAt (block % delay1::noteValueCount, delay1::noteValueCount);
         settings.timeLeftMs = 1.0 + 97.0 * block;
         settings.timeRightMs = 4000.0 - 31.0 * block;
         settings.feedback = 0.03 * block;

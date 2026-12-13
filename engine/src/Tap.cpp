@@ -33,11 +33,11 @@ void TapTempo::reset()
 
 plugkit::NoteValue nearestNoteValue (double seconds, double bpm)
 {
-    plugkit::NoteValue nearest = noteValueAt (0);
+    plugkit::NoteValue nearest = plugkit::noteValueAt (0, noteValueCount);
     double nearestDistance = std::numeric_limits<double>::infinity();
     for (int i = 0; i < noteValueCount; ++i)
     {
-        const auto value = noteValueAt (i);
+        const auto value = plugkit::noteValueAt (i, noteValueCount);
         const double distance = std::abs (std::log (plugkit::noteSeconds (value, bpm) / seconds));
         if (distance < nearestDistance)
         {

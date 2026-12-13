@@ -45,6 +45,7 @@ if(DELAY1_BUILD_PLUGIN)
         plugin/EditorTest.cpp
         plugin/FactoryPresetsTest.cpp
         plugin/ParametersTest.cpp
+        plugin/ScreensTest.cpp
         plugin/SidechainTest.cpp
         plugin/StateTest.cpp
         plugin/TailAndLatencyTest.cpp

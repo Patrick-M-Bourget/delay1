@@ -120,7 +120,7 @@ TEST_CASE ("The Note Values read as their names, 1/64 to 2 bars")
     const auto names = delay1::parameters::noteValueNames();
     REQUIRE (names.size() == delay1::noteValueCount);
     CHECK (names.contains ("1/8 dotted"));
-    CHECK (names[delay1::noteValueIndex (delay1::Settings {}.noteLeft)] == "1/8 dotted");
+    CHECK (names[plugkit::noteValueIndex (delay1::Settings {}.noteLeft, delay1::noteValueCount)] == "1/8 dotted");
 }
 
 TEST_CASE ("Choosing a Style writes its Low Cut and Tone, as one undo step, and leaves the rest as it is")

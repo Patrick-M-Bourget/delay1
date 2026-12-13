@@ -392,7 +392,7 @@ TEST_CASE ("Tap averages the last taps, and starts over after a pause")
 TEST_CASE ("Every Note Value has an index, and the index gives it back")
 {
     for (int index = 0; index < delay1::noteValueCount; ++index)
-        CHECK (delay1::noteValueIndex (delay1::noteValueAt (index)) == index);
+        CHECK (plugkit::noteValueIndex (plugkit::noteValueAt (index, delay1::noteValueCount), delay1::noteValueCount) == index);
 }
 
 TEST_CASE ("The echo tap reads the echoes' peak before Mix, and a read resets it")

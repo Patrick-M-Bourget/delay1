@@ -1,11 +1,9 @@
 # Started from plugkit's new-plugin template (comp1's .github/workflows/ci.yml at 1b33045, less its CPU budget step).
-name: CI
+name: Fuzz debug (temporary)
 
 on:
   push:
-    branches: [main]
-  # Every pull request, whatever its base branch.
-  pull_request:
+    branches: ['debug/fuzz-seed']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -22,8 +20,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macOS Universal
-            os: macos-latest
           - name: Windows x64
             os: windows-latest
     defaults:
@@ -107,31 +103,31 @@ jobs:
       - name: Build
         run: '"$PLUGKIT/scripts/check.sh" build'
 
-      # Time limits of about twice a normal run, so a step that slows down fails and names itself. Build has none:
-      # a cold compiler cache varies too much.
-      - name: Engine and Plugin Shell tests
-        timeout-minutes: 15
-        run: '"$PLUGKIT/scripts/check.sh" test'
-
-      - name: Engine tests under ThreadSanitizer
-        if: runner.os == 'macOS'
-        timeout-minutes: 25
-        run: '"$PLUGKIT/scripts/check.sh" tsan'
-
-      - name: Validate plugins (pluginval, auval, clap-validator, mono and stereo layouts, AAX and Standalone built)
-        timeout-minutes: 8
-        run: '"$PLUGKIT/scripts/check.sh" validate'
+      # Temporary: reruns pluginval with the seed main's Windows run failed on (0x4ad36a9), verbose, then with new seeds.
+      - name: pluginval with main's failing seed
+        timeout-minutes: 20
+        run: |
+          mkdir -p "$RUNNER_TEMP/pv" && cd "$RUNNER_TEMP/pv"
+          gh release download v1.0.4 -R Tracktion/pluginval -p pluginval_Windows.zip
+          unzip -q pluginval_Windows.zip
+          vst3="$GITHUB_WORKSPACE/build/plugin/delay1_artefacts/Release/VST3/delay1.vst3"
+          run() {
+              echo "== pluginval $*"
+              set +e
+              ./pluginval.exe --strictness-level 10 --sample-rates 44100,48000,88200,96000,176400,192000 \
+                  --block-sizes 1,7,64,128,256,512,1024,4096 --verbose "$@" --validate "$vst3" > out.txt 2>&1
+              code=$?
+              set -e
+              grep -n -E "Random seed|Starting tests in: pluginval / Fuzz|Fuzz testing parameter|Completed tests in pluginval / Fuzz|SUCCESS|FAILED|\*\*\*|rash|xception|tack|0x[0-9a-f]{8}" out.txt | tail -80 || true
+              echo "-- last lines:"; tail -8 out.txt
+              echo "exit code: $code"
+          }
+          run --seed 0x4ad36a9 --validate-in-process
+          run --seed 0x4ad36a9 --validate-in-process
+          run --seed 0x4ad36a9
+          for i in 1 2 3 4 5; do run --validate-in-process; done
 
       - name: Compiler cache statistics
         if: always()
         run: sccache --show-stats
 
-      - uses: actions/upload-artifact@v6
-        with:
-          name: delay1-${{ runner.os }}
-          path: |
-            build/plugin/delay1_artefacts/Release/VST3
-            build/plugin/delay1_artefacts/Release/AU
-            build/plugin/delay1_artefacts/Release/AAX
-            build/plugin/delay1_artefacts/Release/CLAP
-            build/plugin/delay1_artefacts/Release/Standalone

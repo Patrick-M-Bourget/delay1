@@ -122,9 +122,9 @@ jobs:
               echo "-- last lines:"; tail -8 out.txt
               echo "exit code: $code"
           }
-          # pluginval reads --seed as a decimal: 0x4ad36a9 is 78460585.
-          for i in 1 2 3; do run --seed 78460585 --validate-in-process; done
-          for i in $(seq 1 15); do run --validate-in-process; done
+          # The option is --random-seed.
+          for i in 1 2 3 4 5; do run --random-seed 0x4ad36a9 --validate-in-process; done
+          run --random-seed 0x4ad36a9
 
       - name: Compiler cache statistics
         if: always()

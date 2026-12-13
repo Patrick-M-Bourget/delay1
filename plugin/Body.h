@@ -107,7 +107,7 @@ private:
     PillButton freeze { "Freeze", palette::ice };
     PillButton expand { "Show advanced" };
     staple::IconButton gateOn { "Gate", staple::Icon::power };
-    std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, freezeAttachment, gateAttachment;
+    std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, gateAttachment;
     SegmentedSwitch timeChange;
     std::vector<std::unique_ptr<LabelledKnob>> knobs;
     LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr, *duckKnob = nullptr, *gateKnob = nullptr;

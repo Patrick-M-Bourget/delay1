@@ -129,8 +129,16 @@ int main (int argc, char* argv[])
         const auto description = channels.getDescription() + ", Sidechain " + (sidechain.isDisabled() ? juce::String ("none") : sidechain.getDescription());
         if (! plugin->setBusesLayout (layout))
         {
-            std::cout << "  FAIL  " << description << ": layout refused\n";
-            ++failures;
+            // An AU has no disabled bus: its input elements are fixed in number and each always has a stream format of
+            // one channel or more, so JUCE's AU wrapper enables every bus and refuses a 0-channel format on the
+            // Sidechain's element. A host leaves the element unconnected instead, and the wrapper hands the plugin
+            // silence on it. So Sidechain none is not applicable through AU, and counts as neither a pass nor a
+            // failure. Any other format must take the layout. (gate1's LayoutCheck.cpp, from comp1's
+            // SidechainRoutingCheck.cpp at f5b4b5b.)
+            const bool notApplicable = sidechain.isDisabled() && plugin->getPluginDescription().pluginFormatName == "AudioUnit";
+            std::cout << (notApplicable ? "  n/a   " : "  FAIL  ") << description
+                      << (notApplicable ? ": AU has no disabled bus\n" : ": layout refused\n");
+            failures += notApplicable ? 0 : 1;
             continue;
         }
         plugin->prepareToPlay (sampleRate, blockSize);

@@ -43,7 +43,7 @@ TEST_CASE ("The host parameters are the spec's, under IDs that never change")
     const std::set<juce::String> expected { "style",    "delay_mode", "sync",       "note_left",      "note_right",
                                             "time_left", "time_right", "feedback",   "mix",            "drive",
                                             "wow",      "low_cut",    "tone",       "duck",           "gate",
-                                            "gate_threshold", "gate_release", "key_source", "width",  "freeze",
+                                            "gate_threshold", "gate_release", "key_source", "width",
                                             "feel",     "spread",     "time_change", "output_gain",   "global_bypass" };
     std::set<juce::String> ids;
     for (auto* p : processor.getParameters())

@@ -109,7 +109,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/pv" && cd "$RUNNER_TEMP/pv"
           gh release download v1.0.4 -R Tracktion/pluginval -p pluginval_Windows.zip
-          unzip -q pluginval_Windows.zip
+          powershell -NoProfile -Command "Expand-Archive -Path pluginval_Windows.zip -DestinationPath ."
           vst3="$GITHUB_WORKSPACE/build/plugin/delay1_artefacts/Release/VST3/delay1.vst3"
           run() {
               echo "== pluginval $*"

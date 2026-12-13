@@ -84,6 +84,7 @@ public:
 
 private:
     void paintView (juce::Graphics& g) override;
+    void paintOverFades (juce::Graphics& g) override;
     // Lays the echoes out from the settings, the host's tempo and, while one is dragged, the span it started with, and
     // places the handles on them.
     void layOut();
@@ -98,6 +99,8 @@ private:
 
     void paintTrail (juce::Graphics& g);
     void paintField (juce::Graphics& g);
+    void paintTrailHandles (juce::Graphics& g);
+    void paintFieldHandles (juce::Graphics& g);
     void paintEcho (juce::Graphics& g, juce::Rectangle<float> shape, juce::Colour colour, int number, bool round);
     juce::Colour echoColour (const Echo& echo) const;
 

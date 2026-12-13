@@ -2,7 +2,7 @@
 
 // delay1's editor body, laid out as every plugin's is (plugkit's design-system README, "The window, in every plugin"):
 // the visualizer (Visualizer.h) fills the top, with plugkit's Key meter and Output Meter at its right, and the controls
-// sit on one slab along the bottom.
+// sit on one bell slab floating centred on the bottom (eq1's floating shape), the visualizer running on behind its bell.
 //
 // The main row, in three groups centred on the slab with the spare width shared equally between and around them
 // (staple::spreadEvenly), each group's knobs kept close: Time, Feedback and Mix as large knobs; Color, with Tone (the
@@ -101,7 +101,7 @@ private:
     plugkit::ui::MeterLabel keyLabel { "Key" };
     plugkit::ui::OutputMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
-    ControlSlab slab { ControlSlab::Shape::flat };
+    ControlSlab slab { ControlSlab::Shape::bell };
 
     HeroControl timeHero, feedbackHero, mixHero;
     std::unique_ptr<juce::SliderParameterAttachment> timeAttachment;

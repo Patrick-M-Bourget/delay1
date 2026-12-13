@@ -169,9 +169,16 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     }
     CHECK_FALSE (body.timeChangeSwitch().isShowing());
     CHECK_FALSE (body.channelSwitch().isShowing());
-    // The visualizer fills the top, the Key and Output meters at its right, the slab under them; the view switch sits
-    // in the visualizer.
-    CHECK (body.visualizer().getBottom() <= body.controlSlab().getY());
+    // The visualizer fills the top, the Key and Output meters at its right; the slab floats centred on the bottom in eq1's
+    // floating shape, narrower than the window, the visualizer running on behind its bell and the meters stopping above
+    // it; the view switch sits in the visualizer.
+    const auto& slab = body.controlSlab();
+    CHECK (slab.getBottom() == body.getHeight());
+    CHECK (std::abs (slab.getBounds().getCentreX() - body.getLocalBounds().getCentreX()) <= 1);
+    CHECK (slab.getWidth() < body.getWidth());
+    CHECK (body.visualizer().getBottom() == staple::ControlSlab::displayBottom (slab.getBounds()));
+    CHECK (body.visualizer().getY() < slab.getY());
+    CHECK (body.keyMeter().getBottom() <= slab.getY());
     CHECK (body.keyMeter().getX() >= body.visualizer().getRight());
     CHECK (body.outputMeter().getX() >= body.keyMeter().getRight());
     CHECK (body.viewSwitch().getParentComponent() == &body.visualizer());

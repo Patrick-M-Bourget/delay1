@@ -259,7 +259,6 @@ void Body::paintOverChildren (juce::Graphics& g)
 
 void Body::resized()
 {
-    constexpr int padTop = ControlSlab::paddingTop, padSide = ControlSlab::paddingSide, padBottom = ControlSlab::paddingBottom;
     auto area = getLocalBounds();
     const bool expanded = isExpanded();
     const int heroRow = timeHero.idealHeight();
@@ -268,13 +267,26 @@ void Body::resized()
     const int captionRow = std::max (layout::captionHeight, helperHeight);
     const int mainRow = captionRow + std::max (heroRow, smallRow);
     const int advancedRow = expanded ? layout::captionHeight + smallRow + layout::advancedGap : 0;
-    const int slabHeight = padTop + advancedRow + mainRow + padBottom;
-    const auto slabBounds = area.removeFromBottom (slabHeight);
+    // The rows' groups at their natural widths. Tap reaches out left of the Time column, so the heroes' group starts
+    // that much in.
+    const int channelsHalf = channels.isVisible() ? std::min (heroWidth - 8, channels.idealWidth()) / 2 + 6 : 0;
+    const int tapReach = std::max (0, std::max (helperOffset, channelsHalf) + helperWidth - heroWidth / 2);
+    const std::vector<int> mainGroups { tapReach + 3 * heroWidth, 3 * layout::controlColumn, 2 * gateColumn };
+    const std::vector<int> advancedGroups { advancedColumn, 3 * advancedColumn + timeChangeWidth, advancedColumn };
+    const auto needed = [] (const std::vector<int>& natural) {
+        return std::accumulate (natural.begin(), natural.end(), 0) + static_cast<int> (natural.size() - 1) * layout::groupGap;
+    };
+    // eq1's floating shape (plugkit's standard): the bell slab floats centred on the body's bottom, as wide as its main
+    // row and never the window's width; open, it grows up over the visualizer and only as much wider as the advanced
+    // row needs.
+    const int contentWidth = expanded ? std::max (needed (mainGroups), needed (advancedGroups)) : needed (mainGroups);
+    const auto slabBounds = ControlSlab::floatingBounds (area, contentWidth, advancedRow + mainRow);
     slab.setBounds (slabBounds);
-    area.removeFromBottom (layout::gap);
+    // The visualizer runs on behind the bell, its lower edge dissolving under it.
+    area = area.withBottom (ControlSlab::displayBottom (slabBounds));
 
-    // The visualizer, and the Key and Output meters at its right.
-    auto meters = area.removeFromRight (2 * layout::meterWidth + layout::gap);
+    // The visualizer, and the Key and Output meters at its right, which stop above the slab's bell.
+    auto meters = area.removeFromRight (2 * layout::meterWidth + layout::gap).withTrimmedBottom (ControlSlab::bell + ControlSlab::underBell);
     area.removeFromRight (layout::gap);
     const auto placeMeter = [&meters] (juce::Component& meter, juce::Component& label) {
         auto strip = meters.removeFromLeft (layout::meterWidth);
@@ -296,7 +308,7 @@ void Body::resized()
                           PillButton::compactHeight);
     }
 
-    auto content = slabBounds.withTrimmedTop (padTop).withTrimmedBottom (padBottom).reduced (padSide, 0);
+    auto content = ControlSlab::contentArea (slabBounds);
     std::vector<juce::Rectangle<int>> dividers;
     const auto toSlab = [&slabBounds] (juce::Rectangle<int> r) { return r - slabBounds.getPosition(); };
     words.clear();
@@ -330,7 +342,7 @@ void Body::resized()
     {
         const auto row = content.removeFromTop (advancedRow).withTrimmedBottom (layout::advancedGap);
         const int y = row.getY();
-        auto [groups, fit] = spread ({ advancedColumn, 3 * advancedColumn + timeChangeWidth, advancedColumn }, y, row.getHeight());
+        auto [groups, fit] = spread (advancedGroups, y, row.getHeight());
         const auto w = [fit] (int natural) { return static_cast<int> (std::floor (natural * fit)); };
         const auto place = [&] (juce::Rectangle<int>& group, LabelledKnob* k) {
             k->setBounds (group.removeFromLeft (w (advancedColumn)).withTop (y + layout::captionHeight).withHeight (smallRow));
@@ -357,10 +369,7 @@ void Body::resized()
 
     const auto row = content.withHeight (mainRow);
     const int y = row.getY();
-    // Tap reaches out left of the Time column, so the heroes' group starts that much in.
-    const int channelsHalf = channels.isVisible() ? std::min (heroWidth - 8, channels.idealWidth()) / 2 + 6 : 0;
-    const int tapReach = std::max (0, std::max (helperOffset, channelsHalf) + helperWidth - heroWidth / 2);
-    auto [groups, fit] = spread ({ tapReach + 3 * heroWidth, 3 * layout::controlColumn, 2 * gateColumn }, y, mainRow);
+    auto [groups, fit] = spread (mainGroups, y, mainRow);
     const auto w = [fit] (int natural) { return static_cast<int> (std::floor (natural * fit)); };
 
     // Time, Feedback and Mix, their knobs level with each other and their names on the row's name line.

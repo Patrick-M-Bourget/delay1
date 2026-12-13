@@ -35,7 +35,7 @@ The signal flow, in order: the input goes into the loop on Left and Right as it 
 
 ## The editor (`plugin/`)
 
-The window, top to bottom: plugkit's header with the preset bar; the visualizer, with the Key Meter and the Output Meter at its right; the control slab; and the footer (Global Bypass, the Style, Stereo and Key selectors, Advanced, the Output readout and UI Scale).
+The window, top to bottom: plugkit's header with the preset bar; the visualizer, with the Key Meter and the Output Meter at its right, open on the window's ground with its edges fading into it and no outline (plugkit's open Time-effect View); the control slab, eq1's floating bell shape centred on the bottom, as wide as its rows and never the window's width, the visualizer running on behind its bell; and the footer (Global Bypass, the Style, Stereo and Key selectors, Advanced, the Output readout and UI Scale).
 
 - **Main row**: the controls up front, in groups centred on the slab: Time (with Tap and Sync on its caption line, and the Time Channel switch between them in Dual), Feedback and Mix as large knobs; Color, with Tone, Drive and Wow; and Duck & Gate, with Duck and the Gate's knob (Gate Threshold) with its on switch. Every knob has its name under it, as eq1's; its value shows in its readout while the pointer is over it or it is dragged, and what it does is in the Help strip.
 - **Advanced**: plugkit's FooterAdvanced, the first piece on the footer's right, which opens and closes the advanced row over the main row: Tone (Low Cut), Motion (Feel, Spread, Width and Time Change), Gate (Gate Release, labelled Release) and a note on what Duck and the Gate listen to. Whether it is open is saved with the session, in no Preset or A/B side and no undo step.

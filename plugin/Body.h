@@ -1,20 +1,22 @@
 #pragma once
 
-// delay1's editor body, laid out as gate1's is: the visualizer (Visualizer.h) fills the top, with plugkit's Key meter and
-// Output Meter at its right, and the controls sit on one slab along the bottom (the spec's Layout and visualizer).
+// delay1's editor body, laid out as every plugin's is (plugkit's design-system README, "The window, in every plugin"):
+// the visualizer (Visualizer.h) fills the top, with plugkit's Key meter and Output Meter at its right, and the controls
+// sit on one slab along the bottom.
 //
-// Up front, in three groups: Time (with its Sync button), Feedback and Mix as large knobs; Color, with Tone (the High
-// Cut), Drive and Wow; and Duck & Gate, with Duck and the Gate's knob, Gate Threshold, with its on switch. Tap, Freeze
-// and Show advanced sit at the right. Every knob has a short plain hint under it. The Time knob sets the Note Value
-// while Sync is on, else the time in ms; in Dual a Left and Right switch under it picks which channel's it sets, Left's
-// by default (the switch is editor state, not saved). Style, Stereo (Delay Mode) and Key (Key Source) are the footer's
-// chips.
+// The main row, in three groups centred on the slab with the spare width shared equally between and around them
+// (staple::spreadEvenly), each group's knobs kept close: Time, Feedback and Mix as large knobs; Color, with Tone (the
+// High Cut), Drive and Wow; and Duck & Gate, with Duck and the Gate's knob, Gate Threshold, with its on switch. Every
+// knob has a short plain hint under it. Time's helpers sit on its caption line either side of its name: Tap at its
+// left, Sync at its right. The Time knob sets the Note Value while Sync is on, else the time in ms; in Dual a Left and
+// Right switch under it picks which channel's it sets, Left's by default (the switch is editor state, not saved).
+// Freeze is a compact pill on the visualizer's top bar, after its Trail and Field switch and its state light (Echoing
+// or Frozen), at the light's far end so it stays put as the word changes.
 //
-// "Show advanced" opens the advanced row above the main row: Low Cut; Feel, Spread (greyed and marked Single only
-// outside Single), Width and Time Change; the Gate's release; and a note on what Duck and the Gate listen to. Whether
-// it is open, and which view the visualizer shows (the Trail and Field switch in its top-left corner, which the
-// visualizer's frame draws with the state light: Echoing or Frozen), the processor holds and saves with the session,
-// in no Preset or A/B side and no undo step.
+// The footer's Advanced toggle (PluginEditor.h) opens the advanced row above the main row: Low Cut; Feel, Spread
+// (greyed and marked Single only outside Single), Width and Time Change; the Gate's release; and a note on what Duck
+// and the Gate listen to. Whether it is open, and which view the visualizer shows, the processor holds and saves with
+// the session, in no Preset or A/B side and no undo step.
 
 #include "Controls.h"
 #include "PluginProcessor.h"
@@ -72,11 +74,14 @@ public:
     PillButton& syncButton() { return sync; }
     PillButton& tapButton() { return tap; }
     PillButton& freezeButton() { return freeze; }
-    PillButton& expandButton() { return expand; }
     staple::IconButton& gateButton() { return gateOn; }
 
-    static constexpr int gap = 12, groupGap = 30, column = 80, advancedColumn = 100, gateColumn = 92, sideColumn = 168, captionHeight = 18,
-                         advancedGap = 18, keyMeterWidth = 54, outputMeterWidth = 30, noteWidth = 250, timeChangeWidth = 210;
+    // delay1's own columns, beside Staple's layout tokens (tokens::layout's controlColumn, groupGap, advancedGap and
+    // captionHeight): a hero control's, a Duck & Gate knob's (room for the Gate's on switch beside its name), an
+    // advanced knob's, Time Change's and the advanced row's note's; and the size of Tap and Sync on Time's caption line
+    // and how far each sits from its centre.
+    static constexpr int heroWidth = 144, gateColumn = 104, advancedColumn = 100, timeChangeWidth = 210, noteWidth = 250;
+    static constexpr int helperWidth = 52, helperHeight = 22, helperOffset = 32;
 
 private:
     // Follows the processor: the level feed into the visualizer and the Key meter, the Time knob's parameter, the
@@ -105,7 +110,6 @@ private:
     int timeChannel = 0;
     PillButton tap { "Tap" };
     PillButton freeze { "Freeze", palette::ice };
-    PillButton expand { "Show advanced" };
     staple::IconButton gateOn { "Gate", staple::Icon::power };
     std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, gateAttachment;
     SegmentedSwitch timeChange;
@@ -113,8 +117,8 @@ private:
     LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr, *duckKnob = nullptr, *gateKnob = nullptr;
     LabelledKnob *lowCutKnob = nullptr, *feelKnob = nullptr, *spreadKnob = nullptr, *widthKnob = nullptr, *releaseKnob = nullptr;
 
-    // The captions and words the body draws over the slab, each in its area: an amber group caption, a control's
-    // label (as a knob's) or a grey hint.
+    // The captions and words the body draws over the slab, each in its area: a group caption (Staple's caption font in
+    // curveMain), a control's label (as a knob's) or a grey hint.
     struct Words
     {
         enum class Kind
@@ -129,6 +133,7 @@ private:
     };
     std::vector<Words> words;
     Settings shown;
+    bool shownExpanded = false;
 };
 
 } // namespace delay1

@@ -97,10 +97,9 @@ inline constexpr std::array<KeySource, 2> keySources { KeySource::input, KeySour
 const char* keySourceName (KeySource source);
 
 // The Note Values a synced time can take, 1/64 to 2 bars, each straight, dotted or triplet: length by length, the
-// three feels of each in turn, so a choice parameter stores the index (noteValueIndex).
+// three feels of each in turn, so a choice parameter stores the index (plugkit's noteValueAt and noteValueIndex, with
+// this count).
 inline constexpr int noteValueCount = 8 * 3;
-plugkit::NoteValue noteValueAt (int index);
-int noteValueIndex (plugkit::NoteValue value);
 
 struct Settings
 {

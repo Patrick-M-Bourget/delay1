@@ -285,8 +285,8 @@ juce::String Visualizer::timeReadout() const
 {
     const double ms = baseDelaySeconds (settings, 0, bpm) * 1000.0;
     if (settings.sync)
-        return parameters::noteValueText (settings.noteLeft) + middleDot + msText (ms);
-    return msText (ms);
+        return plugkit::ui::valueText::noteValue (settings.noteLeft) + middleDot + plugkit::ui::valueText::time (ms);
+    return plugkit::ui::valueText::time (ms);
 }
 
 juce::String Visualizer::feedbackReadout() const
@@ -558,8 +558,8 @@ void Visualizer::paintField (juce::Graphics& g)
     // A line across the floor at each echo of the stream, labelled with how many echo times in it is ("2× 1/4." for
     // two dotted quarters), where the label clears the one nearer and the Feedback handle's echo.
     const auto stream = streamOf (echoes, settings.delayMode);
-    const auto every = settings.sync ? parameters::noteValueText (settings.noteLeft).replace (" dotted", ".").replace (" triplet", "T")
-                                     : msText (baseDelaySeconds (settings, 0, bpm) * 1000.0);
+    const auto every = settings.sync ? plugkit::ui::valueText::noteValue (settings.noteLeft).replace (" dotted", ".").replace (" triplet", "T")
+                                     : plugkit::ui::valueText::time (baseDelaySeconds (settings, 0, bpm) * 1000.0);
     std::vector<plugkit::ui::FieldFloor::Mark> marks;
     for (const auto& e : stream)
         marks.push_back ({ floor.depthOf (e.seconds), juce::String (e.number) + juce::String::fromUTF8 ("\xc3\x97 ") + every });
@@ -627,7 +627,7 @@ double Visualizer::firstEchoSeconds (double from) const
     // Where the first echo of the stream lands with Time at from: Left's time plus what Feel and Spread add.
     auto at = settings;
     if (at.sync)
-        at.noteLeft = noteValueAt (static_cast<int> (std::lround (from)));
+        at.noteLeft = plugkit::noteValueAt (static_cast<int> (std::lround (from)), noteValueCount);
     else
         at.timeLeftMs = from;
     const double spread = at.delayMode == DelayMode::single ? at.spreadMs / 1000.0 : 0.0;
@@ -639,7 +639,7 @@ double Visualizer::timeValueFor (double seconds) const
     // The echo's time less what Feel and Spread add to Left's.
     const double spread = settings.delayMode == DelayMode::single ? settings.spreadMs / 1000.0 : 0.0;
     const double base = std::max (0.001, seconds - settings.feelMs / 1000.0 - spread);
-    return settings.sync ? static_cast<double> (noteValueIndex (nearestNoteValue (base, bpm)))
+    return settings.sync ? static_cast<double> (plugkit::noteValueIndex (nearestNoteValue (base, bpm), noteValueCount))
                          : std::clamp (base * 1000.0, parameterRanges::timeMs.low, parameterRanges::timeMs.high);
 }
 

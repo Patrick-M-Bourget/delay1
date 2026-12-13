@@ -6,6 +6,7 @@
 
 #include "Parameters.h"
 #include "TemporaryProcessor.h"
+#include "plugkit/ui/ValueText.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -195,7 +196,7 @@ TEST_CASE ("Each Factory Preset sets the spec's Style, Stereo mode and time, and
         CHECK (held.delayMode == want.mode);
         if (held.sync)
         {
-            CHECK (delay1::parameters::noteValueText (held.noteLeft) == want.time);
+            CHECK (plugkit::ui::valueText::noteValue (held.noteLeft) == want.time);
             CHECK (held.noteLeft == held.noteRight);
         }
         else

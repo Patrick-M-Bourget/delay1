@@ -3,6 +3,7 @@
 // The editor's readouts and colours. Its controls are the suite's, from plugkit's Staple (LabelledKnob, HeroControl,
 // PillButton, SegmentedSwitch and ControlSlab), as gate1's are.
 
+#include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/staple/controls/HeroControl.h"
@@ -16,20 +17,19 @@
 namespace delay1
 {
 
-// delay1's own colours, beside Staple's tokens: Freeze's ice, which tints the visualizer and lights the Freeze button.
+// delay1's own colours, beside Staple's tokens: Freeze's ice, which tints the visualizer and lights the Freeze button,
+// and Duck and the Gate's red.
 namespace palette
 {
 inline const juce::Colour ice = staple::tokens::colour::freeze;
-inline const juce::Colour amber = staple::tokens::colour::curveMain;
 // Duck and the Gate: Staple's Dynamic Range red, as comp1's Range and gate1's Gate Threshold readouts.
 inline const juce::Colour duckRed = staple::tokens::colour::dynRange;
 } // namespace palette
 
-// A parameter's value as the controls read it: "35%", "4 kHz", "Off" (Low Cut at its bottom, Tone at its top),
-// "−30 dB", "150 ms", "+5.0 ms" (Feel), "1/8 dotted" (a Note Value). Uses the host parameter's ID.
+// A parameter's value as the controls read it, in eq1's style through plugkit's ValueText: "35%", "4.00 kHz", "Off"
+// (Low Cut at its bottom, Tone at its top), "−30.0 dB", "2.0 dB" (Drive), "150 ms", "1.20 s", "+5.0 ms" (Feel),
+// "1/8 dotted" (a Note Value). Uses the host parameter's ID.
 juce::String readoutText (const juce::String& parameterId, double plain);
-// A time in ms as the readouts write it: "375 ms", "12.5 ms", "1.20 s" from a second on.
-juce::String msText (double ms);
 
 // The suite's control row, as every plugin draws it (plugkit's staple/controls): a small knob with its hint line,
 // reading its value with readoutText, the main row's large controls, the pill buttons, the switches (on a choice
@@ -39,9 +39,5 @@ using staple::HeroControl;
 using staple::LabelledKnob;
 using staple::PillButton;
 using staple::SegmentedSwitch;
-
-// delay1's layout: a hero control's column in the main row, and the room inside the slab around its controls.
-constexpr int heroWidth = 144;
-constexpr int slabPaddingTop = 14, slabPaddingSide = 18, slabPaddingBottom = 12;
 
 } // namespace delay1

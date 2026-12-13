@@ -1,9 +1,9 @@
 #include "PluginEditor.h"
 
 #include "Parameters.h"
+#include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
-#include <array>
 #include <functional>
 
 namespace delay1
@@ -11,11 +11,10 @@ namespace delay1
 
 namespace
 {
-// A chip reading "<prefix>: <choice>"; a pick writes the choice as one undo step, unless choose says otherwise.
-staple::ChoiceChip::Config chipConfig (const juce::String& prefix, juce::StringArray names, std::function<void (int)> choose = {})
+// A selector's choices as their names; a pick writes the choice as one undo step, unless choose says otherwise.
+staple::ChoiceChip::Config selectorConfig (std::function<void (int)> choose = {})
 {
     staple::ChoiceChip::Config config;
-    config.text = [prefix, names] (int choice) { return prefix + ": " + names[choice]; };
     if (choose != nullptr)
     {
         config.choose = std::move (choose);
@@ -24,34 +23,32 @@ staple::ChoiceChip::Config chipConfig (const juce::String& prefix, juce::StringA
     }
     return config;
 }
-
-template <typename Choice, std::size_t count>
-juce::StringArray namesOf (const std::array<Choice, count>& choices, const char* (*nameOf) (Choice))
-{
-    juce::StringArray names;
-    for (const auto choice : choices)
-        names.add (nameOf (choice));
-    return names;
-}
 } // namespace
 
 Footer::Footer (PluginProcessor& p)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p),
-      style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(),
-             chipConfig ("Style", namesOf (styles, styleName), [&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); })),
-      stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), chipConfig ("Stereo", namesOf (delayModes, delayModeName))),
-      key (*p.parameterState().getParameter (parameters::keySourceId), p.session().editHistory(), chipConfig ("Key", namesOf (keySources, keySourceName))),
+      bypass (p.parameterState(), parameters::globalBypassId),
+      style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style",
+             selectorConfig ([&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); })),
+      stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Stereo"),
+      key (*p.parameterState().getParameter (parameters::keySourceId), p.session().editHistory(), "Key"),
       uiScale (p.session())
 {
     setName ("Footer");
+    bypass.onChange = [this] (bool) {
+        tick (0.0);
+        resized();
+    };
+    advanced.setOpen (p.expandedView());
     output.makeDraggable();
     outputGainAttachment = std::make_unique<juce::SliderParameterAttachment> (
         *p.parameterState().getParameter (parameters::outputGainId), output.outputGain());
     output.outputGain().onValueChange = [this] { tick (0.0); };
     int order = 0;
-    for (juce::Component* child : { static_cast<juce::Component*> (&style), static_cast<juce::Component*> (&stereo),
-                                    static_cast<juce::Component*> (&key), static_cast<juce::Component*> (&output),
+    for (juce::Component* child : { static_cast<juce::Component*> (&bypass), static_cast<juce::Component*> (&style),
+                                    static_cast<juce::Component*> (&stereo), static_cast<juce::Component*> (&key),
+                                    static_cast<juce::Component*> (&advanced), static_cast<juce::Component*> (&output),
                                     static_cast<juce::Component*> (&uiScale) })
     {
         addAndMakeVisible (*child);
@@ -62,6 +59,9 @@ Footer::Footer (PluginProcessor& p)
 
 void Footer::tick (double)
 {
+    // A restored session can open or close the advanced row.
+    if (advanced.isOpen() != processor.expandedView())
+        advanced.setOpen (processor.expandedView());
     const auto settings = processor.heldSettings();
     const auto text = plugkit::ui::outputReadoutText (settings.outputGainDb);
     if (output.getButtonText() != text)
@@ -74,16 +74,23 @@ void Footer::tick (double)
 
 void Footer::resized()
 {
-    auto row = getLocalBounds().reduced (inset, 0);
-    row = row.withSizeKeepingCentre (row.getWidth(), buttonSize);
-    uiScale.setBounds (row.removeFromRight (buttonSize));
-    row.removeFromRight (gap);
-    output.setBounds (row.removeFromRight (std::max (outputWidth, output.getIdealWidth())));
-    row.removeFromLeft (gap);
-    for (auto* chip : { &style, &stereo, &key })
+    namespace footer = staple::tokens::footer;
+    auto row = getLocalBounds().reduced (footer::inset, 0);
+    row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
+    // Left: Global Bypass, then the selectors.
+    bypass.setBounds (row.removeFromLeft (bypass.getIdealWidth()));
+    row.removeFromLeft (footer::gap);
+    // Right: the UI Scale menu, the Output readout, and Advanced before them.
+    uiScale.setBounds (row.removeFromRight (footer::itemHeight));
+    row.removeFromRight (footer::gap);
+    output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));
+    row.removeFromRight (footer::gap);
+    advanced.setBounds (row.removeFromRight (advanced.getIdealWidth()));
+    row.removeFromRight (footer::gap);
+    for (auto* selector : { &style, &stereo, &key })
     {
-        chip->setBounds (row.removeFromLeft (std::min (row.getWidth(), chip->widestIdealWidth())));
-        row.removeFromLeft (chipGap);
+        selector->setBounds (row.removeFromLeft (std::min (row.getWidth(), selector->getIdealWidth())));
+        row.removeFromLeft (footer::gap);
     }
 }
 
@@ -93,6 +100,7 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     content().addAndMakeVisible (bodyComponent);
     bodyComponent.setExplicitFocusOrder (firstFocusOrder);
     footerComponent.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
+    footerComponent.advancedToggle().onToggle = [this] (bool open) { bodyComponent.setExpanded (open); };
     open (footerComponent);
 }
 

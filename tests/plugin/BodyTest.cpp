@@ -1,5 +1,6 @@
 // The editor's body: the controls up front and in the advanced row, each on its host parameter and titled for a screen
-// reader; the Time knob following Sync and Dual's channel; the footer's chips; Show advanced and the visualizer's view,
+// reader; the Time knob following Sync and Dual's channel; the footer's selectors; the footer's Advanced toggle and the
+// visualizer's view,
 // kept with the session but in no Preset and no undo step; Spread greyed outside Single and the Gate reading Off while
 // off; the Key meter's Gate Threshold line; the visualizer's drags (Time and Feedback in Trail; Time, Feedback and Width
 // in Field); its missing-Sidechain message; the level feed; Tap; Freeze's light; and the snapshots.
@@ -10,6 +11,7 @@
 #include "delay1/Tap.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/PresetBrowser.h"
+#include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -32,7 +34,7 @@ delay1::Body& bodyOf (Editor& host) { return editorOf (host).body(); }
 // A Note Value's choice, as its host parameter holds it.
 int noteIndex (plugkit::NoteLength length, plugkit::NoteFeel feel = plugkit::NoteFeel::straight)
 {
-    return delay1::noteValueIndex ({ length, feel });
+    return plugkit::noteValueIndex ({ length, feel }, delay1::noteValueCount);
 }
 float noteChoice (plugkit::NoteLength length, plugkit::NoteFeel feel = plugkit::NoteFeel::straight)
 {
@@ -119,7 +121,7 @@ void writeShot (Editor& host, const juce::String& name)
 
 } // namespace
 
-TEST_CASE ("Up front: Time, Feedback and Mix, Color, Duck & Gate, Tap, Freeze and Show advanced, each titled and with its hint")
+TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Gate, and Freeze on the view, each titled and with its hint")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -129,8 +131,8 @@ TEST_CASE ("Up front: Time, Feedback and Mix, Color, Duck & Gate, Tap, Freeze an
         CAPTURE (title);
         host.showing<staple::Knob> (title);
     }
-    for (const auto* title : { "Sync", "Tap", "Freeze", "Show advanced", "Gate", "View", "Trail", "Field", "Key Level", "Style",
-                               "Delay Mode", "Key Source" })
+    for (const auto* title : { "Sync", "Tap", "Freeze", "Advanced controls", "Global Bypass", "Gate", "View", "Trail", "Field",
+                               "Key Level", "Style", "Delay Mode", "Key Source" })
     {
         CAPTURE (title);
         host.showing<juce::Component> (title);
@@ -147,9 +149,9 @@ TEST_CASE ("Up front: Time, Feedback and Mix, Color, Duck & Gate, Tap, Freeze an
     CHECK (body.timeControl().valueText() == "1/8 dotted");
     CHECK (body.feedbackControl().valueText() == "40%");
     CHECK (body.mixControl().valueText() == "30%");
-    CHECK (body.labelledKnob (ids::toneId).valueText() == "6 kHz");
+    CHECK (body.labelledKnob (ids::toneId).valueText() == "6.00 kHz");
     CHECK (body.stateText() == "Echoing");
-    // The advanced row waits for Show advanced, and Dual's Left and Right switch for Dual.
+    // The advanced row waits for the footer's Advanced, and Dual's Left and Right switch for Dual.
     for (const auto* id : { ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId, ids::gateReleaseId })
     {
         CAPTURE (id);
@@ -237,49 +239,56 @@ TEST_CASE ("The Time knob sets the Note Value while Sync is on, the time in ms w
     CHECK (body.timeParameterId() == ids::timeLeftId);
 }
 
-TEST_CASE ("The Style chip chooses the Style with its Low Cut and Tone as one undo step; the Stereo and Key chips pick theirs")
+TEST_CASE ("The Style selector chooses the Style with its Low Cut and Tone as one undo step; the Stereo and Key selectors pick theirs")
 {
     Editor host;
     auto& footer = editorOf (host).footer();
     host.settle();
-    CHECK (footer.styleChip().getButtonText() == "Style: Tape");
-    CHECK (footer.stereoChip().getButtonText() == "Stereo: Single");
-    CHECK (footer.keyChip().getButtonText() == "Key: Input");
+    CHECK (footer.styleSelector().getLabel() == "Style");
+    CHECK (footer.stereoSelector().getLabel() == "Stereo");
+    CHECK (footer.keySelector().getLabel() == "Key");
+    CHECK (footer.styleSelector().chip().getButtonText() == "Tape");
+    CHECK (footer.stereoSelector().chip().getButtonText() == "Single");
+    CHECK (footer.keySelector().chip().getButtonText() == "Input");
     host.set (ids::toneId, 15000.0f);
     const int steps = host.processor.session().editHistory().undoSteps();
-    footer.styleChip().pick (static_cast<int> (delay1::Style::loFi));
+    footer.styleSelector().chip().pick (static_cast<int> (delay1::Style::loFi));
     const auto voicing = delay1::voicing (delay1::Style::loFi);
     const auto held = host.processor.heldSettings();
     CHECK (held.style == delay1::Style::loFi);
     CHECK_THAT (held.lowCutHz, WithinAbs (voicing.lowCutHz, 0.5));
     CHECK_THAT (held.toneHz, WithinAbs (voicing.toneHz, 0.5));
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
-    host.settleUntil ([&] { return footer.styleChip().getButtonText() == "Style: Lo-Fi"; });
-    CHECK (footer.styleChip().getButtonText() == "Style: Lo-Fi");
+    host.settleUntil ([&] { return footer.styleSelector().chip().getButtonText() == "Lo-Fi"; });
+    CHECK (footer.styleSelector().chip().getButtonText() == "Lo-Fi");
 
-    footer.stereoChip().pick (static_cast<int> (delay1::DelayMode::pingPong));
-    footer.keyChip().pick (static_cast<int> (delay1::KeySource::sidechain));
-    host.settleUntil ([&] { return footer.keyChip().getButtonText() == "Key: Sidechain"; });
+    footer.stereoSelector().chip().pick (static_cast<int> (delay1::DelayMode::pingPong));
+    footer.keySelector().chip().pick (static_cast<int> (delay1::KeySource::sidechain));
+    host.settleUntil ([&] { return footer.keySelector().chip().getButtonText() == "Sidechain"; });
     CHECK (host.processor.heldSettings().delayMode == delay1::DelayMode::pingPong);
     CHECK (host.processor.heldSettings().keySource == delay1::KeySource::sidechain);
-    CHECK (footer.stereoChip().getButtonText() == "Stereo: Ping-Pong");
-    CHECK (footer.keyChip().getButtonText() == "Key: Sidechain");
+    CHECK (footer.stereoSelector().chip().getButtonText() == "Ping-Pong");
+    CHECK (footer.keySelector().chip().getButtonText() == "Sidechain");
 }
 
-TEST_CASE ("Show advanced opens the advanced row above the main row; it stays as the editor reopens, is saved with the session, and is in no Preset or undo step")
+TEST_CASE ("The footer's Advanced opens the advanced row above the main row; it stays as the editor reopens, is saved with the session, and is in no Preset or undo step")
 {
     Editor host;
     auto& body = bodyOf (host);
+    auto& advanced = editorOf (host).footer().advancedToggle();
     host.settle();
+    CHECK_FALSE (advanced.isOpen());
     const auto mainRowTop = [&] { return bodyOf (host).getLocalArea (&bodyOf (host).timeControl(), bodyOf (host).timeControl().getLocalBounds()).getY(); };
     const int topBefore = mainRowTop();
     const int pictureHeight = body.visualizer().getHeight();
     const int steps = host.processor.session().editHistory().undoSteps();
-    click (body.expandButton());
+    // As a click on it does (a test window gets no clicks: CODING_STANDARDS.md, "Editor behaviour").
+    advanced.setToggleState (true, juce::sendNotificationSync);
     host.settle();
     CHECK (body.isExpanded());
     CHECK (host.processor.expandedView());
-    CHECK (body.expandButton().getButtonText() == "Hide advanced");
+    CHECK (advanced.isOpen());
+    CHECK (advanced.getTooltip() == "Hide the fine-tuning controls");
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
     for (const auto* id : { ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId, ids::gateReleaseId })
     {
@@ -300,6 +309,8 @@ TEST_CASE ("Show advanced opens the advanced row above the main row; it stays as
     reopen (host);
     CHECK (bodyOf (host).isExpanded());
     CHECK (bodyOf (host).labelledKnob (ids::widthId).isShowing());
+    // The new editor's footer shows it open.
+    CHECK (editorOf (host).footer().advancedToggle().isOpen());
 
     // Saved with the session: a new instance restored from it opens with the row.
     const auto session = savedSession (host.processor);
@@ -318,6 +329,95 @@ TEST_CASE ("Show advanced opens the advanced row above the main row; it stays as
     REQUIRE (host.processor.session().loadPreset (closedPreset, "Test"));
     host.settle();
     CHECK (bodyOf (host).isExpanded());
+}
+
+TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in the footer, no side column, Tap and Sync on Time's caption line, Freeze compact on the view's top bar")
+{
+    namespace footerTokens = staple::tokens::footer;
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& footer = editorOf (host).footer();
+    host.settle();
+
+    // The footer: Global Bypass at the far left, the selectors after it, and on the right Advanced, then the Output
+    // readout and the UI Scale menu.
+    CHECK (footer.globalBypass().getX() == footerTokens::inset);
+    CHECK (footer.styleSelector().getX() == footer.globalBypass().getRight() + footerTokens::gap);
+    CHECK (footer.stereoSelector().getX() >= footer.styleSelector().getRight());
+    CHECK (footer.keySelector().getX() >= footer.stereoSelector().getRight());
+    CHECK (footer.advancedToggle().getX() > footer.keySelector().getRight());
+    CHECK (footer.advancedToggle().getRight() + footerTokens::gap == footer.outputReadout().getX());
+    CHECK (footer.outputReadout().getRight() < footer.uiScaleMenu().getX());
+    CHECK (footer.advancedToggle().getHeight() == plugkit::ui::FooterAdvanced::height);
+    // No "Show advanced" button is left in the body.
+    CHECK (harness::findChild<juce::Button> (body, [] (juce::Button& b) { return b.getButtonText().containsIgnoreCase ("advanced"); }) == nullptr);
+
+    // The main row sits centred on the slab, with no column of buttons at its right: as much room left of Tap as right
+    // of the Gate's knob.
+    const auto slabArea = body.controlSlab().getBounds();
+    const auto& gate = body.labelledKnob (ids::gateThresholdId);
+    CHECK (std::abs ((body.tapButton().getX() - slabArea.getX()) - (slabArea.getRight() - gate.getRight())) <= 2);
+    CHECK (body.gateButton().getRight() <= gate.getRight());
+    // Its groups keep their knobs close: Color's three knobs in a row, a column apart.
+    CHECK (body.labelledKnob (ids::driveId).getX() - body.labelledKnob (ids::toneId).getX() == staple::tokens::layout::controlColumn);
+
+    // Tap left of Time's name and Sync right of it, on its caption line.
+    const auto time = body.timeControl().getBounds();
+    for (auto* helper : { &body.tapButton(), &body.syncButton() })
+    {
+        CHECK (helper->getBounds().getCentreY() == time.getY() + staple::HeroControl::titleHeight / 2);
+        CHECK (slabArea.contains (helper->getBounds()));
+    }
+    CHECK (body.tapButton().getRight() < time.getCentreX());
+    CHECK (body.syncButton().getX() > time.getCentreX());
+
+    // Freeze: a compact pill on the visualizer's top bar, level with the view switch, after the state light's room, and
+    // it stays put as the light's word changes.
+    auto& freeze = body.freezeButton();
+    const auto& picture = body.visualizer();
+    const auto views = body.viewSwitch().getBounds() + picture.getPosition();
+    CHECK (freeze.isCompact());
+    CHECK (freeze.getHeight() == staple::PillButton::compactHeight);
+    CHECK (picture.getBounds().contains (freeze.getBounds()));
+    CHECK (freeze.getBounds().getCentreY() == views.getCentreY());
+    CHECK (freeze.getX() >= views.getRight() + plugkit::ui::TimeEffectView::lightGap + plugkit::ui::TimeEffectView::lightWidth);
+    const auto placed = freeze.getBounds();
+    CHECK (body.stateText() == "Echoing");
+    click (freeze);
+    host.settleUntil ([&] { return body.stateText() == "Frozen"; });
+    CHECK (body.stateText() == "Frozen");
+    CHECK (freeze.getBounds() == placed);
+    // Opening the advanced row moves the view's top bar with the view, Freeze with it.
+    body.setExpanded (true);
+    host.settle();
+    CHECK (freeze.getBounds().getCentreY() == (body.viewSwitch().getBounds() + picture.getPosition()).getCentreY());
+}
+
+TEST_CASE ("The footer's Advanced closes the advanced row it opened, and follows a row opened elsewhere")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& advanced = editorOf (host).footer().advancedToggle();
+    host.settle();
+    const auto footerTop = editorOf (host).footer().getY();
+    const auto advancedAt = advanced.getBounds();
+    advanced.setToggleState (true, juce::sendNotificationSync);
+    host.settle();
+    REQUIRE (body.isExpanded());
+    // It stays put while the row opens.
+    CHECK (advanced.getBounds() == advancedAt);
+    CHECK (editorOf (host).footer().getY() == footerTop);
+    advanced.setToggleState (false, juce::sendNotificationSync);
+    host.settle();
+    CHECK_FALSE (body.isExpanded());
+    CHECK_FALSE (host.processor.expandedView());
+    CHECK_FALSE (body.labelledKnob (ids::lowCutId).isShowing());
+    CHECK_FALSE (body.timeChangeSwitch().isShowing());
+
+    // Opened by the body (a restored session), the toggle shows it open on the editor's next tick.
+    body.setExpanded (true);
+    host.settleUntil ([&] { return advanced.isOpen(); });
+    CHECK (advanced.isOpen());
 }
 
 TEST_CASE ("The Trail and Field switch picks the view, which stays as the editor reopens and is saved with the session, in no undo step")
@@ -394,7 +494,7 @@ TEST_CASE ("The Gate knob reads Off while the Gate is off; on, it reads Gate Thr
     CHECK_FALSE (body.keyMeter().thresholdY().has_value());
     host.set (ids::gateId, 1.0f);
     host.settleUntil ([&] { return body.gateButton().getToggleState(); });
-    CHECK (gate.valueText() == juce::String::fromUTF8 ("\xe2\x88\x92") + "40 dB");
+    CHECK (gate.valueText() == juce::String::fromUTF8 ("\xe2\x88\x92") + "40.0 dB");
     REQUIRE (body.keyMeter().thresholdY().has_value());
     // -40 dBFS on the meter's 60 dB scale: a third of the way up.
     const auto bar = body.keyMeter().barArea();
@@ -650,7 +750,7 @@ TEST_CASE ("The editor's snapshots: Trail, advanced, Field, Field frozen on Lo-F
     bodyOf (host).setExpanded (false);
 
     // A lo-fi haze in Field: 1/4 dotted, Feedback 55%, Wow 40%, Tone 3 kHz, no Duck, still Ping-Pong.
-    footer.styleChip().pick (static_cast<int> (delay1::Style::loFi));
+    footer.styleSelector().chip().pick (static_cast<int> (delay1::Style::loFi));
     host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::quarter, plugkit::NoteFeel::dotted));
     host.set (ids::feedbackId, 55.0f);
     host.set (ids::wowId, 40.0f);
@@ -667,7 +767,7 @@ TEST_CASE ("The editor's snapshots: Trail, advanced, Field, Field frozen on Lo-F
 
     // Gated drums in Trail: Clean, 1/8, Feedback 40%, Mix 40%, Tone 12 kHz, the Gate on at -30 dB, Ping-Pong.
     bodyOf (host).setView (View::trail);
-    footer.styleChip().pick (static_cast<int> (delay1::Style::clean));
+    footer.styleSelector().chip().pick (static_cast<int> (delay1::Style::clean));
     host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::eighth));
     host.set (ids::feedbackId, 40.0f);
     host.set (ids::mixId, 40.0f);

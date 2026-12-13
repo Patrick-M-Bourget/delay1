@@ -1,5 +1,7 @@
 #include "Parameters.h"
 
+#include "plugkit/ui/ValueText.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -99,19 +101,11 @@ double shareOf (const std::atomic<float>* value) { return static_cast<double> (v
 
 } // namespace
 
-juce::String noteValueText (plugkit::NoteValue value)
-{
-    juce::String text (plugkit::noteLengthName (value.length));
-    if (value.feel != plugkit::NoteFeel::straight)
-        text << " " << plugkit::noteFeelName (value.feel);
-    return text;
-}
-
 juce::StringArray noteValueNames()
 {
     juce::StringArray names;
     for (int index = 0; index < noteValueCount; ++index)
-        names.add (noteValueText (noteValueAt (index)));
+        names.add (plugkit::ui::valueText::noteValue (plugkit::noteValueAt (index, noteValueCount)));
     return names;
 }
 
@@ -119,7 +113,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 {
     namespace ranges = parameterRanges;
     const Settings defaults;
-    const auto defaultNote = noteValueIndex (defaults.noteLeft);
+    const auto defaultNote = plugkit::noteValueIndex (defaults.noteLeft, noteValueCount);
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     // The choices are each enum's and the Note Values', in their order, which sessions save by index: it never changes.
     layout.add (choiceParameter (styleId, "Style", styles, styleName, defaults.style),
@@ -182,7 +176,7 @@ Settings SettingsReader::read() const
 {
     namespace ranges = parameterRanges;
     const auto noteAt = [] (const std::atomic<float>* value) {
-        return noteValueAt (std::clamp (indexOf (value), 0, noteValueCount - 1));
+        return plugkit::noteValueAt (indexOf (value), noteValueCount);
     };
     const double lowCutHz = static_cast<double> (lowCut->load());
     const double toneHz = static_cast<double> (tone->load());

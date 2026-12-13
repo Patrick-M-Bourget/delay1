@@ -634,7 +634,8 @@ void Visualizer::paintTrailHandles (juce::Graphics& g)
     g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
     g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
     g.setFont (staple::font (size::fs2));
-    g.drawText ("your input", juce::Rectangle<float> (plot.getX() + 6.0f, plot.getBottom() + 3.0f, 120.0f, 16.0f), juce::Justification::centredLeft, false);
+    // At the plot's top left: its bottom runs on behind the floating slab.
+    g.drawText ("your input", juce::Rectangle<float> (plot.getX() + 6.0f, plot.getY() + 3.0f, 120.0f, 16.0f), juce::Justification::centredLeft, false);
 
     // The first echo's handle, above it, with a dotted line down to it and arrows either side: Time.
     if (! stream.empty())

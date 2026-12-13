@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <numbers>
 #include <vector>
 
 namespace
@@ -41,7 +42,7 @@ Channels tone (int samples, float level, double hz = 220.0)
     Channels audio (2, std::vector<float> (static_cast<std::size_t> (samples)));
     for (auto& channel : audio)
         for (int i = 0; i < samples; ++i)
-            channel[static_cast<std::size_t> (i)] = level * static_cast<float> (std::sin (2.0 * M_PI * hz * i / sampleRate));
+            channel[static_cast<std::size_t> (i)] = level * static_cast<float> (std::sin (2.0 * std::numbers::pi * hz * i / sampleRate));
     return audio;
 }
 

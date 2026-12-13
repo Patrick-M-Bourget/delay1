@@ -183,6 +183,19 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     CHECK (body.outputMeter().getX() >= body.keyMeter().getRight());
     CHECK (body.viewSwitch().getParentComponent() == &body.visualizer());
     CHECK (body.visualizer().getLocalBounds().contains (body.viewSwitch().getBounds()));
+    // The visualizer knows how much the slab covers, and in Field its floor's front (the Width arrows, the L and R
+    // corners) stands above the slab, closed and open.
+    CHECK (body.visualizer().coveredBottom() == staple::ControlSlab::coveredDisplay);
+    body.setView (View::field);
+    for (const bool open : { false, true })
+    {
+        CAPTURE (open);
+        body.setExpanded (open);
+        host.settle();
+        CHECK (body.visualizer().openArea().getBottom() + static_cast<float> (body.visualizer().getY()) <= static_cast<float> (slab.getY()));
+        for (const bool right : { false, true })
+            CHECK (body.visualizer().widthArrow (right).y + static_cast<float> (body.visualizer().getY()) < static_cast<float> (slab.getY()));
+    }
 }
 
 TEST_CASE ("Every knob moves its own host parameter, the advanced row's too, and the buttons and Time Change theirs")

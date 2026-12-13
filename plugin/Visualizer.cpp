@@ -148,8 +148,16 @@ juce::Rectangle<float> Visualizer::plotArea() const
 void Visualizer::resized()
 {
     TimeEffectView::resized();
-    floor.setArea (getLocalBounds().toFloat());
+    openAreaChanged();
+}
+
+void Visualizer::openAreaChanged()
+{
+    // Field's floor stands in the open area, its front (the L and R corners, the Width arrows and readout) clear of the
+    // slab floating over the view's bottom.
+    floor.setArea (openArea());
     layOut();
+    repaint();
 }
 
 void Visualizer::layOut()

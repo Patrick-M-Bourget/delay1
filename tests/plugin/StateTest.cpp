@@ -95,7 +95,7 @@ TEST_CASE ("Freeze is no host parameter, so a host's saved state reloads exactly
     CHECK_FALSE (processor.freezeOn());
     juce::MemoryBlock resaved;
     processor.getStateInformation (resaved);
-    CHECK_FALSE (resaved.toString().contains (ids::formerFreezeId));
+    CHECK_FALSE (harness::savedNames (harness::savedState (resaved)).contains (ids::formerFreezeId));
 }
 
 TEST_CASE ("A state of another plugin's type changes nothing")

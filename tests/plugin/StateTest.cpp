@@ -4,6 +4,7 @@
 #include "plugkit/ui/PresetSettings.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -107,7 +108,7 @@ TEST_CASE ("A state of another plugin's type changes nothing")
     juce::MemoryBlock other;
     juce::AudioProcessor::copyXmlToBinary (juce::XmlElement ("not_delay1"), other);
     processor.setStateInformation (other.getData(), static_cast<int> (other.getSize()));
-    CHECK (value (processor, delay1::parameters::outputGainId) == 3.0f);
+    CHECK_THAT (value (processor, delay1::parameters::outputGainId), Catch::Matchers::WithinAbs (3.0f, 1.0e-4f));
 }
 
 TEST_CASE ("Every Factory Preset is bundled, and Default loads with Output Gain at 0 dB")

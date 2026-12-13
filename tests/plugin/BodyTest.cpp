@@ -380,7 +380,12 @@ TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in th
     CHECK (freeze.getHeight() == staple::PillButton::compactHeight);
     CHECK (picture.getBounds().contains (freeze.getBounds()));
     CHECK (freeze.getBounds().getCentreY() == views.getCentreY());
-    CHECK (freeze.getX() >= views.getRight() + plugkit::ui::TimeEffectView::lightGap + plugkit::ui::TimeEffectView::lightWidth);
+    // A light-gap after the longer of the light's words, as reverb1's Freeze sits.
+    const int longestWordEnd = views.getRight() + plugkit::ui::TimeEffectView::lightGap + 15
+                               + std::max (staple::textWidth (staple::capsLabelFont(), "ECHOING"),
+                                           staple::textWidth (staple::capsLabelFont(), "FROZEN"));
+    CHECK (freeze.getX() >= longestWordEnd + 8);
+    CHECK (freeze.getX() <= longestWordEnd + 24);
     const auto placed = freeze.getBounds();
     CHECK (body.stateText() == "Echoing");
     click (freeze);

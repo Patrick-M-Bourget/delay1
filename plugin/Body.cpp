@@ -287,11 +287,16 @@ void Body::resized()
     placeMeter (output, outputLabel);
     picture.setBounds (area);
 
-    // Freeze on the visualizer's top bar: after the view switch and the state light, at the light's far end, so it
-    // stays put as the light's word changes from Echoing to Frozen.
+    // Freeze, compact, on the visualizer's top bar: after the View Switch and the State Light, the light's gap after
+    // the longer of its two words (its dot and word start 15 px apart, staple::paintStateLight), so Freeze stays put
+    // as the word changes from Echoing to Frozen. reverb1 places its Freeze the same way.
     {
+        using plugkit::ui::TimeEffectView;
+        constexpr int stateLightWordInset = 15;
         const auto& views = picture.viewSwitch();
-        const int x = picture.getX() + views.getRight() + plugkit::ui::TimeEffectView::lightGap + plugkit::ui::TimeEffectView::lightWidth;
+        const int words = std::max (staple::textWidth (staple::capsLabelFont(), "ECHOING"), staple::textWidth (staple::capsLabelFont(), "FROZEN"));
+        const int x = picture.getX() + views.getRight() + TimeEffectView::lightGap
+                      + std::min (stateLightWordInset + words, TimeEffectView::lightWidth) + TimeEffectView::lightGap;
         freeze.setBounds (x, picture.getY() + views.getY() + (views.getHeight() - PillButton::compactHeight) / 2, freeze.idealWidth(),
                           PillButton::compactHeight);
     }

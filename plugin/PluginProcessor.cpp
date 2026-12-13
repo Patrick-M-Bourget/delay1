@@ -9,6 +9,7 @@
 #include "plugkit/ui/SetTogether.h"
 
 #include <cmath>
+#include <functional>
 #include <map>
 #include <utility>
 #include <vector>
@@ -27,6 +28,19 @@ const juce::String trailView { "trail" }, fieldView { "field" }, advancedOpen { 
 
 double peakDb (float peak) { return peak > 0.0f ? std::max (plugkit::levelFloorDb, plugkit::gainToDecibels (static_cast<double> (peak))) : plugkit::levelFloorDb; }
 
+// Takes Freeze's old host parameter out of a state and every child of it.
+void removeFormerFreeze (juce::ValueTree& state)
+{
+    for (int i = state.getNumChildren(); --i >= 0;)
+    {
+        auto child = state.getChild (i);
+        if (child.hasType ("PARAM") && child.getProperty ("id").toString() == delay1::parameters::formerFreezeId)
+            state.removeChild (i, nullptr);
+        else
+            removeFormerFreeze (child);
+    }
+}
+
 // Brings a saved state, or a Preset, from an older version up to stateVersion, one version at a time.
 void migrate (juce::ValueTree& state)
 {
@@ -39,11 +53,9 @@ void migrate (juce::ValueTree& state)
         state.appendChild (plugkit::ui::ABCompare::initialState(), nullptr);
         state.setProperty (versionProperty, 2, nullptr);
     }
-    // Freeze never comes back on: a Preset always plays when it loads, and a restored session's echoes are gone, so a
-    // Freeze held on would hold silence. Whatever a Preset file or a saved session holds, it loads with Freeze off.
-    for (auto setting : state)
-        if (setting.hasType ("PARAM") && setting.getProperty ("id").toString() == delay1::parameters::freezeId)
-            setting.setProperty ("value", 0.0, nullptr);
+    // Freeze was a host parameter until it became the button's alone: a Preset file or a session saved then still
+    // holds it, A/B Compare's other side too, which nothing reads now, so it goes.
+    removeFormerFreeze (state);
 }
 
 // The Factory Presets the plugin bundles (presets/factory). Default is one file named Default; each other is named
@@ -95,7 +107,9 @@ std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> factoryPresets (const
     return presets;
 }
 
-plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder)
+// freezeOff turns Freeze off: Freeze never comes back on, so a Preset always plays when it loads, and a restored
+// session, whose echoes are gone, doesn't hold silence. Both run the migration, so it turns Freeze off after it.
+plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder, std::function<void()> freezeOff)
 {
     plugkit::ui::Session::Config config;
     config.productName = "delay1";
@@ -104,7 +118,10 @@ plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::F
     config.presetFileExtension = ".delay1preset";
     config.factoryPresets = factoryPresets (config.presetFileExtension);
     config.stateVersion = PluginProcessor::stateVersion;
-    config.migrate = migrate;
+    config.migrate = [freezeOff = std::move (freezeOff)] (juce::ValueTree& state) {
+        migrate (state);
+        freezeOff();
+    };
     config.window = PluginProcessor::window;
     config.userSettingsFile = std::move (userSettingsFile);
     config.presetFolder = std::move (presetFolder);
@@ -121,7 +138,7 @@ PluginProcessor::PluginProcessor (juce::File userSettingsFile, juce::File preset
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       parameters (*this, nullptr, "delay1", parameters::createLayout()),
-      sessionState (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder)))
+      sessionState (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), [this] { setFreeze (false); }))
 {
 }
 

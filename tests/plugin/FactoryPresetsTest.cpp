@@ -128,7 +128,7 @@ TEST_CASE ("Every Factory Preset loads each parameter it holds exactly, and the 
             const auto* p = parameter (processor, id);
             REQUIRE (p != nullptr);
             CHECK (id != juce::String (ids::globalBypassId));
-            CHECK (id != juce::String (ids::freezeId));
+            CHECK (id != juce::String (ids::formerFreezeId));
             const auto range = p->getNormalisableRange();
             CHECK (value >= range.start);
             CHECK (value <= range.end);
@@ -271,26 +271,27 @@ TEST_CASE ("Freeze never comes back on: not from a Factory Preset, a User Preset
     for (const auto& preset : session.presetLibrary().factoryPresets())
     {
         CAPTURE (preset.name);
-        set (processor, ids::freezeId, 1.0f);
+        processor.setFreeze (true);
         REQUIRE (session.loadPreset (preset.preset, preset.name));
-        CHECK (plainValue (*parameter (processor, ids::freezeId)) < 0.5f);
+        CHECK_FALSE (processor.freezeOn());
     }
 
     // A User Preset saved while frozen, loaded again, plays.
     set (processor, ids::feedbackId, 70.0f);
-    set (processor, ids::freezeId, 1.0f);
+    processor.setFreeze (true);
     const auto saved = session.presetState();
     set (processor, ids::feedbackId, 20.0f);
     REQUIRE (session.loadPreset (saved, "Frozen"));
-    CHECK (plainValue (*parameter (processor, ids::freezeId)) < 0.5f);
+    CHECK_FALSE (processor.freezeOn());
     CHECK_THAT (plainValue (*parameter (processor, ids::feedbackId)), WithinRel (70.0f, 1.0e-4f));
 
     // A session saved while frozen restores with Freeze off: its echoes went with it.
-    set (processor, ids::freezeId, 1.0f);
+    processor.setFreeze (true);
     juce::MemoryBlock state;
     processor.getStateInformation (state);
     host::TemporaryProcessor other;
+    other.setFreeze (true);
     other.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
-    CHECK (plainValue (*parameter (other, ids::freezeId)) < 0.5f);
+    CHECK_FALSE (other.freezeOn());
     CHECK_THAT (plainValue (*parameter (other, ids::feedbackId)), WithinRel (70.0f, 1.0e-4f));
 }

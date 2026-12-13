@@ -192,7 +192,7 @@ TEST_CASE ("Every knob moves its own host parameter, the advanced row's too, and
     click (body.gateButton());
     CHECK (host.value (ids::gateId) > 0.5f);
     click (body.freezeButton());
-    CHECK (host.value (ids::freezeId) > 0.5f);
+    CHECK (host.processor.freezeOn());
     const int steps = host.processor.session().editHistory().undoSteps();
     click (body.timeChangeSwitch().segment (2));
     CHECK (juce::roundToInt (host.value (ids::timeChangeId)) == static_cast<int> (delay1::TimeChange::jump));
@@ -484,12 +484,12 @@ TEST_CASE ("The visualizer draws more echoes with more Feedback, and holds every
     CHECK (picture.echoCount() > few);
 
     host.set (ids::feedbackId, 20.0f);
-    host.set (ids::freezeId, 1.0f);
+    host.processor.setFreeze (true);
     host.settleUntil ([&] { return body.stateText() == "Frozen"; });
     CHECK (body.stateText() == "Frozen");
     CHECK (body.freezeButton().getToggleState());
     CHECK (picture.echoCount() > few);
-    host.set (ids::freezeId, 0.0f);
+    host.processor.setFreeze (false);
     host.settleUntil ([&] { return body.stateText() == "Echoing"; });
     CHECK (body.stateText() == "Echoing");
 }
@@ -660,10 +660,10 @@ TEST_CASE ("The editor's snapshots: Trail, advanced, Field, Field frozen on Lo-F
     bodyOf (host).setView (View::field);
     playHits (host, 1.2);
     writeShot (host, "3-field");
-    host.set (ids::freezeId, 1.0f);
+    host.processor.setFreeze (true);
     playHits (host, 0.6);
     writeShot (host, "4-field-frozen-lofi");
-    host.set (ids::freezeId, 0.0f);
+    host.processor.setFreeze (false);
 
     // Gated drums in Trail: Clean, 1/8, Feedback 40%, Mix 40%, Tone 12 kHz, the Gate on at -30 dB, Ping-Pong.
     bodyOf (host).setView (View::trail);

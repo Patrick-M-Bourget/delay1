@@ -31,13 +31,15 @@ inline constexpr const char* gateThresholdId = "gate_threshold";
 inline constexpr const char* gateReleaseId = "gate_release";
 inline constexpr const char* keySourceId = "key_source";
 inline constexpr const char* widthId = "width";
-inline constexpr const char* freezeId = "freeze";
 inline constexpr const char* feelId = "feel";
 inline constexpr const char* spreadId = "spread";
 inline constexpr const char* timeChangeId = "time_change";
 inline constexpr const char* outputGainId = "output_gain";
 // plugkit's: in no Preset or A/B side, and toggled by Cmd-B (plugkit/ui/PresetSettings.h).
 inline constexpr const char* globalBypassId = "global_bypass";
+// Freeze's ID while it was a host parameter, which a session or a Preset saved then still holds. Freeze is no longer one:
+// it plays now and is never saved (SettingsReader::setFreeze), so clap-validator's reload checks hold.
+inline constexpr const char* formerFreezeId = "freeze";
 
 // Feedback, Mix, Wow, Duck and Width read in percent: the host parameter holds the percent, Settings the share.
 inline constexpr double percent = 100.0;
@@ -54,6 +56,11 @@ class SettingsReader
 public:
     explicit SettingsReader (juce::AudioProcessorValueTreeState& parameters);
     Settings read() const;
+
+    // Freeze, which no host parameter holds: the Freeze button sets it, and loading a Preset or restoring a session turns
+    // it off, so it is never saved and never comes back on. Any thread.
+    void setFreeze (bool on) { freeze.store (on); }
+    bool freezeOn() const { return freeze.load(); }
 
 private:
     std::atomic<float>* style;
@@ -75,12 +82,12 @@ private:
     std::atomic<float>* gateRelease;
     std::atomic<float>* keySource;
     std::atomic<float>* width;
-    std::atomic<float>* freeze;
     std::atomic<float>* feel;
     std::atomic<float>* spread;
     std::atomic<float>* timeChange;
     std::atomic<float>* outputGain;
     std::atomic<float>* globalBypass;
+    std::atomic<bool> freeze { false };
 };
 
 } // namespace delay1::parameters

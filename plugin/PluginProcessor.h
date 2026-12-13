@@ -80,6 +80,10 @@ public:
     juce::AudioProcessorValueTreeState& parameterState() { return parameters; }
     // The Settings the host parameters hold, as the Plugin Shell hands them to the Engine. Any thread.
     Settings heldSettings() const { return reader.read(); }
+    // Freeze, held by no host parameter, so never saved: the Freeze button sets it, and loading a Preset or restoring
+    // a session turns it off. Any thread.
+    void setFreeze (bool on) { reader.setFreeze (on); }
+    bool freezeOn() const { return reader.freezeOn(); }
     // Brings the latency the host has up to the Engine's for the settings last played. Message thread: a timer does it
     // every plugkit::ui::LatencyReporter::intervalMs, and a test calls it as the timer would.
     void reportLatency() { latency.report(); }

@@ -30,6 +30,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -49,6 +50,8 @@ public:
     // Whether the advanced row shows, and which view the visualizer shows: the processor's (PluginProcessor.h).
     bool isExpanded() const;
     void setExpanded (bool expanded);
+    // After the advanced row opens or closes, by setExpanded or a restored session: the footer's Advanced shows it.
+    std::function<void (bool expanded)> onExpandedChange;
     PluginProcessor::View view() const;
     void setView (PluginProcessor::View view);
 
@@ -78,10 +81,11 @@ public:
 
     // delay1's own columns, beside Staple's layout tokens (tokens::layout's controlColumn, groupGap, advancedGap and
     // captionHeight): a hero control's, a Duck & Gate knob's (room for the Gate's on switch beside its name), an
-    // advanced knob's, Time Change's and the advanced row's note's; and the size of Tap and Sync on Time's caption line
-    // and how far each sits from its centre.
+    // advanced knob's, Time Change's and the advanced row's note's; the size of Tap and Sync on Time's caption line and
+    // how far each sits from its centre; and the size of the Gate's on switch, an icon button in a panel (plugkit's
+    // Buttons README), as gate1's.
     static constexpr int heroWidth = 144, gateColumn = 104, advancedColumn = 100, timeChangeWidth = 210, noteWidth = 250;
-    static constexpr int helperWidth = 52, helperHeight = 22, helperOffset = 32;
+    static constexpr int helperWidth = 52, helperHeight = 22, helperOffset = 32, gateButtonSize = 24;
 
 private:
     // Follows the processor: the level feed into the visualizer and the Key meter, the Time knob's parameter, the
@@ -109,7 +113,7 @@ private:
     SegmentedSwitch channels;
     int timeChannel = 0;
     PillButton tap { "Tap" };
-    PillButton freeze { "Freeze", palette::ice };
+    PillButton freeze { "Freeze", staple::tokens::colour::freeze };
     staple::IconButton gateOn { "Gate", staple::Icon::power };
     std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, gateAttachment;
     SegmentedSwitch timeChange;

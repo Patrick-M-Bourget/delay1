@@ -291,10 +291,10 @@ juce::String Visualizer::timeReadout() const
 
 juce::String Visualizer::feedbackReadout() const
 {
-    return "Feedback " + readoutText (ids::feedbackId, settings.feedback * parameters::percent);
+    return "Feedback" + middleDot + readoutText (ids::feedbackId, settings.feedback * parameters::percent);
 }
 
-juce::String Visualizer::widthReadout() const { return "Width " + readoutText (ids::widthId, settings.width * parameters::percent); }
+juce::String Visualizer::widthReadout() const { return "Width" + middleDot + readoutText (ids::widthId, settings.width * parameters::percent); }
 
 // ---- Painting ---------------------------------------------------------------------------------------------------
 
@@ -426,7 +426,8 @@ void Visualizer::paintTrail (juce::Graphics& g)
         }
         g.setFont (staple::capsLabelFont());
         g.setColour (teal.withAlpha (0.8f));
-        g.drawText ("GATE OPENS OVER " + readoutText (ids::gateThresholdId, settings.gateThresholdDb).toUpperCase(),
+        // The words in capitals, the value with its unit as written ("−30.0 dB").
+        g.drawText ("GATE OPENS OVER " + readoutText (ids::gateThresholdId, settings.gateThresholdDb),
                     juce::Rectangle<float> (plot.getX() + 8.0f, plot.getBottom() - 18.0f, 260.0f, 16.0f), juce::Justification::centredLeft, false);
     }
 

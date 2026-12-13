@@ -201,6 +201,29 @@ TEST_CASE ("Every knob moves its own host parameter, the advanced row's too, and
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
 }
 
+TEST_CASE ("A synced Time longer than the line holds says it is held at the longest, written as every time is")
+{
+    // A play head at 20 BPM, where a bar lasts 12 s.
+    struct SlowPlayHead : juce::AudioPlayHead
+    {
+        juce::Optional<PositionInfo> getPosition() const override
+        {
+            PositionInfo position;
+            position.setBpm (20.0);
+            position.setIsPlaying (true);
+            return position;
+        }
+    } playHead;
+    Editor host;
+    auto& body = bodyOf (host);
+    host.processor.setPlayHead (&playHead);
+    host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::bar));
+    playHits (host, 0.1);
+    host.settleUntil ([&] { return body.timeControl().hintText() != "Echo spacing"; });
+    CHECK (body.timeControl().hintText() == "Held at 8.00 s, the longest");
+    host.processor.setPlayHead (nullptr);
+}
+
 TEST_CASE ("The Time knob sets the Note Value while Sync is on, the time in ms while off, and in Dual the channel picked")
 {
     Editor host;
@@ -381,7 +404,7 @@ TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in th
     CHECK (picture.getBounds().contains (freeze.getBounds()));
     CHECK (freeze.getBounds().getCentreY() == views.getCentreY());
     // A light-gap after the longer of the light's words, as reverb1's Freeze sits.
-    const int longestWordEnd = views.getRight() + plugkit::ui::TimeEffectView::lightGap + 15
+    const int longestWordEnd = views.getRight() + plugkit::ui::TimeEffectView::lightGap + staple::stateLightWordInset
                                + std::max (staple::textWidth (staple::capsLabelFont(), "ECHOING"),
                                            staple::textWidth (staple::capsLabelFont(), "FROZEN"));
     CHECK (freeze.getX() >= longestWordEnd + 8);
@@ -419,10 +442,18 @@ TEST_CASE ("The footer's Advanced closes the advanced row it opened, and follows
     CHECK_FALSE (body.labelledKnob (ids::lowCutId).isShowing());
     CHECK_FALSE (body.timeChangeSwitch().isShowing());
 
-    // Opened by the body (a restored session), the toggle shows it open on the editor's next tick.
+    // Opened or closed by the body, the toggle shows it at once, with no tick in between.
     body.setExpanded (true);
-    host.settleUntil ([&] { return advanced.isOpen(); });
     CHECK (advanced.isOpen());
+    body.setExpanded (false);
+    CHECK_FALSE (advanced.isOpen());
+    // A restored session opens it: the body follows on its tick, and the toggle with it.
+    host.processor.setExpandedView (true);
+    host.settleUntil ([&] { return body.labelledKnob (ids::lowCutId).isShowing(); });
+    CHECK (advanced.isOpen());
+    host.processor.setExpandedView (false);
+    host.settleUntil ([&] { return ! body.labelledKnob (ids::lowCutId).isShowing(); });
+    CHECK_FALSE (advanced.isOpen());
 }
 
 TEST_CASE ("The Trail and Field switch picks the view, which stays as the editor reopens and is saved with the session, in no undo step")
@@ -557,7 +588,7 @@ TEST_CASE ("In Trail, dragging the tail up raises Feedback and down lowers it, o
     Editor host;
     auto& picture = bodyOf (host).visualizer();
     host.settle();
-    CHECK (picture.feedbackReadout() == "Feedback 40%");
+    CHECK (picture.feedbackReadout() == juce::String::fromUTF8 ("Feedback \xc2\xb7 40%"));
     const auto from = picture.tailHandle();
     CHECK (picture.hitTest (juce::roundToInt (from.x), juce::roundToInt (from.y)));
     const int steps = host.processor.session().editHistory().undoSteps();
@@ -570,7 +601,7 @@ TEST_CASE ("In Trail, dragging the tail up raises Feedback and down lowers it, o
     drag (picture, at, at.translated (0.0f, picture.plotArea().getHeight() / 5.0f));
     CHECK_THAT (host.value (ids::feedbackId), WithinAbs (20.0, 1.5));
     host.settle();
-    CHECK (picture.feedbackReadout() == "Feedback " + juce::String (juce::roundToInt (host.value (ids::feedbackId))) + "%");
+    CHECK (picture.feedbackReadout() == juce::String::fromUTF8 ("Feedback \xc2\xb7 ") + juce::String (juce::roundToInt (host.value (ids::feedbackId))) + "%");
     picture.mouseDoubleClick (harness::mouseEvent (picture, picture.tailHandle(), juce::ModifierKeys::leftButtonModifier));
     CHECK_THAT (host.value (ids::feedbackId), WithinAbs (40.0, 0.01));
 }
@@ -629,7 +660,7 @@ TEST_CASE ("In Field, dragging the first echo farther sets a longer Time, the fa
     // Width, at its 100% default: the right arrow dragged half its throw inwards narrows it to 50%, and the left a
     // quarter outwards widens it to 75%.
     host.settle();
-    CHECK (picture.widthReadout() == "Width 100%");
+    CHECK (picture.widthReadout() == juce::String::fromUTF8 ("Width \xc2\xb7 100%"));
     const float throw_ = picture.plotArea().getWidth() * 0.35f;
     const auto right = picture.widthArrow (true);
     CHECK (picture.hitTest (juce::roundToInt (right.x), juce::roundToInt (right.y)));

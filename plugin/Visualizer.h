@@ -63,7 +63,7 @@ public:
     juce::Point<float> firstEchoHandle() const;
     juce::Point<float> tailHandle() const;
     juce::Point<float> widthArrow (bool right) const;
-    // The readouts beside them: "1/4 · 500 ms", "375 ms"; "Feedback 35%"; "Width 100%".
+    // The readouts beside them: "1/4 · 500 ms", "375 ms"; "Feedback · 35%"; "Width · 100%".
     juce::String timeReadout() const;
     juce::String feedbackReadout() const;
     juce::String widthReadout() const;

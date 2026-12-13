@@ -75,9 +75,9 @@ Body::Body (PluginProcessor& p)
     spreadKnob = &addKnob (ids::spreadId, "Spread", "L and R apart");
     widthKnob = &addKnob (ids::widthId, "Width", "Stereo size");
     releaseKnob = &addKnob (ids::gateReleaseId, "Release", "How fast it closes");
-    duckKnob->setAccent (palette::duckRed);
-    gateKnob->setAccent (palette::duckRed);
-    releaseKnob->setAccent (palette::duckRed);
+    duckKnob->setAccent (colour::dynRange);
+    gateKnob->setAccent (colour::dynRange);
+    releaseKnob->setAccent (colour::dynRange);
     gateKnob->off = [this] { return ! processor.heldSettings().gateOn; };
     spreadKnob->off = [this] { return processor.heldSettings().delayMode != DelayMode::single; };
     feelKnob->knob().setBipolar (true);
@@ -95,7 +95,7 @@ Body::Body (PluginProcessor& p)
     gateOn.setClickingTogglesState (true);
     gateOn.setTitle ("Gate");
     gateOn.setTooltip ("Gate on or off");
-    gateOn.setLitColour (palette::duckRed);
+    gateOn.setLitColour (colour::dynRange);
     gateAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::gateId), gateOn);
     tap.setTooltip ("Tap the beat: the time between taps sets Time");
     tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
@@ -178,6 +178,8 @@ void Body::setExpanded (bool expanded)
     timeChange.setVisible (expanded);
     resized();
     repaint();
+    if (onExpandedChange)
+        onExpandedChange (expanded);
 }
 
 PluginProcessor::View Body::view() const { return processor.view(); }
@@ -216,7 +218,7 @@ void Body::tick (double seconds)
     timeHero.setValueText (settings.sync ? plugkit::ui::valueText::noteValue (note)
                                          : plugkit::ui::valueText::time (channel == 1 ? settings.timeRightMs : settings.timeLeftMs));
     const bool held = settings.sync && plugkit::noteSeconds (note, bpm) > longestDelaySeconds;
-    timeHero.setHint (dual ? juce::String() : held ? juce::String ("Held at 8 s, the longest") : juce::String (timeHint));
+    timeHero.setHint (dual ? juce::String() : held ? "Held at " + plugkit::ui::valueText::time (longestDelaySeconds * 1000.0) + ", the longest" : juce::String (timeHint));
     feedbackHero.setValueText (readoutText (ids::feedbackId, settings.feedback * parameters::percent));
     mixHero.setValueText (readoutText (ids::mixId, settings.mix * parameters::percent));
 
@@ -226,7 +228,7 @@ void Body::tick (double seconds)
         spreadKnob->knob().setEnabled (single);
     spreadKnob->setHint (single ? "L and R apart" : "Single only");
     for (auto* k : { gateKnob, releaseKnob })
-        k->setAccent (settings.gateOn ? palette::duckRed : colour::text3.withMultipliedAlpha (0.6f));
+        k->setAccent (settings.gateOn ? colour::dynRange : colour::text3.withMultipliedAlpha (staple::tokens::readout::offAlpha));
     if (! (settings == shown))
     {
         for (auto& k : knobs)
@@ -287,16 +289,13 @@ void Body::resized()
     placeMeter (output, outputLabel);
     picture.setBounds (area);
 
-    // Freeze, compact, on the visualizer's top bar: after the View Switch and the State Light, the light's gap after
-    // the longer of its two words (its dot and word start 15 px apart, staple::paintStateLight), so Freeze stays put
-    // as the word changes from Echoing to Frozen. reverb1 places its Freeze the same way.
+    // Freeze, compact, on the visualizer's top bar: after the View Switch and the State Light, a light gap after the
+    // longer of its two words (TimeEffectView::afterStateLight), so Freeze stays put as the word changes from Echoing
+    // to Frozen. reverb1 places its Freeze the same way.
     {
-        using plugkit::ui::TimeEffectView;
-        constexpr int stateLightWordInset = 15;
         const auto& views = picture.viewSwitch();
-        const int words = std::max (staple::textWidth (staple::capsLabelFont(), "ECHOING"), staple::textWidth (staple::capsLabelFont(), "FROZEN"));
-        const int x = picture.getX() + views.getRight() + TimeEffectView::lightGap
-                      + std::min (stateLightWordInset + words, TimeEffectView::lightWidth) + TimeEffectView::lightGap;
+        const int longestWord = std::max (staple::textWidth (staple::capsLabelFont(), "ECHOING"), staple::textWidth (staple::capsLabelFont(), "FROZEN"));
+        const int x = picture.getX() + plugkit::ui::TimeEffectView::afterStateLight (views.getRight(), longestWord);
         freeze.setBounds (x, picture.getY() + views.getY() + (views.getHeight() - PillButton::compactHeight) / 2, freeze.idealWidth(),
                           PillButton::compactHeight);
     }
@@ -390,7 +389,7 @@ void Body::resized()
     for (auto* k : { duckKnob, gateKnob })
         k->setBounds (groups[2].removeFromLeft (w (gateColumn)).withTop (knobTop).withHeight (smallRow));
     // The Gate's on switch beside its name.
-    gateOn.setBounds (juce::Rectangle<int> (helperHeight, helperHeight)
+    gateOn.setBounds (juce::Rectangle<int> (gateButtonSize, gateButtonSize)
                           .withCentre ({ gateKnob->getBounds().getCentreX() + helperOffset, knobTop + LabelledKnob::labelHeight / 2 }));
 
     slab.setDividers (std::move (dividers));

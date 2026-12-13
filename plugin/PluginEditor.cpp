@@ -40,7 +40,6 @@ Footer::Footer (PluginProcessor& p)
         tick (0.0);
         resized();
     };
-    advanced.setOpen (p.expandedView());
     output.makeDraggable();
     outputGainAttachment = std::make_unique<juce::SliderParameterAttachment> (
         *p.parameterState().getParameter (parameters::outputGainId), output.outputGain());
@@ -59,9 +58,6 @@ Footer::Footer (PluginProcessor& p)
 
 void Footer::tick (double)
 {
-    // A restored session can open or close the advanced row.
-    if (advanced.isOpen() != processor.expandedView())
-        advanced.setOpen (processor.expandedView());
     const auto settings = processor.heldSettings();
     const auto text = plugkit::ui::outputReadoutText (settings.outputGainDb);
     if (output.getButtonText() != text)
@@ -100,7 +96,11 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     content().addAndMakeVisible (bodyComponent);
     bodyComponent.setExplicitFocusOrder (firstFocusOrder);
     footerComponent.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
+    // The footer's Advanced opens and closes the body's advanced row, and shows it open or closed as the body does,
+    // a restored session included.
     footerComponent.advancedToggle().onToggle = [this] (bool open) { bodyComponent.setExpanded (open); };
+    bodyComponent.onExpandedChange = [this] (bool expanded) { footerComponent.advancedToggle().setOpen (expanded); };
+    footerComponent.advancedToggle().setOpen (bodyComponent.isExpanded());
     open (footerComponent);
 }
 

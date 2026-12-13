@@ -35,7 +35,8 @@ TEST_CASE ("Engine does not allocate while processing or taking new settings and
         settings.feelMs = block % 41 - 20.0;
         settings.spreadMs = block % 26;
         settings.timeChange = delay1::timeChanges[static_cast<std::size_t> (block % 3)];
-        settings.outputGainDb = 3.0 * (block % 17) - 24.0;
+        settings.output = { .gainDb = 3.0 * (block % 17) - 24.0, .pan = (block % 3) - 1.0, .phaseInvert = block % 7 == 1 };
+        settings.autoGain = block % 4 == 1;
         settings.globalBypass = block % 5 == 4;
         engine.setSettings (settings);
         plugkit::Transport transport;

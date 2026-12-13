@@ -82,7 +82,7 @@ Visualizer::Visualizer (PluginProcessor& p)
           return plugkit::ui::FieldFloor::widthDraggedBy (from, pixels, fine, true, { range.start, range.end }, plotArea().getWidth() * 0.35f);
       }))
 {
-    setStateWords ("Echoing", "Frozen");
+    // No State Light (Pat, 2026-12-13): the Freeze button, lit while Freeze holds, already says which it is.
     setFrozenCaption (frozenCaption);
     // The left arrow is the right one's twin: one Width for a screen reader and for Tab.
     widthLeft.setAccessible (false);
@@ -469,16 +469,13 @@ void Visualizer::paintTrail (juce::Graphics& g)
     if (settings.duck > 0.0)
         plugkit::ui::DuckBand::paint (g, plot, plugkit::ui::DuckBand::amounts (key), settings.duck);
 
-    // The centre line, the channels' letters and the Delay Mode.
+    // The centre line and the channels' letters. The Delay Mode is the footer's Stereo selector's alone.
     g.setColour (colour::line2);
     g.fillRect (juce::Rectangle<float> (plot.getX(), centreY - 0.5f, plot.getWidth(), 1.0f));
     g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
     g.setColour (colour::text3);
     g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
     g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
-    g.setFont (staple::capsLabelFont());
-    g.drawText (juce::String (delayModeName (settings.delayMode)).toUpperCase(),
-                juce::Rectangle<float> (plot.getRight() - 160.0f, centreY - 20.0f, 156.0f, 16.0f), juce::Justification::centredRight, false);
     g.setFont (staple::font (size::fs2));
     g.drawText ("your input", juce::Rectangle<float> (plot.getX() + 6.0f, plot.getBottom() + 3.0f, 120.0f, 16.0f), juce::Justification::centredLeft, false);
 
@@ -543,7 +540,7 @@ void Visualizer::paintTrail (juce::Graphics& g)
     {
         const auto tail = tailHandle();
         const bool lit = feedbackHandle.isLit();
-        paintRing (g, tail, lit, true);
+        paintHandle (g, feedbackHandle);
         g.setColour (tint);
         g.setFont (staple::font (size::fs3, staple::Weight::semiBold));
         g.drawText (juce::String::fromUTF8 ("\xe2\x86\x95"), juce::Rectangle<float> (tail.x - 8.0f, tail.y - 26.0f, 16.0f, 14.0f), juce::Justification::centred, false);
@@ -613,7 +610,7 @@ void Visualizer::paintField (juce::Graphics& g)
     if (stream.size() > 1)
     {
         const auto tail = tailHandle();
-        paintRing (g, tail, feedbackHandle.isLit(), false);
+        paintHandle (g, feedbackHandle);
         paintPill (g, tail, feedbackReadout(), feedbackHandle.isLit());
     }
 

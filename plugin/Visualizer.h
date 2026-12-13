@@ -22,8 +22,8 @@
 // Sidechain connected, it says so in its centre.
 //
 // It is drawn in plugkit's Time-effect View (plugkit/ui/TimeEffectView.h), as every time effect in the suite is: the
-// frame, the Trail and Field switch with the state light (Echoing or Frozen) beside it, Freeze's tint and caption, the
-// message and the value pills are the kit's, and Field stands on the kit's floor (plugkit/ui/FieldFloor.h). Every drag
+// frame, the Trail and Field switch, Freeze's tint and caption, the message, the handles (eq1's control handle look)
+// and the value pills, which show only while their handle is hovered or dragged, are the kit's, and Field stands on the kit's floor (plugkit/ui/FieldFloor.h). Every drag
 // is one gesture, one undo step (Shift for fine), and a double-click sets the setting back to its default; a screen
 // reader reads the handles as sliders (Time, Feedback, Width) and the switch's views.
 

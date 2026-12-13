@@ -5,6 +5,7 @@
 
 #include "plugkit/Lfo.h"
 #include "plugkit/NoteValue.h"
+#include "plugkit/OutputStage.h"
 
 #include <array>
 
@@ -20,8 +21,6 @@ struct ParameterRange
 
 namespace parameterRanges
 {
-// Output Gain, in dB.
-inline constexpr ParameterRange outputGain { -24.0, 24.0 };
 // Time, each channel's delay while Sync is off, in ms.
 inline constexpr ParameterRange timeMs { 1.0, 4000.0 };
 // Feedback, as a gain: 1 is 100%, each echo as loud as the last.
@@ -134,9 +133,14 @@ struct Settings
     double feelMs = 0.0;
     double spreadMs = 0.0;
     TimeChange timeChange = TimeChange::byStyle;
-    // The level the output is moved by, in dB (parameterRanges::outputGain).
-    double outputGainDb = 0.0;
-    // Global Bypass, or the host's bypass: the dry signal plays as it is, Output Gain gliding back to 0 dB, and the
+    // The Output section, plugkit's and eq1's: Output Gain (-infinity to +36 dB), Output Pan, Pan Mode and Phase
+    // Invert, last of all (plugkit's OutputStage).
+    plugkit::OutputSettings output;
+    // Auto Gain: the output brought back to the input's loudness, as plugkit's MeasuredAutoGain measures it, with
+    // Output Gain a trim on top. Off by default.
+    bool autoGain = false;
+    // Global Bypass, or the host's bypass: the dry signal plays as it is, the Output section gliding back to where it
+    // changes nothing (0 dB, centred, not inverted, no Auto Gain), and the
     // repeats ring out over it, the input into the loop faded out (plugkit's docs/adr/0005).
     bool globalBypass = false;
 

@@ -138,9 +138,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 floatParameter (feelId, "Feel", linearRange (ranges::feelMs), defaults.feelMs, withText (1, "ms")),
                 floatParameter (spreadId, "Spread", linearRange (ranges::spreadMs), defaults.spreadMs, withText (1, "ms")),
                 choiceParameter (timeChangeId, "Time Change", timeChanges, timeChangeName, defaults.timeChange));
-    const auto& gain = ranges::outputGain;
-    layout.add (floatParameter (outputGainId, "Output Gain", linearRange (gain), defaults.outputGainDb, withText (2, "dB")),
-                onOff (globalBypassId, "Global Bypass", false));
+    plugkit::ui::addOutputParameters (layout);
+    layout.add (onOff (globalBypassId, "Global Bypass", false));
     return layout;
 }
 
@@ -167,7 +166,7 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       feel (parameters.getRawParameterValue (feelId)),
       spread (parameters.getRawParameterValue (spreadId)),
       timeChange (parameters.getRawParameterValue (timeChangeId)),
-      outputGain (parameters.getRawParameterValue (outputGainId)),
+      output (parameters),
       globalBypass (parameters.getRawParameterValue (globalBypassId))
 {
 }
@@ -204,7 +203,8 @@ Settings SettingsReader::read() const
              .feelMs = static_cast<double> (feel->load()),
              .spreadMs = static_cast<double> (spread->load()),
              .timeChange = choiceOf (timeChange, timeChanges),
-             .outputGainDb = static_cast<double> (outputGain->load()),
+             .output = output.read(),
+             .autoGain = output.autoGain(),
              .globalBypass = isOn (globalBypass) };
 }
 

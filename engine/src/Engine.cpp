@@ -41,7 +41,7 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
     // Every glide at plugkit's time constant, settled once within a millionth.
     const double timeConstant = plugkit::glideTimeConstantSeconds * sampleRate;
     for (auto* smoother : { &wowOffset[0], &wowOffset[1], &wowDepth, &feedback, &width,
-                            &lowCutOctaves, &toneOctaves, &driveDb, &gain })
+                            &lowCutOctaves, &toneOctaves, &driveDb })
         smoother->configure (timeConstant, 1.0e-6);
     for (auto& offset : wowOffset)
         offset.reset (0.0);
@@ -50,6 +50,9 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
     dryWet.prepare (sampleRate, channels, plugkit::runSamples, 0);
     ducker.prepare (sampleRate);
     wetGate.prepare (sampleRate, channels);
+    output.prepare (sampleRate, channels);
+    autoGain.prepare (sampleRate, channels, channels);
+    autoGainNow.store (0.0, std::memory_order_relaxed);
     for (std::size_t ch = 0; ch < times.size(); ++ch)
         times[ch].prepare (sampleRate, targetSamples (static_cast<int> (ch)));
     runPosition = 0;
@@ -139,7 +142,7 @@ void Engine::apply (bool snap)
     if (snap)
         freeze.snap();
     glideTo (width, current.width);
-    glideTo (gain, current.globalBypass ? 1.0 : plugkit::decibelsToGain (current.outputGainDb));
+    applyOutput (snap);
 
     // A cut switched on or off jumps; one that moves while on glides, in octaves.
     const bool lowCutWasOn = lowCutOn, toneWasOn = toneOn;
@@ -191,12 +194,25 @@ float Engine::readEcho (int channel, double wowSamples) const
     return static_cast<float> ((1.0 - share) * static_cast<double> (oldRead) + share * static_cast<double> (newRead));
 }
 
+void Engine::applyOutput (bool snap)
+{
+    if (current.globalBypass)
+        output.setSettings ({}, 0.0, snap);
+    else
+        output.setSettings (current.output, current.autoGain ? autoGain.correctionDb() : 0.0, snap);
+}
+
 void Engine::process (AudioBlock main, const ConstAudioBlock* sidechain)
 {
     assert (main.numChannels == channels);
     // A NaN or infinite input sample plays as silence, before anything reads it: once inside the loop, one would make
     // every sample after it NaN.
     plugkit::silenceNonFinite (main);
+    // Auto Gain measures the input here and what Mix gives at the end, while Global Bypass is off, so the repeats
+    // ringing out over the dry signal under it never move the correction.
+    const bool measuring = ! current.globalBypass;
+    if (measuring)
+        autoGain.measureInput (ConstAudioBlock { main.channels, main.numChannels, main.numSamples });
     for (int start = 0; start < main.numSamples;)
     {
         const int length = std::min (main.numSamples - start, plugkit::runSamples - runPosition);
@@ -215,6 +231,13 @@ void Engine::process (AudioBlock main, const ConstAudioBlock* sidechain)
         processPiece ({ pointers.data(), main.numChannels, length }, sidechain != nullptr && keyPiece.numChannels > 0 ? &keyPiece : nullptr);
         start += length;
     }
+    if (measuring)
+    {
+        autoGain.measureOutput (ConstAudioBlock { main.channels, main.numChannels, main.numSamples });
+        autoGainNow.store (autoGain.correctionDb(), std::memory_order_relaxed);
+    }
+    applyOutput (false);
+    output.process (main);
 }
 
 void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
@@ -339,13 +362,6 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
     float held = echoPeak.load (std::memory_order_relaxed);
     while (piecePeak > held && ! echoPeak.compare_exchange_weak (held, piecePeak, std::memory_order_relaxed))
     {
-    }
-
-    for (int i = 0; i < main.numSamples; ++i)
-    {
-        const auto g = static_cast<float> (gain.next());
-        for (int ch = 0; ch < main.numChannels; ++ch)
-            main.channels[ch][i] *= g;
     }
 }
 

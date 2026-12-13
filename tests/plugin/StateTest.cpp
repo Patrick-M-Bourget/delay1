@@ -46,7 +46,8 @@ TEST_CASE ("A saved session restores every parameter in a new instance, with Fre
         { ids::gateThresholdId, -22.5f }, { ids::gateReleaseId, 400.0f }, { ids::keySourceId, 1.0f },
         { ids::widthId, 55.0f },          { ids::feelId, -7.5f },
         { ids::spreadId, 12.0f },         { ids::timeChangeId, 2.0f }, { ids::outputGainId, -7.5f },
-        { ids::globalBypassId, 1.0f },
+        { ids::outputPanId, -40.0f },     { ids::panModeId, 1.0f },    { ids::phaseInvertId, 1.0f },
+        { ids::autoGainId, 1.0f },        { ids::globalBypassId, 1.0f },
     };
     for (const auto& [id, plain] : values)
         set (saved, id, plain);

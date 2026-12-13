@@ -23,8 +23,8 @@ namespace delay1
 // "1/8 dotted" (a Note Value). Uses the host parameter's ID.
 juce::String readoutText (const juce::String& parameterId, double plain);
 
-// The suite's control row, as every plugin draws it (plugkit's staple/controls): a small knob with its hint line,
-// reading its value with readoutText, the main row's large controls, the pill buttons, the switches (on a choice
+// The suite's control row, as every plugin draws it (plugkit's staple/controls): a small knob with its name under it,
+// reading its value with readoutText in its Knob Readout, the main row's large controls, the pill buttons, the switches (on a choice
 // parameter or on plain choices) and the slab, here with no bell.
 using staple::ControlSlab;
 using staple::HeroControl;

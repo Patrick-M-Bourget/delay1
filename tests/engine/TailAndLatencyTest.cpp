@@ -55,7 +55,7 @@ std::vector<float> signal (std::size_t length)
 TEST_CASE ("Global Bypass passes the input delayed by exactly the Engine's latency")
 {
     const double sampleRate = GENERATE (44100.0, 48000.0, 96000.0, 192000.0);
-    const delay1::Settings settings { .feedback = 0.9, .mix = 0.5, .outputGainDb = -12.0, .globalBypass = true };
+    const delay1::Settings settings { .feedback = 0.9, .mix = 0.5, .output = { .gainDb = -12.0 }, .globalBypass = true };
     delay1::Engine engine;
     engine.setSettings (settings);
     engine.prepare (sampleRate, blockSize, 2);
@@ -73,7 +73,7 @@ TEST_CASE ("The repeats fall below -60 dB within the Engine's tail once the inpu
     const bool bypassed = GENERATE (false, true);
     const auto style = GENERATE (delay1::Style::clean, delay1::Style::tape, delay1::Style::analog, delay1::Style::loFi);
     const delay1::Settings settings { .style = style, .sync = false, .timeLeftMs = 120.0, .feedback = 0.6, .mix = 1.0,
-                                      .wow = 1.0, .outputGainDb = 6.0, .globalBypass = bypassed };
+                                      .wow = 1.0, .output = { .gainDb = 6.0 }, .globalBypass = bypassed };
     // Into the repeats first, then Global Bypass halfway through the input: what is already in them rings out.
     auto playing = settings;
     playing.globalBypass = false;

@@ -114,6 +114,8 @@ public:
     // The Output Meter's source (plugkit::ui::OutputLevelSource), on the message thread: the main bus's channels.
     int outputLevelChannels() const override { return std::clamp (getMainBusNumOutputChannels(), 1, plugkit::ui::ClipLights::numChannels); }
     plugkit::OutputLevel readOutputLevel (int channel) override;
+    // Auto Gain's correction now, in dB (Engine::autoGainDb). Any thread.
+    double autoGainDb() const { return engine.autoGainDb(); }
     bool isClipLit (int channel) const override { return clipLights.isLit (channel); }
     void clearClipLights() override { clipLights.clear(); }
 

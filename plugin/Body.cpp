@@ -296,6 +296,8 @@ void Body::resized()
     placeMeter (key, keyLabel);
     meters.removeFromLeft (layout::gap);
     placeMeter (output, outputLabel);
+    // It knows how much of it the slab covers, and keeps its labels and Field's floor above that.
+    picture.setCoveredBottom (ControlSlab::coveredDisplay);
     picture.setBounds (area);
 
     // Freeze, compact, on the visualizer's top bar right after the View Switch (TimeEffectView::afterSwitch): there is

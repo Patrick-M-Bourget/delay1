@@ -85,6 +85,7 @@ public:
 private:
     void paintView (juce::Graphics& g) override;
     void paintOverFades (juce::Graphics& g) override;
+    void openAreaChanged() override;
     // Lays the echoes out from the settings, the host's tempo and, while one is dragged, the span it started with, and
     // places the handles on them.
     void layOut();

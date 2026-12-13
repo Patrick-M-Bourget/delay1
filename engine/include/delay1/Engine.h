@@ -13,7 +13,9 @@
 // - Loop stage: each echo goes through plugkit's LoopStage (Low Cut, Tone as the High Cut, saturation at Drive plus
 //   the Style's offset, the DC blocker and the soft limit) and back through the feedback matrix at Feedback, into its
 //   own channel or, in Ping-Pong, the other. While Freeze holds, the echo goes back as it is, at 100%.
-// - Out: Width on the wet signal, then Mix (plugkit's DryWet), then Output Gain.
+// - Out: Width on the wet signal, then Mix (plugkit's DryWet), then the Output section (plugkit's OutputStage): Output
+//   Gain plus Auto Gain, Output Pan in its Pan Mode and Phase Invert. Auto Gain is plugkit's MeasuredAutoGain, the
+//   input's loudness against what Mix gives, measured while Global Bypass is off.
 //
 // - Duck and the Gate: on the wet signal only, after the loop and before Width, never on what is fed back. Each listens
 //   to the key Key Source picks: the dry input, or the Sidechain (with none connected, Duck doesn't duck and the Gate
@@ -36,6 +38,8 @@
 #include "plugkit/FeedbackLoop.h"
 #include "plugkit/Freeze.h"
 #include "plugkit/Lfo.h"
+#include "plugkit/MeasuredAutoGain.h"
+#include "plugkit/OutputStage.h"
 #include "plugkit/Smoother.h"
 #include "plugkit/Transport.h"
 #include "plugkit/KeySource.h"
@@ -95,9 +99,15 @@ public:
     // (the editor's) takes it. Lock-free, allocating nothing.
     float readEchoPeak() { return echoPeak.exchange (0.0f, std::memory_order_relaxed); }
 
+    // Auto Gain's correction now, in dB: what the Output stage adds to Output Gain while Auto Gain is on (and Global
+    // Bypass off). Any thread.
+    double autoGainDb() const { return autoGainNow.load (std::memory_order_relaxed); }
+
 private:
     // Hands the current settings and transport to every stage, at once with snap.
     void apply (bool snap);
+    // Hands the Output stage its settings and Auto Gain's correction: where it changes nothing under Global Bypass.
+    void applyOutput (bool snap);
     // A piece of at most a run, from the run grid's runPosition.
     void processPiece (AudioBlock main, const ConstAudioBlock* sidechain);
     // The settings' delay time for a channel, in samples, before Wow: base, Feel and Spread, held within the line.
@@ -126,7 +136,9 @@ private:
     plugkit::Smoother driveDb;                              // Drive plus the Style's offset
     bool lowCutOn = false, toneOn = false, saturationOn = false;
     plugkit::DryWet dryWet;
-    plugkit::Smoother gain;
+    plugkit::OutputStage output;
+    plugkit::MeasuredAutoGain autoGain;
+    std::atomic<double> autoGainNow { 0.0 };
     plugkit::dynamics::Ducker ducker;
     plugkit::dynamics::GateStage wetGate;
     std::array<std::array<float, plugkit::runSamples>, maxChannels> keyCopy {}; // a piece's dry input, the Input key

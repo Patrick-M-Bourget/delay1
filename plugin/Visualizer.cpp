@@ -82,7 +82,7 @@ Visualizer::Visualizer (PluginProcessor& p)
           return plugkit::ui::FieldFloor::widthDraggedBy (from, pixels, fine, true, { range.start, range.end }, plotArea().getWidth() * 0.35f);
       }))
 {
-    setStateWords ("Echoing", "Frozen");
+    // No State Light (Pat, 2026-12-13): the Freeze button, lit while Freeze holds, already says which it is.
     setFrozenCaption (frozenCaption);
     // The left arrow is the right one's twin: one Width for a screen reader and for Tab.
     widthLeft.setAccessible (false);
@@ -469,18 +469,10 @@ void Visualizer::paintTrail (juce::Graphics& g)
     if (settings.duck > 0.0)
         plugkit::ui::DuckBand::paint (g, plot, plugkit::ui::DuckBand::amounts (key), settings.duck);
 
-    // The centre line, the channels' letters and the Delay Mode.
+    // The centre line (the channels' letters are drawn over the fades). The Delay Mode is the footer's Stereo selector's
+    // alone.
     g.setColour (colour::line2);
     g.fillRect (juce::Rectangle<float> (plot.getX(), centreY - 0.5f, plot.getWidth(), 1.0f));
-    g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-    g.setColour (colour::text3);
-    g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
-    g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
-    g.setFont (staple::capsLabelFont());
-    g.drawText (juce::String (delayModeName (settings.delayMode)).toUpperCase(),
-                juce::Rectangle<float> (plot.getRight() - 160.0f, centreY - 20.0f, 156.0f, 16.0f), juce::Justification::centredRight, false);
-    g.setFont (staple::font (size::fs2));
-    g.drawText ("your input", juce::Rectangle<float> (plot.getX() + 6.0f, plot.getBottom() + 3.0f, 120.0f, 16.0f), juce::Justification::centredLeft, false);
 
     // The echoes: each a bar as tall as its level, lit as they ring.
     const double ringing = share60 (echoDb);
@@ -524,31 +516,6 @@ void Visualizer::paintTrail (juce::Graphics& g)
         g.fillPath (dashed);
     }
 
-    // The first echo's handle, above it, with a dotted line down to it and arrows either side: Time.
-    if (! stream.empty())
-    {
-        const auto handle = firstEchoHandle();
-        const auto lit = timeHandle.isLit();
-        const float dots[] { 2.0f, 3.0f };
-        g.setColour (tint.withAlpha (0.6f));
-        g.drawDashedLine (juce::Line<float> (handle.x, handle.y + handleRadius, handle.x, centreY - barHeight (stream.front().level)), dots, 2, 1.0f);
-        g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-        g.drawText (juce::String::fromUTF8 ("\xe2\x86\x90"), juce::Rectangle<float> (handle.x - 30.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), juce::Rectangle<float> (handle.x + 14.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        paintHandle (g, timeHandle);
-        paintPill (g, { handle.x + 18.0f, handle.y }, timeReadout(), lit);
-    }
-    // The tail's handle on the curve: Feedback.
-    if (stream.size() > 1)
-    {
-        const auto tail = tailHandle();
-        const bool lit = feedbackHandle.isLit();
-        paintRing (g, tail, lit, true);
-        g.setColour (tint);
-        g.setFont (staple::font (size::fs3, staple::Weight::semiBold));
-        g.drawText (juce::String::fromUTF8 ("\xe2\x86\x95"), juce::Rectangle<float> (tail.x - 8.0f, tail.y - 26.0f, 16.0f, 14.0f), juce::Justification::centred, false);
-        paintPill (g, { tail.x, tail.y - 28.0f }, feedbackReadout(), lit);
-    }
 }
 
 void Visualizer::paintField (juce::Graphics& g)
@@ -603,22 +570,6 @@ void Visualizer::paintField (juce::Graphics& g)
         const auto c = echoColour (e).withMultipliedAlpha (static_cast<float> (0.5 + 0.5 * ringing) * (0.45f + 0.55f * loud));
         paintEcho (g, juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre (echoPoint (e)), c, e.number, true);
     }
-
-    // The handles: the first echo (Time) and the farthest (Feedback).
-    if (! stream.empty())
-    {
-        paintHandle (g, timeHandle);
-        paintPill (g, firstEchoHandle(), timeReadout(), timeHandle.isLit());
-    }
-    if (stream.size() > 1)
-    {
-        const auto tail = tailHandle();
-        paintRing (g, tail, feedbackHandle.isLit(), false);
-        paintPill (g, tail, feedbackReadout(), feedbackHandle.isLit());
-    }
-
-    // Width: an arrow at each edge of the floor, dragged outwards wider, and the L and R corners.
-    floor.paintWidth (g, widthReadout(), widthLeft.isLit(), widthRight.isLit(), tint);
 }
 
 // ---- Dragging ---------------------------------------------------------------------------------------------------
@@ -658,6 +609,80 @@ double Visualizer::timeDraggedBy (double from, float pixels, bool fine) const
         return timeValueFor (depth / firstDepth * (spanSeconds / echoesShown));
     }
     return timeValueFor (startSeconds + static_cast<double> (moved / plotArea().getWidth()) * spanSeconds);
+}
+
+void Visualizer::paintOverFades (juce::Graphics& g)
+{
+    // The handles, their value pills and the picture's labels stay crisp over the faded edges, as eq1's handles do
+    // (plugkit's open Time-effect View).
+    if (view() == PluginProcessor::View::field)
+        paintFieldHandles (g);
+    else
+        paintTrailHandles (g);
+}
+
+void Visualizer::paintTrailHandles (juce::Graphics& g)
+{
+    const auto plot = plotArea();
+    const float centreY = plot.getCentreY();
+    const auto stream = streamOf (echoes, settings.delayMode);
+    const auto tint = accent();
+
+    // The channels' letters and what the grey picture is.
+    g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
+    g.setColour (colour::text3);
+    g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
+    g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
+    g.setFont (staple::font (size::fs2));
+    // At the plot's top left: its bottom runs on behind the floating slab.
+    g.drawText ("your input", juce::Rectangle<float> (plot.getX() + 6.0f, plot.getY() + 3.0f, 120.0f, 16.0f), juce::Justification::centredLeft, false);
+
+    // The first echo's handle, above it, with a dotted line down to it and arrows either side: Time.
+    if (! stream.empty())
+    {
+        const auto handle = firstEchoHandle();
+        const auto lit = timeHandle.isLit();
+        const float dots[] { 2.0f, 3.0f };
+        g.setColour (tint.withAlpha (0.6f));
+        g.drawDashedLine (juce::Line<float> (handle.x, handle.y + handleRadius, handle.x, centreY - barHeight (stream.front().level)), dots, 2, 1.0f);
+        g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
+        g.drawText (juce::String::fromUTF8 ("\xe2\x86\x90"), juce::Rectangle<float> (handle.x - 30.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
+        g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), juce::Rectangle<float> (handle.x + 14.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
+        paintHandle (g, timeHandle);
+        paintPill (g, { handle.x + 18.0f, handle.y }, timeReadout(), lit);
+    }
+    // The tail's handle on the curve: Feedback.
+    if (stream.size() > 1)
+    {
+        const auto tail = tailHandle();
+        const bool lit = feedbackHandle.isLit();
+        paintHandle (g, feedbackHandle);
+        g.setColour (tint);
+        g.setFont (staple::font (size::fs3, staple::Weight::semiBold));
+        g.drawText (juce::String::fromUTF8 ("\xe2\x86\x95"), juce::Rectangle<float> (tail.x - 8.0f, tail.y - 26.0f, 16.0f, 14.0f), juce::Justification::centred, false);
+        paintPill (g, { tail.x, tail.y - 28.0f }, feedbackReadout(), lit);
+    }
+}
+
+void Visualizer::paintFieldHandles (juce::Graphics& g)
+{
+    const auto tint = accent();
+    const auto stream = streamOf (echoes, settings.delayMode);
+    // The handles: the first echo (Time) and the farthest (Feedback).
+    if (! stream.empty())
+    {
+        paintHandle (g, timeHandle);
+        paintPill (g, firstEchoHandle(), timeReadout(), timeHandle.isLit());
+    }
+    if (stream.size() > 1)
+    {
+        const auto tail = tailHandle();
+        paintHandle (g, feedbackHandle);
+        paintPill (g, tail, feedbackReadout(), feedbackHandle.isLit());
+    }
+
+    // Width: an arrow at each edge of the floor, dragged outwards wider, and the L and R corners.
+    floor.paintWidth (g, widthReadout(), widthLeft.isLit(), widthRight.isLit(), tint);
 }
 
 } // namespace delay1

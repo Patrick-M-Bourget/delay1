@@ -2,20 +2,21 @@
 
 // delay1's editor body, laid out as every plugin's is (plugkit's design-system README, "The window, in every plugin"):
 // the visualizer (Visualizer.h) fills the top, with plugkit's Key meter and Output Meter at its right, and the controls
-// sit on one slab along the bottom.
+// sit on one bell slab floating centred on the bottom (eq1's floating shape), the visualizer running on behind its bell.
 //
 // The main row, in three groups centred on the slab with the spare width shared equally between and around them
 // (staple::spreadEvenly), each group's knobs kept close: Time, Feedback and Mix as large knobs; Color, with Tone (the
-// High Cut), Drive and Wow; and Duck & Gate, with Duck and the Gate's knob, Gate Threshold, with its on switch. Every
-// knob has a short plain hint under it. Time's helpers sit on its caption line either side of its name: Tap at its
-// left, Sync at its right. The Time knob sets the Note Value while Sync is on, else the time in ms; in Dual a Left and
-// Right switch under it picks which channel's it sets, Left's by default (the switch is editor state, not saved).
-// Freeze is a compact pill on the visualizer's top bar, after its Trail and Field switch and its state light (Echoing
-// or Frozen), at the light's far end so it stays put as the word changes.
+// High Cut), Drive and Wow; and Duck & Gate, with Duck and the Gate's knob, Gate Threshold, with its on switch on the
+// caption line. eq1's one label system (Pat, 2026-12-13): each control's name under it, its value in its Knob Readout
+// while the pointer is over it or it is dragged, and what it does in plugkit's help strip under the footer
+// (staple::setHelp). Time's helpers sit on the caption line over it: Tap at its left, Sync at its right. The Time knob
+// sets the Note Value while Sync is on, else the time in ms; in Dual a Left and Right switch between Tap and Sync picks
+// which channel's it sets, Left's by default (the switch is editor state, not saved). Freeze is a compact pill on the
+// visualizer's top bar, right after its Trail and Field switch; there is no State Light.
 //
 // The footer's Advanced toggle (PluginEditor.h) opens the advanced row above the main row: Low Cut; Feel, Spread
-// (greyed and marked Single only outside Single), Width and Time Change; the Gate's release; and a note on what Duck
-// and the Gate listen to. Whether it is open, and which view the visualizer shows, the processor holds and saves with
+// (greyed outside Single), Width and Time Change; and the Gate's release. What Duck and the Gate listen to is in
+// their help, and in the footer's Key selector's. Whether it is open, and which view the visualizer shows, the processor holds and saves with
 // the session, in no Preset or A/B side and no undo step.
 
 #include "Controls.h"
@@ -55,9 +56,6 @@ public:
     PluginProcessor::View view() const;
     void setView (PluginProcessor::View view);
 
-    // The state light's word: "Echoing", or "Frozen" while Freeze holds.
-    juce::String stateText() const { return picture.stateText(); }
-
     Visualizer& visualizer() { return picture; }
     plugkit::ui::KeyMeter& keyMeter() { return key; }
     plugkit::ui::OutputMeter& outputMeter() { return output; }
@@ -80,16 +78,16 @@ public:
     staple::IconButton& gateButton() { return gateOn; }
 
     // delay1's own columns, beside Staple's layout tokens (tokens::layout's controlColumn, groupGap, advancedGap and
-    // captionHeight): a hero control's, a Duck & Gate knob's (room for the Gate's on switch beside its name), an
-    // advanced knob's, Time Change's and the advanced row's note's; the size of Tap and Sync on Time's caption line and
-    // how far each sits from its centre; and the size of the Gate's on switch, an icon button in a panel (plugkit's
-    // Buttons README), as gate1's.
-    static constexpr int heroWidth = 144, gateColumn = 104, advancedColumn = 100, timeChangeWidth = 210, noteWidth = 250;
+    // captionHeight): a hero control's, a Duck & Gate knob's (room for the Gate's on switch over it at its right), an
+    // advanced knob's and Time Change's; the size of Tap and Sync on the caption line over Time and how far each sits
+    // from its centre; and the size of the Gate's on switch, an icon button in a panel (plugkit's Buttons README), as
+    // gate1's.
+    static constexpr int heroWidth = 144, gateColumn = 104, advancedColumn = 100, timeChangeWidth = 210;
     static constexpr int helperWidth = 52, helperHeight = 22, helperOffset = 32, gateButtonSize = 24;
 
 private:
     // Follows the processor: the level feed into the visualizer and the Key meter, the Time knob's parameter, the
-    // readings and what is greyed, the view and the advanced row a restored session sets, and the state light.
+    // readings and what is greyed, and the view and the advanced row a restored session sets.
     void tick (double seconds) override;
     bool isActive() const override { return picture.isMoving() || key.isMoving(); }
     LabelledKnob& addKnob (const juce::String& parameterId, const juce::String& label, const juce::String& hint);
@@ -103,7 +101,7 @@ private:
     plugkit::ui::MeterLabel keyLabel { "Key" };
     plugkit::ui::OutputMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
-    ControlSlab slab { ControlSlab::Shape::flat };
+    ControlSlab slab { ControlSlab::Shape::bell };
 
     HeroControl timeHero, feedbackHero, mixHero;
     std::unique_ptr<juce::SliderParameterAttachment> timeAttachment;
@@ -121,15 +119,14 @@ private:
     LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr, *duckKnob = nullptr, *gateKnob = nullptr;
     LabelledKnob *lowCutKnob = nullptr, *feelKnob = nullptr, *spreadKnob = nullptr, *widthKnob = nullptr, *releaseKnob = nullptr;
 
-    // The captions and words the body draws over the slab, each in its area: a group caption (Staple's caption font in
-    // curveMain), a control's label (as a knob's) or a grey hint.
+    // The words the body draws over the slab, each in its area: a group caption (Staple's caption font in curveMain),
+    // or a control's name (as a knob's, paintKnobName).
     struct Words
     {
         enum class Kind
         {
             caption,
-            label,
-            hint
+            label
         };
         juce::String text;
         juce::Rectangle<int> area;

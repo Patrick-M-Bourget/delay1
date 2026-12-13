@@ -22,8 +22,8 @@
 // Sidechain connected, it says so in its centre.
 //
 // It is drawn in plugkit's Time-effect View (plugkit/ui/TimeEffectView.h), as every time effect in the suite is: the
-// frame, the Trail and Field switch with the state light (Echoing or Frozen) beside it, Freeze's tint and caption, the
-// message and the value pills are the kit's, and Field stands on the kit's floor (plugkit/ui/FieldFloor.h). Every drag
+// frame, the Trail and Field switch, Freeze's tint and caption, the message, the handles (eq1's control handle look)
+// and the value pills, which show only while their handle is hovered or dragged, are the kit's, and Field stands on the kit's floor (plugkit/ui/FieldFloor.h). Every drag
 // is one gesture, one undo step (Shift for fine), and a double-click sets the setting back to its default; a screen
 // reader reads the handles as sliders (Time, Feedback, Width) and the switch's views.
 
@@ -84,6 +84,7 @@ public:
 
 private:
     void paintView (juce::Graphics& g) override;
+    void paintOverFades (juce::Graphics& g) override;
     // Lays the echoes out from the settings, the host's tempo and, while one is dragged, the span it started with, and
     // places the handles on them.
     void layOut();
@@ -98,6 +99,8 @@ private:
 
     void paintTrail (juce::Graphics& g);
     void paintField (juce::Graphics& g);
+    void paintTrailHandles (juce::Graphics& g);
+    void paintFieldHandles (juce::Graphics& g);
     void paintEcho (juce::Graphics& g, juce::Rectangle<float> shape, juce::Colour colour, int number, bool round);
     juce::Colour echoColour (const Echo& echo) const;
 

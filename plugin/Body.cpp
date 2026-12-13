@@ -2,6 +2,7 @@
 
 #include "Parameters.h"
 #include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Layout.h"
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -21,8 +22,8 @@ namespace
 {
 constexpr float smallKnob = 44.0f;
 
-const char* timeHint = "Echo spacing";
-const char* keyNote = "Duck and Gate listen to the Key you pick at the bottom: your input, or a sidechain from your DAW.";
+// What each control does, in the help strip under the footer (staple::setHelp), from the plan Pat picked on 2026-12-13.
+const char* timeHelp = "How far apart the echoes are. Tap sets it from your taps, Sync locks it to the beat.";
 } // namespace
 
 Body::Body (PluginProcessor& p)
@@ -32,9 +33,9 @@ Body::Body (PluginProcessor& p)
       key (parameter (ids::gateThresholdId), [&p] { return p.heldSettings().gateOn; },
            [&p] { return p.heldSettings().keySource == KeySource::sidechain; }),
       output (p),
-      timeHero ("Time", timeHint, staple::tokens::knob::gain),
-      feedbackHero ("Feedback", "How many repeats", staple::tokens::knob::gain),
-      mixHero ("Mix", "How loud the echoes are", staple::tokens::knob::gain),
+      timeHero ("Time", timeHelp, staple::tokens::knob::gain),
+      feedbackHero ("Feedback", "How many times the echoes repeat.", staple::tokens::knob::gain),
+      mixHero ("Mix", "How loud the echoes are against your dry sound.", staple::tokens::knob::gain),
       feedbackAttachment (parameter (ids::feedbackId), feedbackHero.knob()),
       mixAttachment (parameter (ids::mixId), mixHero.knob()),
       channels ("Time Channel", { "Left", "Right" }, [this] (int choice) {
@@ -62,19 +63,18 @@ Body::Body (PluginProcessor& p)
         const auto name = parameter (id).getName (64);
         hero->knob().setName (name);
         hero->knob().setTitle (name);
-        hero->knob().setTooltip (hero->hintText());
     }
 
-    toneKnob = &addKnob (ids::toneId, "Tone", "Dark to bright");
-    driveKnob = &addKnob (ids::driveId, "Drive", "Grit");
-    wowKnob = &addKnob (ids::wowId, "Wow", "Wobble");
-    duckKnob = &addKnob (ids::duckId, "Duck", "Dip while you play");
-    gateKnob = &addKnob (ids::gateThresholdId, "Gate", "Stop with the key");
-    lowCutKnob = &addKnob (ids::lowCutId, "Low Cut", "Thin the echoes");
-    feelKnob = &addKnob (ids::feelId, "Feel", "Push or drag");
-    spreadKnob = &addKnob (ids::spreadId, "Spread", "L and R apart");
-    widthKnob = &addKnob (ids::widthId, "Width", "Stereo size");
-    releaseKnob = &addKnob (ids::gateReleaseId, "Release", "How fast it closes");
+    toneKnob = &addKnob (ids::toneId, "Tone", "Darker to brighter echoes.");
+    driveKnob = &addKnob (ids::driveId, "Drive", "Adds grit to the echoes.");
+    wowKnob = &addKnob (ids::wowId, "Wow", "Adds tape wobble to the echoes.");
+    duckKnob = &addKnob (ids::duckId, "Duck", "Turns the echoes down while you play, and back up in the gaps. Listens to the Key.");
+    gateKnob = &addKnob (ids::gateThresholdId, "Gate", "Stops the echoes when the key stops. Listens to the Key.");
+    lowCutKnob = &addKnob (ids::lowCutId, "Low Cut", "Thins the low end of the echoes.");
+    feelKnob = &addKnob (ids::feelId, "Feel", "Pushes the echoes ahead of the beat or drags them behind.");
+    spreadKnob = &addKnob (ids::spreadId, "Spread", "Moves the left and right echoes apart in time. Works when Stereo is Single.");
+    widthKnob = &addKnob (ids::widthId, "Width", "How wide the echoes sit. 0% folds them to the middle.");
+    releaseKnob = &addKnob (ids::gateReleaseId, "Release", "How fast the gate closes once the key stops.");
     duckKnob->setAccent (colour::dynRange);
     gateKnob->setAccent (colour::dynRange);
     releaseKnob->setAccent (colour::dynRange);
@@ -83,24 +83,24 @@ Body::Body (PluginProcessor& p)
     feelKnob->knob().setBipolar (true);
 
     sync.setClickingTogglesState (true);
-    sync.setTooltip ("Sync: Time in Note Values at the host's tempo");
+    staple::setHelp (sync, "Locks Time to the beat, in Note Values at your DAW's tempo.", "Sync");
     syncAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::syncId), sync);
     freeze.setClickingTogglesState (true);
     freeze.setCompact (staple::Icon::freeze);
-    freeze.setTooltip ("Freeze: hold what plays");
+    staple::setHelp (freeze, "Holds the echoes playing now and lets them repeat until you let go.", "Freeze");
     // Freeze is no host parameter (PluginProcessor::setFreeze): the button sets it, and tick shows it turned off by a
     // load.
     freeze.setToggleState (processor.freezeOn(), juce::dontSendNotification);
     freeze.onClick = [this] { processor.setFreeze (freeze.getToggleState()); };
     gateOn.setClickingTogglesState (true);
     gateOn.setTitle ("Gate");
-    gateOn.setTooltip ("Gate on or off");
+    staple::setHelp (gateOn, "Turns the Gate on or off.", "Gate");
     gateOn.setLitColour (colour::dynRange);
     gateAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::gateId), gateOn);
-    tap.setTooltip ("Tap the beat: the time between taps sets Time");
+    staple::setHelp (tap, "Tap the beat: the time between your taps sets Time.", "Tap");
     tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
-    for (int i = 0; i < static_cast<int> (timeChanges.size()); ++i)
-        timeChange.segment (i).setTooltip ("Time Change: " + timeChange.segment (i).getTitle());
+    staple::setHelp (timeChange, "How Time moves when you turn it: it glides to the new time, or jumps there.", "Time Change");
+    staple::setHelp (channels, "Which channel's Time the knob sets, in Dual.", "Time Channel");
 
     // Tab goes as the eye does: the view and Freeze on its top bar, the main row left to right, then the advanced row.
     int order = 0;
@@ -162,7 +162,6 @@ void Body::attachTime (const Settings& settings)
     auto& dial = timeHero.knob();
     dial.setName (p.getName (64));
     dial.setTitle (p.getName (64));
-    dial.setTooltip (p.getName (64));
     timeAttachment = std::make_unique<juce::SliderParameterAttachment> (p, dial);
     timeAttachedTo = id;
 }
@@ -208,7 +207,10 @@ void Body::tick (double seconds)
     attachTime (settings);
     const bool dual = settings.delayMode == DelayMode::dual;
     if (channels.isVisible() != dual)
+    {
         channels.setVisible (dual);
+        resized();
+    }
 
     // The main row's readings: the Time knob's channel, as its Note Value or in ms, marked where a long note is held at
     // the longest the line holds.
@@ -218,7 +220,8 @@ void Body::tick (double seconds)
     timeHero.setValueText (settings.sync ? plugkit::ui::valueText::noteValue (note)
                                          : plugkit::ui::valueText::time (channel == 1 ? settings.timeRightMs : settings.timeLeftMs));
     const bool held = settings.sync && plugkit::noteSeconds (note, bpm) > longestDelaySeconds;
-    timeHero.setHint (dual ? juce::String() : held ? "Held at " + plugkit::ui::valueText::time (longestDelaySeconds * 1000.0) + ", the longest" : juce::String (timeHint));
+    timeHero.setHint (held ? "Held at " + plugkit::ui::valueText::time (longestDelaySeconds * 1000.0) + ", the longest the line holds. " + timeHelp
+                           : juce::String (timeHelp));
     feedbackHero.setValueText (readoutText (ids::feedbackId, settings.feedback * parameters::percent));
     mixHero.setValueText (readoutText (ids::mixId, settings.mix * parameters::percent));
 
@@ -226,7 +229,6 @@ void Body::tick (double seconds)
     const bool single = settings.delayMode == DelayMode::single;
     if (spreadKnob->knob().isEnabled() != single)
         spreadKnob->knob().setEnabled (single);
-    spreadKnob->setHint (single ? "L and R apart" : "Single only");
     for (auto* k : { gateKnob, releaseKnob })
         k->setAccent (settings.gateOn ? colour::dynRange : colour::text3.withMultipliedAlpha (staple::tokens::readout::offAlpha));
     if (! (settings == shown))
@@ -247,37 +249,44 @@ void Body::paintOverChildren (juce::Graphics& g)
             g.setColour (colour::curveMain);
             g.drawText (w.text.toUpperCase(), w.area, juce::Justification::centredLeft, false);
         }
-        else if (w.kind == Words::Kind::label)
-        {
-            g.setFont (staple::readoutLabelFont());
-            g.setColour (staple::tokens::readout::label);
-            g.drawText (w.text, w.area, juce::Justification::centred, false);
-        }
         else
         {
-            g.setFont (staple::readoutLabelFont());
-            g.setColour (staple::tokens::readout::hint);
-            g.drawFittedText (w.text, w.area, juce::Justification::centred, 3, 1.0f);
+            // A control's name under it, as a knob's (paintKnobName).
+            staple::paintKnobName (g, { w.text }, w.area);
         }
     }
 }
 
 void Body::resized()
 {
-    constexpr int padTop = ControlSlab::paddingTop, padSide = ControlSlab::paddingSide, padBottom = ControlSlab::paddingBottom;
     auto area = getLocalBounds();
     const bool expanded = isExpanded();
     const int heroRow = timeHero.idealHeight();
     const int smallRow = toneKnob->idealHeight();
-    const int mainRow = std::max (heroRow, layout::captionHeight + smallRow);
+    // Every name sits under its control, on one line along the bottom; Tap and Sync, and the groups' captions, above.
+    const int captionRow = std::max (layout::captionHeight, helperHeight);
+    const int mainRow = captionRow + std::max (heroRow, smallRow);
     const int advancedRow = expanded ? layout::captionHeight + smallRow + layout::advancedGap : 0;
-    const int slabHeight = padTop + advancedRow + mainRow + padBottom;
-    const auto slabBounds = area.removeFromBottom (slabHeight);
+    // The rows' groups at their natural widths. Tap reaches out left of the Time column, so the heroes' group starts
+    // that much in.
+    const int channelsHalf = channels.isVisible() ? std::min (heroWidth - 8, channels.idealWidth()) / 2 + 6 : 0;
+    const int tapReach = std::max (0, std::max (helperOffset, channelsHalf) + helperWidth - heroWidth / 2);
+    const std::vector<int> mainGroups { tapReach + 3 * heroWidth, 3 * layout::controlColumn, 2 * gateColumn };
+    const std::vector<int> advancedGroups { advancedColumn, 3 * advancedColumn + timeChangeWidth, advancedColumn };
+    const auto needed = [] (const std::vector<int>& natural) {
+        return std::accumulate (natural.begin(), natural.end(), 0) + static_cast<int> (natural.size() - 1) * layout::groupGap;
+    };
+    // eq1's floating shape (plugkit's standard): the bell slab floats centred on the body's bottom, as wide as its main
+    // row and never the window's width; open, it grows up over the visualizer and only as much wider as the advanced
+    // row needs.
+    const int contentWidth = expanded ? std::max (needed (mainGroups), needed (advancedGroups)) : needed (mainGroups);
+    const auto slabBounds = ControlSlab::floatingBounds (area, contentWidth, advancedRow + mainRow);
     slab.setBounds (slabBounds);
-    area.removeFromBottom (layout::gap);
+    // The visualizer runs on behind the bell, its lower edge dissolving under it.
+    area = area.withBottom (ControlSlab::displayBottom (slabBounds));
 
-    // The visualizer, and the Key and Output meters at its right.
-    auto meters = area.removeFromRight (2 * layout::meterWidth + layout::gap);
+    // The visualizer, and the Key and Output meters at its right, which stop above the slab's bell.
+    auto meters = area.removeFromRight (2 * layout::meterWidth + layout::gap).withTrimmedBottom (ControlSlab::bell + ControlSlab::underBell);
     area.removeFromRight (layout::gap);
     const auto placeMeter = [&meters] (juce::Component& meter, juce::Component& label) {
         auto strip = meters.removeFromLeft (layout::meterWidth);
@@ -289,18 +298,17 @@ void Body::resized()
     placeMeter (output, outputLabel);
     picture.setBounds (area);
 
-    // Freeze, compact, on the visualizer's top bar: after the View Switch and the State Light, a light gap after the
-    // longer of its two words (TimeEffectView::afterStateLight), so Freeze stays put as the word changes from Echoing
-    // to Frozen. reverb1 places its Freeze the same way.
+    // Freeze, compact, on the visualizer's top bar right after the View Switch (TimeEffectView::afterSwitch): there is
+    // no State Light, the button lit while Freeze holds says which it is (Pat, 2026-12-13). reverb1 places its Freeze
+    // the same way.
     {
         const auto& views = picture.viewSwitch();
-        const int longestWord = std::max (staple::textWidth (staple::capsLabelFont(), "ECHOING"), staple::textWidth (staple::capsLabelFont(), "FROZEN"));
-        const int x = picture.getX() + plugkit::ui::TimeEffectView::afterStateLight (views.getRight(), longestWord);
+        const int x = picture.getX() + plugkit::ui::TimeEffectView::afterSwitch (views.getRight());
         freeze.setBounds (x, picture.getY() + views.getY() + (views.getHeight() - PillButton::compactHeight) / 2, freeze.idealWidth(),
                           PillButton::compactHeight);
     }
 
-    auto content = slabBounds.withTrimmedTop (padTop).withTrimmedBottom (padBottom).reduced (padSide, 0);
+    auto content = ControlSlab::contentArea (slabBounds);
     std::vector<juce::Rectangle<int>> dividers;
     const auto toSlab = [&slabBounds] (juce::Rectangle<int> r) { return r - slabBounds.getPosition(); };
     words.clear();
@@ -334,7 +342,7 @@ void Body::resized()
     {
         const auto row = content.removeFromTop (advancedRow).withTrimmedBottom (layout::advancedGap);
         const int y = row.getY();
-        auto [groups, fit] = spread ({ advancedColumn, 3 * advancedColumn + timeChangeWidth, advancedColumn, noteWidth }, y, row.getHeight());
+        auto [groups, fit] = spread (advancedGroups, y, row.getHeight());
         const auto w = [fit] (int natural) { return static_cast<int> (std::floor (natural * fit)); };
         const auto place = [&] (juce::Rectangle<int>& group, LabelledKnob* k) {
             k->setBounds (group.removeFromLeft (w (advancedColumn)).withTop (y + layout::captionHeight).withHeight (smallRow));
@@ -345,41 +353,39 @@ void Body::resized()
         for (auto* k : { feelKnob, spreadKnob, widthKnob })
             place (groups[1], k);
         {
-            // Time Change: its name over it, the switch level with the knobs' faces, and its hint under it.
+            // Time Change: the switch level with the knobs' faces, its name on the knobs' name line under it.
             const auto slot = groups[1].withTop (y + layout::captionHeight).withHeight (smallRow);
-            const int face = slot.getY() + LabelledKnob::labelHeight + LabelledKnob::gap + lowCutKnob->knob().getIdealSize() / 2;
+            const int face = slot.getY() + lowCutKnob->knob().getIdealSize() / 2;
             const int switchWidth = std::min (slot.getWidth() - 8, timeChange.idealWidth());
             timeChange.setBounds (juce::Rectangle<int> (switchWidth, SegmentedSwitch::height).withCentre ({ slot.getCentreX(), face }));
-            words.push_back ({ "Time Change", slot.withHeight (LabelledKnob::labelHeight), Words::Kind::label });
-            words.push_back ({ "How Time moves when you turn it", slot.withTop (slot.getBottom() - LabelledKnob::hintHeight - LabelledKnob::valueHeight)
-                                                                       .withHeight (LabelledKnob::valueHeight + LabelledKnob::hintHeight), Words::Kind::hint });
+            words.push_back ({ "Time Change", slot.withTop (slot.getY() + lowCutKnob->labelTop()).withHeight (LabelledKnob::labelHeight),
+                               Words::Kind::label });
         }
         caption (groups[2], "Gate");
         place (groups[2], releaseKnob);
-        words.push_back ({ keyNote, groups[3].withTrimmedTop (layout::captionHeight).withHeight (smallRow), Words::Kind::hint });
         // A hairline between the advanced row and the main row.
         dividers.push_back (toSlab ({ content.getX(), content.getY() - layout::advancedGap / 2, content.getWidth(), 1 }));
     }
 
     const auto row = content.withHeight (mainRow);
     const int y = row.getY();
-    // Tap reaches out left of the Time column, so the heroes' group starts that much in.
-    const int tapReach = std::max (0, helperOffset + helperWidth - heroWidth / 2);
-    auto [groups, fit] = spread ({ tapReach + 3 * heroWidth, 3 * layout::controlColumn, 2 * gateColumn }, y, mainRow);
+    auto [groups, fit] = spread (mainGroups, y, mainRow);
     const auto w = [fit] (int natural) { return static_cast<int> (std::floor (natural * fit)); };
 
-    // Time, Feedback and Mix, their knobs level with each other.
+    // Time, Feedback and Mix, their knobs level with each other and their names on the row's name line.
     auto heroes = groups[0].withTrimmedLeft (w (tapReach));
     for (auto* hero : { &timeHero, &feedbackHero, &mixHero })
-        hero->setBounds (heroes.removeFromLeft (w (heroWidth)).withHeight (heroRow).withY (y + (mainRow - heroRow) / 2));
+        hero->setBounds (heroes.removeFromLeft (w (heroWidth)).withHeight (heroRow).withY (y + mainRow - heroRow));
     {
-        // Tap and Sync on Time's caption line, either side of its name; Dual's channel switch under its value.
-        const auto title = timeHero.getBounds();
-        const int top = title.getY() + (HeroControl::titleHeight - helperHeight) / 2;
-        tap.setBounds (title.getCentreX() - helperOffset - helperWidth, top, helperWidth, helperHeight);
-        sync.setBounds (title.getCentreX() + helperOffset, top, helperWidth, helperHeight);
-        channels.setBounds (juce::Rectangle<int> (std::min (title.getWidth() - 8, channels.idealWidth()), helperHeight)
-                                .withCentre ({ title.getCentreX(), title.getY() + timeHero.valueTop() + HeroControl::valueHeight + 12 }));
+        // Tap and Sync on the caption line over Time, either side of its centre; in Dual the channel switch between
+        // them, which moves them out to make room.
+        const auto time = timeHero.getBounds();
+        const int top = y + (captionRow - helperHeight) / 2;
+        const int channelsWidth = std::min (time.getWidth() - 8, channels.idealWidth());
+        const int offset = channels.isVisible() ? std::max (helperOffset, channelsWidth / 2 + 6) : helperOffset;
+        tap.setBounds (time.getCentreX() - offset - helperWidth, top, helperWidth, helperHeight);
+        sync.setBounds (time.getCentreX() + offset, top, helperWidth, helperHeight);
+        channels.setBounds (juce::Rectangle<int> (channelsWidth, helperHeight).withCentre ({ time.getCentreX(), top + helperHeight / 2 }));
     }
     const int knobTop = y + (mainRow - smallRow);
     caption (groups[1], "Color");
@@ -388,9 +394,9 @@ void Body::resized()
     caption (groups[2], "Duck & Gate");
     for (auto* k : { duckKnob, gateKnob })
         k->setBounds (groups[2].removeFromLeft (w (gateColumn)).withTop (knobTop).withHeight (smallRow));
-    // The Gate's on switch beside its name.
+    // The Gate's on switch on the caption line, over the Gate's knob at its right.
     gateOn.setBounds (juce::Rectangle<int> (gateButtonSize, gateButtonSize)
-                          .withCentre ({ gateKnob->getBounds().getCentreX() + helperOffset, knobTop + LabelledKnob::labelHeight / 2 }));
+                          .withCentre ({ gateKnob->getBounds().getCentreX() + helperOffset, y + captionRow / 2 }));
 
     slab.setDividers (std::move (dividers));
 }

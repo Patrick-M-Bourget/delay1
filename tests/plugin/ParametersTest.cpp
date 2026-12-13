@@ -44,7 +44,9 @@ TEST_CASE ("The host parameters are the spec's, under IDs that never change")
                                             "time_left", "time_right", "feedback",   "mix",            "drive",
                                             "wow",      "low_cut",    "tone",       "duck",           "gate",
                                             "gate_threshold", "gate_release", "key_source", "width",
-                                            "feel",     "spread",     "time_change", "output_gain",   "global_bypass" };
+                                            "feel",     "spread",     "time_change", "output_gain",   "global_bypass",
+                                            // The Output section's, plugkit's and eq1's.
+                                            "auto_gain", "output_pan", "pan_mode", "phase_invert" };
     std::set<juce::String> ids;
     for (auto* p : processor.getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
@@ -83,7 +85,8 @@ TEST_CASE ("A new instance holds the Engine's default Settings")
     CHECK (near (held.feelMs, defaults.feelMs));
     CHECK (near (held.spreadMs, defaults.spreadMs));
     CHECK (held.timeChange == defaults.timeChange);
-    CHECK (near (held.outputGainDb, defaults.outputGainDb));
+    CHECK (held.output == defaults.output);
+    CHECK (held.autoGain == defaults.autoGain);
     CHECK (held.globalBypass == defaults.globalBypass);
 }
 

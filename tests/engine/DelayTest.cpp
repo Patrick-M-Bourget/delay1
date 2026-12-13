@@ -362,7 +362,7 @@ TEST_CASE ("Moving any setting while a tone plays makes no click")
             case 3: settings.toneHz = 20000.0 - 18000.0 * step; break;
             case 4: settings.lowCutHz = 20.0 + 400.0 * step; break;
             case 5: settings.width = 1.0 - step; break;
-            case 6: settings.outputGainDb = -12.0 * step; break;
+            case 6: settings.output.gainDb = -12.0 * step; break;
             default: settings.style = block % 2 == 0 ? delay1::Style::analog : delay1::Style::tape; break;
         }
         engine.setSettings (settings);

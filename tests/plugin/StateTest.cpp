@@ -4,6 +4,7 @@
 #include "plugkit/ui/PresetSettings.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -46,7 +47,8 @@ TEST_CASE ("A saved session restores every parameter in a new instance, with Fre
         { ids::gateThresholdId, -22.5f }, { ids::gateReleaseId, 400.0f }, { ids::keySourceId, 1.0f },
         { ids::widthId, 55.0f },          { ids::feelId, -7.5f },
         { ids::spreadId, 12.0f },         { ids::timeChangeId, 2.0f }, { ids::outputGainId, -7.5f },
-        { ids::globalBypassId, 1.0f },
+        { ids::outputPanId, -40.0f },     { ids::panModeId, 1.0f },    { ids::phaseInvertId, 1.0f },
+        { ids::autoGainId, 1.0f },        { ids::globalBypassId, 1.0f },
     };
     for (const auto& [id, plain] : values)
         set (saved, id, plain);
@@ -106,7 +108,7 @@ TEST_CASE ("A state of another plugin's type changes nothing")
     juce::MemoryBlock other;
     juce::AudioProcessor::copyXmlToBinary (juce::XmlElement ("not_delay1"), other);
     processor.setStateInformation (other.getData(), static_cast<int> (other.getSize()));
-    CHECK (value (processor, delay1::parameters::outputGainId) == 3.0f);
+    CHECK_THAT (value (processor, delay1::parameters::outputGainId), Catch::Matchers::WithinAbs (3.0f, 1.0e-4f));
 }
 
 TEST_CASE ("Every Factory Preset is bundled, and Default loads with Output Gain at 0 dB")

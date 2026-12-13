@@ -11,6 +11,7 @@
 #include "delay1/Tap.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/PresetBrowser.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -137,20 +138,29 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
         CAPTURE (title);
         host.showing<juce::Component> (title);
     }
-    CHECK (body.timeControl().hintText() == "Echo spacing");
-    CHECK (body.feedbackControl().hintText() == "How many repeats");
-    CHECK (body.mixControl().hintText() == "How loud the echoes are");
-    CHECK (body.labelledKnob (ids::toneId).hintText() == "Dark to bright");
-    CHECK (body.labelledKnob (ids::driveId).hintText() == "Grit");
-    CHECK (body.labelledKnob (ids::wowId).hintText() == "Wobble");
-    CHECK (body.labelledKnob (ids::duckId).hintText() == "Dip while you play");
-    CHECK (body.labelledKnob (ids::gateThresholdId).hintText() == "Stop with the key");
+    // What each control does is its help, which the help strip shows (Pat's plan of 2026-12-13): no hint line under it.
+    const auto helpOf = [&body] (juce::Component& c) { return staple::helpAt (&c, &body).text; };
+    CHECK (helpOf (body.timeControl().knob()) == "How far apart the echoes are. Tap sets it from your taps, Sync locks it to the beat.");
+    CHECK (helpOf (body.feedbackControl().knob()) == "How many times the echoes repeat.");
+    CHECK (helpOf (body.mixControl().knob()) == "How loud the echoes are against your dry sound.");
+    CHECK (helpOf (body.labelledKnob (ids::toneId).knob()) == "Darker to brighter echoes.");
+    CHECK (helpOf (body.labelledKnob (ids::driveId).knob()) == "Adds grit to the echoes.");
+    CHECK (helpOf (body.labelledKnob (ids::wowId).knob()) == "Adds tape wobble to the echoes.");
+    CHECK (helpOf (body.labelledKnob (ids::duckId).knob()).endsWith ("Listens to the Key."));
+    CHECK (helpOf (body.labelledKnob (ids::gateThresholdId).knob()) == "Stops the echoes when the key stops. Listens to the Key.");
+    CHECK (helpOf (body.syncButton()).startsWith ("Locks Time to the beat"));
+    CHECK (helpOf (body.tapButton()).startsWith ("Tap the beat"));
+    CHECK (helpOf (body.freezeButton()).startsWith ("Holds the echoes"));
+    CHECK (helpOf (body.gateButton()) == "Turns the Gate on or off.");
+    CHECK (staple::helpAt (&editorOf (host).footer().keySelector()).text.startsWith ("What Duck and the Gate listen to"));
+    for (juce::Button* b : { static_cast<juce::Button*> (&body.syncButton()), static_cast<juce::Button*> (&body.tapButton()),
+                             static_cast<juce::Button*> (&body.freezeButton()), static_cast<juce::Button*> (&body.gateButton()) })
+        CHECK (b->getTooltip().isEmpty());
     // The defaults read as the spec has them.
     CHECK (body.timeControl().valueText() == "1/8 dotted");
     CHECK (body.feedbackControl().valueText() == "40%");
     CHECK (body.mixControl().valueText() == "30%");
     CHECK (body.labelledKnob (ids::toneId).valueText() == "6.00 kHz");
-    CHECK (body.stateText() == "Echoing");
     // The advanced row waits for the footer's Advanced, and Dual's Left and Right switch for Dual.
     for (const auto* id : { ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId, ids::gateReleaseId })
     {
@@ -159,9 +169,16 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     }
     CHECK_FALSE (body.timeChangeSwitch().isShowing());
     CHECK_FALSE (body.channelSwitch().isShowing());
-    // The visualizer fills the top, the Key and Output meters at its right, the slab under them; the view switch sits
-    // in the visualizer.
-    CHECK (body.visualizer().getBottom() <= body.controlSlab().getY());
+    // The visualizer fills the top, the Key and Output meters at its right; the slab floats centred on the bottom in eq1's
+    // floating shape, narrower than the window, the visualizer running on behind its bell and the meters stopping above
+    // it; the view switch sits in the visualizer.
+    const auto& slab = body.controlSlab();
+    CHECK (slab.getBottom() == body.getHeight());
+    CHECK (std::abs (slab.getBounds().getCentreX() - body.getLocalBounds().getCentreX()) <= 1);
+    CHECK (slab.getWidth() < body.getWidth());
+    CHECK (body.visualizer().getBottom() == staple::ControlSlab::displayBottom (slab.getBounds()));
+    CHECK (body.visualizer().getY() < slab.getY());
+    CHECK (body.keyMeter().getBottom() <= slab.getY());
     CHECK (body.keyMeter().getX() >= body.visualizer().getRight());
     CHECK (body.outputMeter().getX() >= body.keyMeter().getRight());
     CHECK (body.viewSwitch().getParentComponent() == &body.visualizer());
@@ -219,8 +236,8 @@ TEST_CASE ("A synced Time longer than the line holds says it is held at the long
     host.processor.setPlayHead (&playHead);
     host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::bar));
     playHits (host, 0.1);
-    host.settleUntil ([&] { return body.timeControl().hintText() != "Echo spacing"; });
-    CHECK (body.timeControl().hintText() == "Held at 8.00 s, the longest");
+    host.settleUntil ([&] { return body.timeControl().hintText().startsWith ("Held"); });
+    CHECK (body.timeControl().hintText().startsWith ("Held at 8.00 s, the longest the line holds. How far apart"));
     host.processor.setPlayHead (nullptr);
 }
 
@@ -320,10 +337,11 @@ TEST_CASE ("The footer's Advanced opens the advanced row above the main row; it 
         CHECK (k.isShowing());
         CHECK (k.getBottom() <= mainRowTop());
     }
-    CHECK (body.labelledKnob (ids::lowCutId).hintText() == "Thin the echoes");
-    CHECK (body.labelledKnob (ids::feelId).hintText() == "Push or drag");
-    CHECK (body.labelledKnob (ids::widthId).hintText() == "Stereo size");
-    CHECK (body.labelledKnob (ids::gateReleaseId).hintText() == "How fast it closes");
+    CHECK (body.labelledKnob (ids::lowCutId).hintText() == "Thins the low end of the echoes.");
+    CHECK (body.labelledKnob (ids::feelId).hintText() == "Pushes the echoes ahead of the beat or drags them behind.");
+    CHECK (body.labelledKnob (ids::widthId).hintText() == "How wide the echoes sit. 0% folds them to the middle.");
+    CHECK (body.labelledKnob (ids::gateReleaseId).hintText() == "How fast the gate closes once the key stops.");
+    CHECK (staple::helpAt (&body.timeChangeSwitch().segment (1), &body).text.startsWith ("How Time moves when you turn it"));
     CHECK (body.timeChangeSwitch().isShowing());
     // The slab grows up into the visualizer; the main row stays where it was.
     CHECK (body.visualizer().getHeight() < pictureHeight);
@@ -384,18 +402,20 @@ TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in th
     // Its groups keep their knobs close: Color's three knobs in a row, a column apart.
     CHECK (body.labelledKnob (ids::driveId).getX() - body.labelledKnob (ids::toneId).getX() == staple::tokens::layout::controlColumn);
 
-    // Tap left of Time's name and Sync right of it, on its caption line.
+    // Tap left of Time's centre and Sync right of it, on the caption line over it, level with the groups' captions;
+    // Time's name under its knob, on the row's name line with the small knobs'.
     const auto time = body.timeControl().getBounds();
     for (auto* helper : { &body.tapButton(), &body.syncButton() })
     {
-        CHECK (helper->getBounds().getCentreY() == time.getY() + staple::HeroControl::titleHeight / 2);
+        CHECK (helper->getBottom() <= time.getY());
         CHECK (slabArea.contains (helper->getBounds()));
     }
+    CHECK (time.getBottom() == gate.getBottom());
     CHECK (body.tapButton().getRight() < time.getCentreX());
     CHECK (body.syncButton().getX() > time.getCentreX());
 
-    // Freeze: a compact pill on the visualizer's top bar, level with the view switch, after the state light's room, and
-    // it stays put as the light's word changes.
+    // Freeze: a compact pill on the visualizer's top bar, level with the view switch and right after it: no State Light
+    // (Pat, 2026-12-13); it stays put as Freeze holds and lets go.
     auto& freeze = body.freezeButton();
     const auto& picture = body.visualizer();
     const auto views = body.viewSwitch().getBounds() + picture.getPosition();
@@ -403,17 +423,11 @@ TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in th
     CHECK (freeze.getHeight() == staple::PillButton::compactHeight);
     CHECK (picture.getBounds().contains (freeze.getBounds()));
     CHECK (freeze.getBounds().getCentreY() == views.getCentreY());
-    // A light-gap after the longer of the light's words, as reverb1's Freeze sits.
-    const int longestWordEnd = views.getRight() + plugkit::ui::TimeEffectView::lightGap + staple::stateLightWordInset
-                               + std::max (staple::textWidth (staple::capsLabelFont(), "ECHOING"),
-                                           staple::textWidth (staple::capsLabelFont(), "FROZEN"));
-    CHECK (freeze.getX() >= longestWordEnd + 8);
-    CHECK (freeze.getX() <= longestWordEnd + 24);
+    CHECK (freeze.getX() == picture.getX() + plugkit::ui::TimeEffectView::afterSwitch (body.viewSwitch().getRight()));
     const auto placed = freeze.getBounds();
-    CHECK (body.stateText() == "Echoing");
     click (freeze);
-    host.settleUntil ([&] { return body.stateText() == "Frozen"; });
-    CHECK (body.stateText() == "Frozen");
+    host.settleUntil ([&] { return host.processor.heldSettings().freeze; });
+    CHECK (freeze.getToggleState());
     CHECK (freeze.getBounds() == placed);
     // Opening the advanced row moves the view's top bar with the view, Freeze with it.
     body.setExpanded (true);
@@ -493,7 +507,7 @@ TEST_CASE ("The Trail and Field switch picks the view, which stays as the editor
     CHECK (bodyOf (host).visualizer().view() == View::trail);
 }
 
-TEST_CASE ("Spread is greyed and marked Single only outside Single")
+TEST_CASE ("Spread is greyed outside Single, and its help says where it works")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -509,13 +523,12 @@ TEST_CASE ("Spread is greyed and marked Single only outside Single")
         host.set (ids::delayModeId, static_cast<float> (mode));
         host.settleUntil ([&] { return ! spread.knob().isEnabled(); });
         CHECK_FALSE (spread.knob().isEnabled());
-        CHECK (spread.hintText() == "Single only");
+        CHECK (spread.hintText().endsWith ("Works when Stereo is Single."));
         CHECK (spread.valueText() == "Off");
     }
     host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::single));
     host.settleUntil ([&] { return spread.knob().isEnabled(); });
     CHECK (spread.knob().isEnabled());
-    CHECK (spread.hintText() != "Single only");
     CHECK (spread.valueText() == "10 ms");
 }
 
@@ -606,7 +619,7 @@ TEST_CASE ("In Trail, dragging the tail up raises Feedback and down lowers it, o
     CHECK_THAT (host.value (ids::feedbackId), WithinAbs (40.0, 0.01));
 }
 
-TEST_CASE ("The visualizer draws more echoes with more Feedback, and holds every one under Freeze, the state light reading Frozen")
+TEST_CASE ("The visualizer draws more echoes with more Feedback, and holds every one under Freeze, its button lit")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -621,13 +634,12 @@ TEST_CASE ("The visualizer draws more echoes with more Feedback, and holds every
 
     host.set (ids::feedbackId, 20.0f);
     host.processor.setFreeze (true);
-    host.settleUntil ([&] { return body.stateText() == "Frozen"; });
-    CHECK (body.stateText() == "Frozen");
+    host.settleUntil ([&] { return body.freezeButton().getToggleState(); });
     CHECK (body.freezeButton().getToggleState());
     CHECK (picture.echoCount() > few);
     host.processor.setFreeze (false);
-    host.settleUntil ([&] { return body.stateText() == "Echoing"; });
-    CHECK (body.stateText() == "Echoing");
+    host.settleUntil ([&] { return ! body.freezeButton().getToggleState(); });
+    CHECK_FALSE (body.freezeButton().getToggleState());
 }
 
 TEST_CASE ("In Field, dragging the first echo farther sets a longer Time, the farthest echo sets Feedback, and the edge arrows set Width")

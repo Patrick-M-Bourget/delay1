@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace delay1::parameters
 {
@@ -159,15 +160,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         const auto& tap = defaults.tapList[static_cast<std::size_t> (i)];
         layout.add (floatParameter (tapTimeId (i), "Tap " + n + " Time", juce::NormalisableRange<float> (0.0f, 1.0f), tap.fraction,
                                     juce::AudioParameterFloatAttributes()
-                                        .withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v * 100.0f)) + "%"; })
+                                        .withStringFromValueFunction ([] (float v, int) { return plugkit::ui::valueText::percent (v * 100.0); })
                                         .withValueFromStringFunction ([] (const juce::String& text) { return text.getFloatValue() / 100.0f; })),
                     floatParameter (tapLevelId (i), "Tap " + n + " Level", juce::NormalisableRange<float> (0.0f, 1.0f), tap.level,
                                     juce::AudioParameterFloatAttributes()
                                         .withStringFromValueFunction ([] (float v, int) {
-                                            return v <= 0.0f ? juce::String ("-inf dB") : juce::String (juce::Decibels::gainToDecibels (v), 1) + " dB";
+                                            return plugkit::ui::valueText::signedDb (v > 0.0f ? 20.0 * std::log10 (static_cast<double> (v))
+                                                                                             : -std::numeric_limits<double>::infinity());
                                         })
                                         .withValueFromStringFunction ([] (const juce::String& text) {
-                                            return juce::Decibels::decibelsToGain (text.getFloatValue(), -100.0f);
+                                            // The text as written: a true minus (U+2212) is a minus, and "-inf" silence.
+                                            const auto t = text.replaceCharacter (juce::juce_wchar (0x2212), '-').trim();
+                                            return t.containsIgnoreCase ("inf") ? 0.0f : juce::Decibels::decibelsToGain (t.getFloatValue(), -100.0f);
                                         })),
                     floatParameter (tapPanId (i), "Tap " + n + " Pan", juce::NormalisableRange<float> (-1.0f, 1.0f), tap.pan,
                                     juce::AudioParameterFloatAttributes()

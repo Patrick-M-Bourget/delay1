@@ -10,6 +10,7 @@
 #include "TemporaryProcessor.h"
 #include "delay1/Tap.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/KeyMeter.h"
 #include "plugkit/ui/PresetBrowser.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -127,13 +128,13 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     Editor host;
     auto& body = bodyOf (host);
     host.settle();
-    for (const auto* title : { "Note Value Left", "Feedback", "Mix", "Tone", "Drive", "Wow", "Duck", "Gate Threshold" })
+    for (const auto* title : { "Note Value Left", "Feedback", "Mix", "Tone", "Drive", "Wow" })
     {
         CAPTURE (title);
         host.showing<staple::Knob> (title);
     }
-    for (const auto* title : { "Sync", "Tap", "Freeze", "Advanced controls", "Global Bypass", "Gate", "View", "Trail", "Field",
-                               "Key Level", "Style", "Delay Mode", "Key Source" })
+    for (const auto* title : { "Sync", "Tap", "Freeze", "Advanced controls", "Global Bypass", "Duck & Gate", "View", "Trail", "Field",
+                               "Style", "Delay Mode" })
     {
         CAPTURE (title);
         host.showing<juce::Component> (title);
@@ -146,13 +147,16 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     CHECK (helpOf (body.labelledKnob (ids::toneId).knob()) == "Darker to brighter echoes.");
     CHECK (helpOf (body.labelledKnob (ids::driveId).knob()) == "Adds grit to the echoes.");
     CHECK (helpOf (body.labelledKnob (ids::wowId).knob()) == "Adds tape wobble to the echoes.");
-    CHECK (helpOf (body.labelledKnob (ids::duckId).knob()).endsWith ("Listens to the Key."));
-    CHECK (helpOf (body.labelledKnob (ids::gateThresholdId).knob()) == "Stops the echoes when the key stops. Listens to the Key.");
+    auto& panel = body.duckGatePanel();
+    CHECK (helpOf (panel.firstKnob()).endsWith ("Listens to the Key."));
+    CHECK (helpOf (panel.threshold()).startsWith ("Stops the echoes when the key falls under this."));
+    CHECK (helpOf (panel.secondKnob()) == "How fast the gate closes once the key stops.");
     CHECK (helpOf (body.syncButton()).startsWith ("Locks Time to the beat"));
     CHECK (helpOf (body.tapButton()).startsWith ("Tap the beat"));
     CHECK (helpOf (body.freezeButton()).startsWith ("Holds the echoes"));
     CHECK (helpOf (body.gateButton()) == "Turns the Gate on or off.");
-    CHECK (staple::helpAt (&editorOf (host).footer().keySelector()).text.startsWith ("What Duck and the Gate listen to"));
+    CHECK (helpOf (body.keyChoice()).startsWith ("What Duck and the Gate listen to"));
+    CHECK (helpOf (*body.mainRow().opener (body.mixControl())).startsWith ("Opens Duck and the Gate"));
     for (juce::Button* b : { static_cast<juce::Button*> (&body.syncButton()), static_cast<juce::Button*> (&body.tapButton()),
                              static_cast<juce::Button*> (&body.freezeButton()), static_cast<juce::Button*> (&body.gateButton()) })
         CHECK (b->getTooltip().isEmpty());
@@ -162,11 +166,13 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     CHECK (body.mixControl().valueText() == "30%");
     CHECK (body.labelledKnob (ids::toneId).valueText() == "6.00 kHz");
     // The advanced row waits for the footer's Advanced, and Dual's Left and Right switch for Dual.
-    for (const auto* id : { ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId, ids::gateReleaseId })
+    for (const auto* id : { ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId })
     {
         CAPTURE (id);
         CHECK_FALSE (body.labelledKnob (id).isShowing());
     }
+    // Duck & Gate waits, closed, behind the » beside Mix.
+    CHECK_FALSE (panel.isShowing());
     CHECK_FALSE (body.timeChangeSwitch().isShowing());
     CHECK_FALSE (body.channelSwitch().isShowing());
     // The visualizer fills the top, the Key and Output meters at its right; the slab floats centred on the bottom in eq1's
@@ -178,9 +184,10 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     CHECK (slab.getWidth() < body.getWidth());
     CHECK (body.visualizer().getBottom() == staple::ControlSlab::displayBottom (slab.getBounds()));
     CHECK (body.visualizer().getY() < slab.getY());
-    CHECK (body.keyMeter().getBottom() <= slab.getY());
-    CHECK (body.keyMeter().getX() >= body.visualizer().getRight());
-    CHECK (body.outputMeter().getX() >= body.keyMeter().getRight());
+    // One meter at the right edge, Out: the key's level is in the Gate's fader.
+    CHECK (body.outputMeter().getBottom() <= slab.getY());
+    CHECK (body.outputMeter().getX() >= body.visualizer().getRight());
+    CHECK (harness::findChild<plugkit::ui::KeyMeter> (body) == nullptr);
     CHECK (body.viewSwitch().getParentComponent() == &body.visualizer());
     CHECK (body.visualizer().getLocalBounds().contains (body.viewSwitch().getBounds()));
     // The visualizer knows how much the slab covers, and in Field its floor's front (the Width arrows, the L and R
@@ -203,8 +210,9 @@ TEST_CASE ("Every knob moves its own host parameter, the advanced row's too, and
     Editor host;
     auto& body = bodyOf (host);
     body.setExpanded (true);
+    body.mainRow().showPanel (body.mixControl(), true, false);
     host.settle();
-    for (const auto* id : { ids::feedbackId, ids::mixId, ids::toneId, ids::driveId, ids::wowId, ids::duckId, ids::gateThresholdId,
+    for (const auto* id : { ids::feedbackId, ids::mixId, ids::toneId, ids::driveId, ids::wowId, ids::duckId,
                             ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId, ids::gateReleaseId, ids::noteLeftId })
     {
         CAPTURE (id);
@@ -292,17 +300,15 @@ TEST_CASE ("The Time knob sets the Note Value while Sync is on, the time in ms w
     CHECK (body.timeParameterId() == ids::timeLeftId);
 }
 
-TEST_CASE ("The Style selector chooses the Style with its Low Cut and Tone as one undo step; the Stereo and Key selectors pick theirs")
+TEST_CASE ("The Style selector chooses the Style with its Low Cut and Tone as one undo step; the Stereo selector picks its own")
 {
     Editor host;
     auto& footer = editorOf (host).footer();
     host.settle();
     CHECK (footer.styleSelector().getLabel() == "Style");
     CHECK (footer.stereoSelector().getLabel() == "Stereo");
-    CHECK (footer.keySelector().getLabel() == "Key");
     CHECK (footer.styleSelector().chip().getButtonText() == "Tape");
     CHECK (footer.stereoSelector().chip().getButtonText() == "Single");
-    CHECK (footer.keySelector().chip().getButtonText() == "Input");
     host.set (ids::toneId, 15000.0f);
     const int steps = host.processor.session().editHistory().undoSteps();
     footer.styleSelector().chip().pick (static_cast<int> (delay1::Style::loFi));
@@ -316,12 +322,9 @@ TEST_CASE ("The Style selector chooses the Style with its Low Cut and Tone as on
     CHECK (footer.styleSelector().chip().getButtonText() == "Lo-Fi");
 
     footer.stereoSelector().chip().pick (static_cast<int> (delay1::DelayMode::pingPong));
-    footer.keySelector().chip().pick (static_cast<int> (delay1::KeySource::sidechain));
-    host.settleUntil ([&] { return footer.keySelector().chip().getButtonText() == "Sidechain"; });
+    host.settleUntil ([&] { return footer.stereoSelector().chip().getButtonText() == "Ping-Pong"; });
     CHECK (host.processor.heldSettings().delayMode == delay1::DelayMode::pingPong);
-    CHECK (host.processor.heldSettings().keySource == delay1::KeySource::sidechain);
     CHECK (footer.stereoSelector().chip().getButtonText() == "Ping-Pong");
-    CHECK (footer.keySelector().chip().getButtonText() == "Sidechain");
 }
 
 TEST_CASE ("The footer's Advanced opens the advanced row above the main row; it stays as the editor reopens, is saved with the session, and is in no Preset or undo step")
@@ -343,7 +346,7 @@ TEST_CASE ("The footer's Advanced opens the advanced row above the main row; it 
     CHECK (advanced.isOpen());
     CHECK (advanced.getTooltip() == "Hide the fine-tuning controls");
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
-    for (const auto* id : { ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId, ids::gateReleaseId })
+    for (const auto* id : { ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId })
     {
         CAPTURE (id);
         auto& k = body.labelledKnob (id);
@@ -353,7 +356,6 @@ TEST_CASE ("The footer's Advanced opens the advanced row above the main row; it 
     CHECK (body.labelledKnob (ids::lowCutId).hintText() == "Thins the low end of the echoes.");
     CHECK (body.labelledKnob (ids::feelId).hintText() == "Pushes the echoes ahead of the beat or drags them behind.");
     CHECK (body.labelledKnob (ids::widthId).hintText() == "How wide the echoes sit. 0% folds them to the middle.");
-    CHECK (body.labelledKnob (ids::gateReleaseId).hintText() == "How fast the gate closes once the key stops.");
     CHECK (staple::helpAt (&body.timeChangeSwitch().segment (1), &body).text.startsWith ("How Time moves when you turn it"));
     CHECK (body.timeChangeSwitch().isShowing());
     // The slab grows up into the visualizer; the main row stays where it was.
@@ -398,8 +400,7 @@ TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in th
     CHECK (footer.globalBypass().getX() == footerTokens::inset);
     CHECK (footer.styleSelector().getX() == footer.globalBypass().getRight() + footerTokens::gap);
     CHECK (footer.stereoSelector().getX() >= footer.styleSelector().getRight());
-    CHECK (footer.keySelector().getX() >= footer.stereoSelector().getRight());
-    CHECK (footer.advancedToggle().getX() > footer.keySelector().getRight());
+    CHECK (footer.advancedToggle().getX() > footer.stereoSelector().getRight());
     CHECK (footer.advancedToggle().getRight() + footerTokens::gap == footer.outputReadout().getX());
     CHECK (footer.outputReadout().getRight() < footer.uiScaleMenu().getX());
     CHECK (footer.advancedToggle().getHeight() == plugkit::ui::FooterAdvanced::height);
@@ -407,23 +408,22 @@ TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in th
     CHECK (harness::findChild<juce::Button> (body, [] (juce::Button& b) { return b.getButtonText().containsIgnoreCase ("advanced"); }) == nullptr);
 
     // The main row sits centred on the slab, with no column of buttons at its right: as much room left of Tap as right
-    // of the Gate's knob.
+    // of Color's last knob.
     const auto slabArea = body.controlSlab().getBounds();
-    const auto& gate = body.labelledKnob (ids::gateThresholdId);
-    CHECK (std::abs ((body.tapButton().getX() - slabArea.getX()) - (slabArea.getRight() - gate.getRight())) <= 2);
-    CHECK (body.gateButton().getRight() <= gate.getRight());
+    const auto& wow = body.labelledKnob (ids::wowId);
+    CHECK (std::abs ((body.tapButton().getX() - slabArea.getX()) - (slabArea.getRight() - wow.getRight())) <= 2);
     // Its groups keep their knobs close: Color's three knobs in a row, a column apart.
     CHECK (body.labelledKnob (ids::driveId).getX() - body.labelledKnob (ids::toneId).getX() == staple::tokens::layout::controlColumn);
 
     // Tap left of Time's centre and Sync right of it, on the caption line over it, level with the groups' captions;
     // Time's name under its knob, on the row's name line with the small knobs'.
-    const auto time = body.timeControl().getBounds();
+    const auto time = body.getLocalArea (&body.timeControl(), body.timeControl().getLocalBounds());
     for (auto* helper : { &body.tapButton(), &body.syncButton() })
     {
         CHECK (helper->getBottom() <= time.getY());
         CHECK (slabArea.contains (helper->getBounds()));
     }
-    CHECK (time.getBottom() == gate.getBottom());
+    CHECK (time.getBottom() == wow.getBottom());
     CHECK (body.tapButton().getRight() < time.getCentreX());
     CHECK (body.syncButton().getX() > time.getCentreX());
 
@@ -545,38 +545,142 @@ TEST_CASE ("Spread is greyed outside Single, and its help says where it works")
     CHECK (spread.valueText() == "10 ms");
 }
 
-TEST_CASE ("The Gate knob reads Off while the Gate is off; on, it reads Gate Threshold, a red line on the Key meter")
+TEST_CASE ("Duck & Gate slides out beside Mix: the Gate's fader over the key's level, its switch, Key, Duck and Release; the » lights while it is at work")
 {
     Editor host;
     auto& body = bodyOf (host);
     host.settle();
-    auto& gate = body.labelledKnob (ids::gateThresholdId);
-    CHECK (gate.valueText() == "Off");
-    CHECK_FALSE (body.gateButton().getToggleState());
-    CHECK_FALSE (body.keyMeter().thresholdY().has_value());
+    auto& row = body.mainRow();
+    auto& mix = body.mixControl();
+    auto& panel = body.duckGatePanel();
+    REQUIRE (row.opener (mix) != nullptr);
+    CHECK (row.opener (mix)->getTitle() == "Duck & Gate");
+    // Only Mix has a panel.
+    CHECK (row.opener (body.timeControl()) == nullptr);
+    CHECK (row.opener (body.feedbackControl()) == nullptr);
+    CHECK_FALSE (row.isPanelOpen (mix));
+    CHECK_FALSE (host.processor.duckGateOpen());
+    // Duck at 0% and the Gate off: the » rests.
+    CHECK_FALSE (row.isSectionLit (mix));
+    host.set (ids::duckId, 30.0f);
+    host.settleUntil ([&] { return row.isSectionLit (mix); });
+    CHECK (row.isSectionLit (mix));
+    host.set (ids::duckId, 0.0f);
+    host.settleUntil ([&] { return ! row.isSectionLit (mix); });
+    CHECK_FALSE (row.isSectionLit (mix));
     host.set (ids::gateId, 1.0f);
-    host.settleUntil ([&] { return body.gateButton().getToggleState(); });
-    CHECK (gate.valueText() == juce::String::fromUTF8 ("\xe2\x88\x92") + "40.0 dB");
-    REQUIRE (body.keyMeter().thresholdY().has_value());
-    // -40 dBFS on the meter's 60 dB scale: a third of the way up.
-    const auto bar = body.keyMeter().barArea();
-    CHECK_THAT (*body.keyMeter().thresholdY(), WithinAbs (bar.getBottom() - bar.getHeight() / 3.0f, 0.01));
+    host.settleUntil ([&] { return row.isSectionLit (mix); });
+    CHECK (row.isSectionLit (mix));
+
+    // Open: the panel beside Mix, on the slab, with the Gate's switch and the Key choice in it.
+    const int closedWidth = body.controlSlab().getWidth();
+    click (*row.opener (mix));
+    host.settleUntil ([&] { return row.isPanelOpen (mix) && panel.getWidth() == staple::tokens::slideOut::width; });
+    CHECK (host.processor.duckGateOpen());
+    CHECK (panel.isShowing());
+    CHECK (body.controlSlab().getWidth() > closedWidth);
+    const auto panelArea = body.getLocalArea (&panel, panel.getLocalBounds());
+    CHECK (body.controlSlab().getBounds().contains (panelArea));
+    CHECK (panelArea.getX() > body.getLocalArea (&mix, mix.getLocalBounds()).getCentreX());
+    CHECK (body.gateButton().getParentComponent() == &panel);
+    CHECK (body.keyChoice().getParentComponent() == &panel);
+    CHECK (body.keyChoice().getButtonText() == "Input");
+    for (const auto* title : { "Gate Threshold", "Duck", "Gate Release", "Gate", "Key Source" })
+    {
+        CAPTURE (title);
+        host.showing<juce::Component> (title);
+    }
+
+    // It stays open as the editor closes and opens again, and is in no Preset and no session.
+    reopen (host);
+    CHECK (bodyOf (host).mainRow().isPanelOpen (bodyOf (host).mixControl()));
+    CHECK (bodyOf (host).duckGatePanel().isShowing());
+    CHECK_FALSE (host.processor.session().presetState().hasProperty ("duckGate"));
+    const auto session = savedSession (host.processor);
+    host::TemporaryProcessor other;
+    other.setStateInformation (session.getData(), static_cast<int> (session.getSize()));
+    CHECK_FALSE (other.duckGateOpen());
 }
 
-TEST_CASE ("Dragging the Key meter's Gate Threshold line moves it, one undo step")
+TEST_CASE ("The Duck & Gate panel's controls move their own parameters, one undo step each")
 {
     Editor host;
-    host.set (ids::gateId, 1.0f);
+    auto& body = bodyOf (host);
+    body.mainRow().showPanel (body.mixControl(), true, false);
     host.settle();
-    auto& meter = bodyOf (host).keyMeter();
-    REQUIRE (meter.thresholdY().has_value());
-    const juce::Point<float> from { meter.barArea().getCentreX(), *meter.thresholdY() };
-    CHECK (meter.hitTest (juce::roundToInt (from.x), juce::roundToInt (from.y)));
-    CHECK_FALSE (meter.hitTest (juce::roundToInt (from.x), juce::roundToInt (from.y) + 20));
-    const int steps = host.processor.session().editHistory().undoSteps();
-    drag (meter, from, from.translated (0.0f, -meter.barArea().getHeight() / 6.0f)); // 10 dB up
-    CHECK_THAT (host.value (ids::gateThresholdId), WithinAbs (-30.0, 0.5));
-    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+    auto& panel = body.duckGatePanel();
+    auto& history = host.processor.session().editHistory();
+
+    int steps = history.undoSteps();
+    click (body.gateButton());
+    CHECK (host.value (ids::gateId) > 0.5f);
+    CHECK (history.undoSteps() == steps + 1);
+    host.settleUntil ([&] { return panel.threshold().isEnabled(); });
+
+    for (auto [dial, id] : { std::pair { &panel.firstKnob(), ids::duckId }, std::pair { &panel.secondKnob(), ids::gateReleaseId } })
+    {
+        CAPTURE (id);
+        CHECK (dial->getTitle() == host.parameter (id).getName (64));
+        // A drag up is one gesture, one undo step.
+        steps = history.undoSteps();
+        const float before = host.parameter (id).getValue();
+        const auto centre = dial->getLocalBounds().toFloat().getCentre();
+        drag (*dial, centre, centre.translated (0.0f, -40.0f));
+        CHECK (host.parameter (id).getValue() > before);
+        CHECK (history.undoSteps() == steps + 1);
+    }
+
+    // The Gate's fader, dragged: a drag is one gesture, one undo step.
+    auto& fader = panel.threshold();
+    const float y = fader.thumbCentreY (fader.getValue());
+    const juce::Point<float> from { fader.getWidth() / 2.0f, y };
+    steps = history.undoSteps();
+    drag (fader, from, from.translated (0.0f, -15.0f));
+    CHECK (host.value (ids::gateThresholdId) > -40.0f);
+    CHECK (history.undoSteps() == steps + 1);
+
+    steps = history.undoSteps();
+    body.keyChoice().pick (static_cast<int> (delay1::KeySource::sidechain));
+    CHECK (host.processor.heldSettings().keySource == delay1::KeySource::sidechain);
+    CHECK (history.undoSteps() == steps + 1);
+    host.settleUntil ([&] { return body.keyChoice().getButtonText() == "Sidechain"; });
+    CHECK (body.keyChoice().getButtonText() == "Sidechain");
+}
+
+TEST_CASE ("The Gate's fader shows the key's level, and its threshold and release grey while the Gate is off")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    body.mainRow().showPanel (body.mixControl(), true, false);
+    host.settle();
+    auto& panel = body.duckGatePanel();
+    CHECK_FALSE (panel.threshold().isEnabled());
+    CHECK_FALSE (panel.secondKnob().isEnabled());
+    CHECK (panel.firstKnob().isEnabled());
+    host.set (ids::gateId, 1.0f);
+    host.settleUntil ([&] { return panel.threshold().isEnabled(); });
+    CHECK (panel.secondKnob().isEnabled());
+    playHits (host, 0.6);
+    CHECK (panel.threshold().levelShown() > -20.0);
+    CHECK (panel.threshold().levelShown() < 0.0);
+}
+
+TEST_CASE ("Tab reaches Mix's » after Mix, and the open panel's controls after it")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    body.mainRow().showPanel (body.mixControl(), true, false);
+    host.settle();
+    auto& opener = *body.mainRow().opener (body.mixControl());
+    juce::KeyboardFocusTraverser traverser;
+    const auto all = traverser.getAllComponents (host.editor.get());
+    const auto at = [&all] (juce::Component* c) { return std::find (all.begin(), all.end(), c) - all.begin(); };
+    CHECK (at (&opener) < static_cast<long> (all.size()));
+    CHECK (at (&body.mixControl().knob()) < at (&opener));
+    // Duck, the panel's first knob (Gate Threshold and Release are skipped while the Gate is off, being disabled).
+    auto& duck = body.duckGatePanel().firstKnob();
+    CHECK (at (&opener) < at (&duck));
+    CHECK (at (&duck) < at (&body.labelledKnob (ids::toneId).knob()));
 }
 
 TEST_CASE ("In Trail, dragging the first echo sideways sets Time: to a Note Value while Sync is on, else in ms")
@@ -717,19 +821,16 @@ TEST_CASE ("With Key on Sidechain and no Sidechain connected, the visualizer say
     reopen (host);
     playHits (host, 0.2, 0.5);
     CHECK (juce::String (bodyOf (host).visualizer().message()) == delay1::Visualizer::missingSidechainText);
-    CHECK (bodyOf (host).keyMeter().shownDb() < -59.0);
+    CHECK (bodyOf (host).duckGatePanel().threshold().levelShown() < -59.0);
     host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::input));
     host.settleUntil ([&] { return bodyOf (host).visualizer().message().isEmpty(); });
     CHECK (bodyOf (host).visualizer().message().isEmpty());
 }
 
-TEST_CASE ("The level feed: the input's peak, the key's (the input, or the Sidechain on Key Source Sidechain), and the Key meter shows it")
+TEST_CASE ("The level feed: the input's peak, and the key's (the input, or the Sidechain on Key Source Sidechain)")
 {
     Editor host;
-    auto& body = bodyOf (host);
     playHits (host, 0.6);
-    CHECK (body.keyMeter().shownDb() > -20.0);
-    CHECK (body.keyMeter().shownDb() < 0.0);
 
     // The processor's feed, read directly once the editor no longer reads it.
     host.editor.reset();

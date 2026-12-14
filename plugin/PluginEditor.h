@@ -20,7 +20,8 @@ namespace delay1
 
 // The footer along the editor's bottom, laid out as every plugin's is (plugkit's design-system Footer): at its far
 // left Global Bypass (plugkit-ui's FooterBypass), then the selectors in eq1's look: Style, a pick choosing the Style
-// with its Low Cut and Tone as one undo step (PluginProcessor::chooseStyle), Stereo (Delay Mode) and Key (Key Source).
+// with its Low Cut and Tone as one undo step (PluginProcessor::chooseStyle), and Stereo (Delay Mode). Key (Key Source) is
+// in the body's Duck & Gate panel.
 // At its right Advanced (plugkit-ui's FooterAdvanced), which opens and closes the body's advanced row, the Output
 // readout, draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output Gain, Pan
 // Mode, Output Pan, Phase Invert and Auto Gain), and the UI Scale menu. It reads the processor on the editor's tick.
@@ -34,7 +35,6 @@ public:
     plugkit::ui::FooterBypass& globalBypass() { return bypass; }
     plugkit::ui::FooterSelector& styleSelector() { return style; }
     plugkit::ui::FooterSelector& stereoSelector() { return stereo; }
-    plugkit::ui::FooterSelector& keySelector() { return key; }
     plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
     plugkit::ui::OutputReadout& outputReadout() { return output; }
     plugkit::ui::OutputPopover& outputPopover() { return popover; }
@@ -45,7 +45,7 @@ private:
 
     PluginProcessor& processor;
     plugkit::ui::FooterBypass bypass;
-    plugkit::ui::FooterSelector style, stereo, key;
+    plugkit::ui::FooterSelector style, stereo;
     plugkit::ui::FooterAdvanced advanced;
     plugkit::ui::OutputReadout output;
     std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;

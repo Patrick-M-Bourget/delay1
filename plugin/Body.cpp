@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <tuple>
 
 namespace delay1
 {
@@ -30,8 +31,6 @@ Body::Body (PluginProcessor& p)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p),
       picture (p),
-      key (parameter (ids::gateThresholdId), [&p] { return p.heldSettings().gateOn; },
-           [&p] { return p.heldSettings().keySource == KeySource::sidechain; }),
       output (p),
       timeHero ("Time", timeHelp, staple::tokens::knob::gain),
       feedbackHero ("Feedback", "How many times the echoes repeat.", staple::tokens::knob::gain),
@@ -42,17 +41,16 @@ Body::Body (PluginProcessor& p)
           timeChannel = choice;
           attachTime (processor.heldSettings());
       }),
-      timeChange (parameter (ids::timeChangeId))
+      timeChange (parameter (ids::timeChangeId)),
+      duckGate (parameterRanges::gateThresholdDb.low, parameterRanges::gateThresholdDb.high, "Duck", "Duck", "Gate Release", "Release"),
+      keyChip (parameter (ids::keySourceId), p.session().editHistory(), {})
 {
     setName ("Body");
-    for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&key),
-                                static_cast<juce::Component*> (&keyLabel), static_cast<juce::Component*> (&output),
+    for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&output),
                                 static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&slab),
-                                static_cast<juce::Component*> (&timeHero),
-                                static_cast<juce::Component*> (&feedbackHero), static_cast<juce::Component*> (&mixHero),
+                                static_cast<juce::Component*> (&heroRow),
                                 static_cast<juce::Component*> (&sync), static_cast<juce::Component*> (&tap),
-                                static_cast<juce::Component*> (&freeze), static_cast<juce::Component*> (&gateOn),
-                                static_cast<juce::Component*> (&timeChange) })
+                                static_cast<juce::Component*> (&freeze), static_cast<juce::Component*> (&timeChange) })
         addAndMakeVisible (*c);
     addChildComponent (channels);
 
@@ -68,17 +66,10 @@ Body::Body (PluginProcessor& p)
     toneKnob = &addKnob (ids::toneId, "Tone", "Darker to brighter echoes.");
     driveKnob = &addKnob (ids::driveId, "Drive", "Adds grit to the echoes.");
     wowKnob = &addKnob (ids::wowId, "Wow", "Adds tape wobble to the echoes.");
-    duckKnob = &addKnob (ids::duckId, "Duck", "Turns the echoes down while you play, and back up in the gaps. Listens to the Key.");
-    gateKnob = &addKnob (ids::gateThresholdId, "Gate", "Stops the echoes when the key stops. Listens to the Key.");
     lowCutKnob = &addKnob (ids::lowCutId, "Low Cut", "Thins the low end of the echoes.");
     feelKnob = &addKnob (ids::feelId, "Feel", "Pushes the echoes ahead of the beat or drags them behind.");
     spreadKnob = &addKnob (ids::spreadId, "Spread", "Moves the left and right echoes apart in time. Works when Stereo is Single.");
     widthKnob = &addKnob (ids::widthId, "Width", "How wide the echoes sit. 0% folds them to the middle.");
-    releaseKnob = &addKnob (ids::gateReleaseId, "Release", "How fast the gate closes once the key stops.");
-    duckKnob->setAccent (colour::dynRange);
-    gateKnob->setAccent (colour::dynRange);
-    releaseKnob->setAccent (colour::dynRange);
-    gateKnob->off = [this] { return ! processor.heldSettings().gateOn; };
     spreadKnob->off = [this] { return processor.heldSettings().delayMode != DelayMode::single; };
     feelKnob->knob().setBipolar (true);
 
@@ -97,30 +88,74 @@ Body::Body (PluginProcessor& p)
     staple::setHelp (gateOn, "Turns the Gate on or off.", "Gate");
     gateOn.setLitColour (colour::dynRange);
     gateAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::gateId), gateOn);
+
+    // Time, Feedback and Mix in plugkit's HeroRow, with Duck & Gate as eq1's slide-out panel on Mix: the Gate's
+    // threshold fader over the key's level, its on switch at the top, the Key choice under it, and Duck and the Gate's
+    // release as the panel's knobs. Its » lights while Duck is up or the Gate is on, closed or open.
+    for (auto* hero : { &timeHero, &feedbackHero })
+        heroRow.add (*hero);
+    heroRow.add (mixHero, &duckGate, "Duck & Gate", "Opens Duck and the Gate: they turn the echoes down while you play, or stop them when the key stops.");
+    heroRow.setSectionOn (
+        mixHero, [this] {
+            const auto settings = processor.heldSettings();
+            return settings.duck > 0.0 || settings.gateOn;
+        },
+        colour::dynRange);
+    heroRow.onWidthChange = [this] { resized(); };
+    heroRow.onPanelShown = [this] (HeroControl&, bool open) { processor.setDuckGateOpen (open); };
+    auto& fader = duckGate.threshold();
+    gateThresholdAttachment = std::make_unique<staple::ThresholdAttachment> (fader, parameter (ids::gateThresholdId), nullptr,
+                                                                            &processor.session().editHistory());
+    fader.readLevel = [this] { return keyDb; };
+    fader.setName (parameter (ids::gateThresholdId).getName (64));
+    fader.setTitle (parameter (ids::gateThresholdId).getName (64));
+    staple::setHelp (fader, "Stops the echoes when the key falls under this. The bar is the key's level.", "Gate Threshold");
+    duckGate.setIcons (nullptr, &gateOn);
+    duckGate.setMiddle (&keyChip);
+    staple::setHelp (keyChip, "What Duck and the Gate listen to: your input, or a sidechain from your DAW.", "Key");
+    duckGate.setAccentColour (colour::dynRange);
+    const std::tuple<staple::Knob*, const char*, const char*> panelKnobs[] = {
+        { &duckGate.firstKnob(), ids::duckId, "Turns the echoes down while you play, and back up in the gaps. Listens to the Key." },
+        { &duckGate.secondKnob(), ids::gateReleaseId, "How fast the gate closes once the key stops." },
+    };
+    for (const auto& [dial, id, help] : panelKnobs)
+    {
+        dial->setBipolar (false);
+        const juce::String parameterId (id);
+        dial->setName (parameter (parameterId).getName (64));
+        dial->setTitle (parameter (parameterId).getName (64));
+        staple::setHelp (*dial, help, parameter (parameterId).getName (64));
+    }
+    duckAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::duckId), duckGate.firstKnob());
+    releaseAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::gateReleaseId), duckGate.secondKnob());
+    for (const auto& [dial, id, help] : panelKnobs)
+    {
+        const juce::String parameterId (id);
+        dial->textFromValueFunction = [parameterId] (double plain) { return readoutText (parameterId, plain); };
+    }
     staple::setHelp (tap, "Tap the beat: the time between your taps sets Time.", "Tap");
     tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
     staple::setHelp (timeChange, "How Time moves when you turn it: it glides to the new time, or jumps there.", "Time Change");
     staple::setHelp (channels, "Which channel's Time the knob sets, in Dual.", "Time Channel");
 
-    // Tab goes as the eye does: the view and Freeze on its top bar, the main row left to right, then the advanced row.
+    // Tab goes as the eye does: the view and Freeze on its top bar, the main row left to right (the HeroRow orders its
+    // knobs, Mix's » and the open panel inside it), then the advanced row.
     int order = 0;
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&freeze),
                                 static_cast<juce::Component*> (&tap), static_cast<juce::Component*> (&sync),
-                                static_cast<juce::Component*> (&timeHero.knob()), static_cast<juce::Component*> (&channels),
-                                static_cast<juce::Component*> (&feedbackHero.knob()), static_cast<juce::Component*> (&mixHero.knob()),
+                                static_cast<juce::Component*> (&channels), static_cast<juce::Component*> (&heroRow),
                                 static_cast<juce::Component*> (&toneKnob->knob()), static_cast<juce::Component*> (&driveKnob->knob()),
-                                static_cast<juce::Component*> (&wowKnob->knob()), static_cast<juce::Component*> (&duckKnob->knob()),
-                                static_cast<juce::Component*> (&gateOn), static_cast<juce::Component*> (&gateKnob->knob()),
-                                static_cast<juce::Component*> (&lowCutKnob->knob()),
+                                static_cast<juce::Component*> (&wowKnob->knob()), static_cast<juce::Component*> (&lowCutKnob->knob()),
                                 static_cast<juce::Component*> (&feelKnob->knob()), static_cast<juce::Component*> (&spreadKnob->knob()),
-                                static_cast<juce::Component*> (&widthKnob->knob()), static_cast<juce::Component*> (&timeChange),
-                                static_cast<juce::Component*> (&releaseKnob->knob()) })
+                                static_cast<juce::Component*> (&widthKnob->knob()), static_cast<juce::Component*> (&timeChange) })
         c->setExplicitFocusOrder (++order);
 
     picture.onViewPicked = [this] (int choice) { setView (choice == 1 ? PluginProcessor::View::field : PluginProcessor::View::trail); };
     attachTime (processor.heldSettings());
     setView (processor.view());
     setExpanded (processor.expandedView());
+    if (processor.duckGateOpen())
+        heroRow.showPanel (mixHero, true, false);
     tick (0.0);
 }
 
@@ -172,7 +207,7 @@ void Body::setExpanded (bool expanded)
 {
     processor.setExpandedView (expanded);
     shownExpanded = expanded;
-    for (auto* k : { lowCutKnob, feelKnob, spreadKnob, widthKnob, releaseKnob })
+    for (auto* k : { lowCutKnob, feelKnob, spreadKnob, widthKnob })
         k->setVisible (expanded);
     timeChange.setVisible (expanded);
     resized();
@@ -199,7 +234,7 @@ void Body::tick (double seconds)
 
     const auto levels = processor.readLevels();
     picture.update (levels, seconds);
-    key.update (levels.keyDb, seconds);
+    keyDb = levels.keyDb;
 
     const auto settings = processor.heldSettings();
     if (freeze.getToggleState() != settings.freeze)
@@ -225,12 +260,13 @@ void Body::tick (double seconds)
     feedbackHero.setValueText (readoutText (ids::feedbackId, settings.feedback * parameters::percent));
     mixHero.setValueText (readoutText (ids::mixId, settings.mix * parameters::percent));
 
-    // What does nothing now is greyed: Spread outside Single, the Gate's knob and release while it is off.
+    // What does nothing now is greyed: Spread outside Single, and the Gate's fader and release while it is off.
     const bool single = settings.delayMode == DelayMode::single;
     if (spreadKnob->knob().isEnabled() != single)
         spreadKnob->knob().setEnabled (single);
-    for (auto* k : { gateKnob, releaseKnob })
-        k->setAccent (settings.gateOn ? colour::dynRange : colour::text3.withMultipliedAlpha (staple::tokens::readout::offAlpha));
+    for (juce::Component* c : { static_cast<juce::Component*> (&duckGate.threshold()), static_cast<juce::Component*> (&duckGate.secondKnob()) })
+        if (c->isEnabled() != settings.gateOn)
+            c->setEnabled (settings.gateOn);
     if (! (settings == shown))
     {
         for (auto& k : knobs)
@@ -261,18 +297,20 @@ void Body::resized()
 {
     auto area = getLocalBounds();
     const bool expanded = isExpanded();
-    const int heroRow = timeHero.idealHeight();
+    const int heroHeight = heroRow.idealHeight();
     const int smallRow = toneKnob->idealHeight();
     // Every name sits under its control, on one line along the bottom; Tap and Sync, and the groups' captions, above.
     const int captionRow = std::max (layout::captionHeight, helperHeight);
-    const int mainRow = captionRow + std::max (heroRow, smallRow);
+    const int mainRow = captionRow + std::max (heroHeight, smallRow);
     const int advancedRow = expanded ? layout::captionHeight + smallRow + layout::advancedGap : 0;
     // The rows' groups at their natural widths. Tap reaches out left of the Time column, so the heroes' group starts
     // that much in.
-    const int channelsHalf = channels.isVisible() ? std::min (heroWidth - 8, channels.idealWidth()) / 2 + 6 : 0;
-    const int tapReach = std::max (0, std::max (helperOffset, channelsHalf) + helperWidth - heroWidth / 2);
-    const std::vector<int> mainGroups { tapReach + 3 * heroWidth, 3 * layout::controlColumn, 2 * gateColumn };
-    const std::vector<int> advancedGroups { advancedColumn, 3 * advancedColumn + timeChangeWidth, advancedColumn };
+    constexpr int heroColumn = staple::mainPanel::heroColumn;
+    const int channelsHalf = channels.isVisible() ? std::min (heroColumn - 8, channels.idealWidth()) / 2 + 6 : 0;
+    const int tapReach = std::max (0, std::max (helperOffset, channelsHalf) + helperWidth - heroColumn / 2);
+    // The heroes' group follows the HeroRow's width, which grows as the Duck & Gate panel slides open beside Mix.
+    const std::vector<int> mainGroups { tapReach + heroRow.idealWidth(), 3 * layout::controlColumn };
+    const std::vector<int> advancedGroups { advancedColumn, 3 * advancedColumn + timeChangeWidth };
     const auto needed = [] (const std::vector<int>& natural) {
         return std::accumulate (natural.begin(), natural.end(), 0) + static_cast<int> (natural.size() - 1) * layout::groupGap;
     };
@@ -285,16 +323,15 @@ void Body::resized()
     // The visualizer runs on behind the bell, its lower edge dissolving under it.
     area = area.withBottom (ControlSlab::displayBottom (slabBounds));
 
-    // The visualizer, and the Key and Output meters at its right, which stop above the slab's bell.
-    auto meters = area.removeFromRight (2 * layout::meterWidth + layout::gap).withTrimmedBottom (ControlSlab::bell + ControlSlab::underBell);
+    // The visualizer, and the Output meter at its right, which stops above the slab's bell. The key's level shows in the
+    // Gate's fader in the Duck & Gate panel.
+    auto meters = area.removeFromRight (layout::meterWidth).withTrimmedBottom (ControlSlab::bell + ControlSlab::underBell);
     area.removeFromRight (layout::gap);
     const auto placeMeter = [&meters] (juce::Component& meter, juce::Component& label) {
         auto strip = meters.removeFromLeft (layout::meterWidth);
         label.setBounds (strip.removeFromBottom (plugkit::ui::MeterLabel::lineHeight));
         meter.setBounds (strip);
     };
-    placeMeter (key, keyLabel);
-    meters.removeFromLeft (layout::gap);
     placeMeter (output, outputLabel);
     // It knows how much of it the slab covers, and keeps its labels and Field's floor above that.
     picture.setCoveredBottom (ControlSlab::coveredDisplay);
@@ -363,8 +400,6 @@ void Body::resized()
             words.push_back ({ "Time Change", slot.withTop (slot.getY() + lowCutKnob->labelTop()).withHeight (LabelledKnob::labelHeight),
                                Words::Kind::label });
         }
-        caption (groups[2], "Gate");
-        place (groups[2], releaseKnob);
         // A hairline between the advanced row and the main row.
         dividers.push_back (toSlab ({ content.getX(), content.getY() - layout::advancedGap / 2, content.getWidth(), 1 }));
     }
@@ -374,14 +409,12 @@ void Body::resized()
     auto [groups, fit] = spread (mainGroups, y, mainRow);
     const auto w = [fit] (int natural) { return static_cast<int> (std::floor (natural * fit)); };
 
-    // Time, Feedback and Mix, their knobs level with each other and their names on the row's name line.
-    auto heroes = groups[0].withTrimmedLeft (w (tapReach));
-    for (auto* hero : { &timeHero, &feedbackHero, &mixHero })
-        hero->setBounds (heroes.removeFromLeft (w (heroWidth)).withHeight (heroRow).withY (y + mainRow - heroRow));
+    // Time, Feedback and Mix in the HeroRow, their names on the row's name line.
+    heroRow.setBounds (groups[0].withTrimmedLeft (w (tapReach)).withHeight (heroHeight).withY (y + mainRow - heroHeight));
     {
         // Tap and Sync on the caption line over Time, either side of its centre; in Dual the channel switch between
         // them, which moves them out to make room.
-        const auto time = timeHero.getBounds();
+        const auto time = getLocalArea (&heroRow, timeHero.getBounds());
         const int top = y + (captionRow - helperHeight) / 2;
         const int channelsWidth = std::min (time.getWidth() - 8, channels.idealWidth());
         const int offset = channels.isVisible() ? std::max (helperOffset, channelsWidth / 2 + 6) : helperOffset;
@@ -393,12 +426,6 @@ void Body::resized()
     caption (groups[1], "Color");
     for (auto* k : { toneKnob, driveKnob, wowKnob })
         k->setBounds (groups[1].removeFromLeft (w (layout::controlColumn)).withTop (knobTop).withHeight (smallRow));
-    caption (groups[2], "Duck & Gate");
-    for (auto* k : { duckKnob, gateKnob })
-        k->setBounds (groups[2].removeFromLeft (w (gateColumn)).withTop (knobTop).withHeight (smallRow));
-    // The Gate's on switch on the caption line, over the Gate's knob at its right.
-    gateOn.setBounds (juce::Rectangle<int> (gateButtonSize, gateButtonSize)
-                          .withCentre ({ gateKnob->getBounds().getCentreX() + helperOffset, y + captionRow / 2 }));
 
     slab.setDividers (std::move (dividers));
 }

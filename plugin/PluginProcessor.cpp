@@ -81,6 +81,7 @@ const std::vector<FactoryPresetInfo>& factoryPresetInfo()
         { "Drums", "Gated Drums", "Try: send a kick to the sidechain, then drag the Gate line." },
         { "Creative", "Lo-Fi Haze", "Try: Wow, then Freeze." },
         { "Creative", "Runaway", "Try: ride Feedback and turn Time for pitch swoops." },
+        { "Creative", "Shimmer", "Try: Pitch under Advanced, up an octave or a fifth." },
         { "Mix Tools", "Wide Double", "Try: Spread, under Advanced." },
     };
     return info;

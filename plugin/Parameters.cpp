@@ -138,7 +138,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 floatParameter (widthId, "Width", percentRange (ranges::share), defaults.width * percent, withText (1, "%")),
                 floatParameter (feelId, "Feel", linearRange (ranges::feelMs), defaults.feelMs, withText (1, "ms")),
                 floatParameter (spreadId, "Spread", linearRange (ranges::spreadMs), defaults.spreadMs, withText (1, "ms")),
-                choiceParameter (timeChangeId, "Time Change", timeChanges, timeChangeName, defaults.timeChange));
+                choiceParameter (timeChangeId, "Time Change", timeChanges, timeChangeName, defaults.timeChange),
+                // Pitch, in whole semitones.
+                floatParameter (pitchId, "Pitch", juce::NormalisableRange<float> (static_cast<float> (ranges::pitchSemitones.low),
+                                                                                 static_cast<float> (ranges::pitchSemitones.high), 1.0f),
+                                defaults.pitchSemitones, withText (0, "st")),
+                onOff (pitchInLoopId, "Pitch In Loop", defaults.pitchInLoop));
     plugkit::ui::addOutputParameters (layout);
     layout.add (onOff (globalBypassId, "Global Bypass", false));
     return layout;
@@ -168,6 +173,8 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       feel (parameters.getRawParameterValue (feelId)),
       spread (parameters.getRawParameterValue (spreadId)),
       timeChange (parameters.getRawParameterValue (timeChangeId)),
+      pitch (parameters.getRawParameterValue (pitchId)),
+      pitchInLoop (parameters.getRawParameterValue (pitchInLoopId)),
       output (parameters),
       globalBypass (parameters.getRawParameterValue (globalBypassId))
 {
@@ -193,6 +200,8 @@ Settings SettingsReader::read() const
              .driveDb = static_cast<double> (drive->load()),
              .wow = shareOf (wow),
              .diffuse = shareOf (diffuse),
+             .pitchSemitones = static_cast<double> (pitch->load()),
+             .pitchInLoop = isOn (pitchInLoop),
              // Off at the bottom of Low Cut's range and the top of Tone's.
              .lowCutHz = lowCutHz <= ranges::lowCutHz.low ? 0.0 : lowCutHz,
              .toneHz = toneHz >= ranges::toneHz.high ? 0.0 : toneHz,

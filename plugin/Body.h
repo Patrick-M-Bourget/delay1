@@ -97,6 +97,7 @@ public:
     staple::IconButton& tapButton() { return tap; }
     PillButton& freezeButton() { return freeze; }
     staple::IconButton& gateButton() { return gateOn; }
+    staple::IconButton& pitchLoopButton() { return pitchLoop; }
 
     // delay1's own columns, beside Staple's layout tokens (tokens::layout's controlColumn, groupGap, advancedGap and
     // captionHeight): an advanced knob's and Time Change's; the height of the channel switch on the caption line over
@@ -130,7 +131,9 @@ private:
     staple::IconButton tap { "Tap", staple::Icon::tap };
     PillButton freeze { "Freeze", staple::tokens::colour::freeze };
     staple::IconButton gateOn { "Gate", staple::Icon::power };
-    std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, gateAttachment;
+    // Pitch In Loop, an icon above the Pitch knob: lit, each pass shifts again; off, only the echoes heard.
+    staple::IconButton pitchLoop { "Pitch In Loop", staple::Icon::restart };
+    std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, gateAttachment, pitchLoopAttachment;
     staple::HeroRow heroRow;
     staple::SlideOutPanel duckGate;
     staple::ChoiceChip keyChip;
@@ -141,7 +144,7 @@ private:
     SegmentedSwitch timeChange;
     std::vector<std::unique_ptr<LabelledKnob>> knobs;
     LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr, *diffuseKnob = nullptr;
-    LabelledKnob* feelKnob = nullptr;
+    LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr;
     std::unique_ptr<staple::ParameterRing> spreadRing, widthRing, lowCutRing;
 
     // The words the body draws over the slab, each in its area: a group caption (Staple's caption font in curveMain),

@@ -23,6 +23,8 @@ juce::String readoutText (const juce::String& id, double plain)
         return text::signedDb (plain, { .plus = false });
     if (id == ids::gateThresholdId)
         return text::signedDb (plain);
+    if (id == ids::pitchId)
+        return text::semitones (juce::roundToInt (plain));
     if (id == ids::feelId)
         return text::signedTime (plain);
     if (id == ids::noteLeftId || id == ids::noteRightId)

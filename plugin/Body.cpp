@@ -68,6 +68,13 @@ Body::Body (PluginProcessor& p)
     diffuseKnob = &addKnob (ids::diffuseId, "Diffuse", "Smears each repeat a little more, from crisp echoes to a wash.");
     feelKnob = &addKnob (ids::feelId, "Feel", "Pushes the echoes ahead of the beat or drags them behind.");
     feelKnob->knob().setBipolar (true);
+    pitchKnob = &addKnob (ids::pitchId, "Pitch", "Shifts the repeats up or down, in semitones.");
+    pitchKnob->knob().setBipolar (true);
+    addChildComponent (pitchLoop);
+    pitchLoop.setClickingTogglesState (true);
+    pitchLoop.setTitle ("Pitch In Loop");
+    staple::setHelp (pitchLoop, "In the loop, each repeat shifts again, for a shimmer; off, every echo is shifted once.", "Pitch In Loop");
+    pitchLoopAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::pitchInLoopId), pitchLoop);
 
     // The multi-function knobs: Spread on Time's ring, Width on Mix's, Low Cut on Tone's, each read as its readout says.
     using Fill = staple::ParameterRing::Fill;
@@ -168,7 +175,8 @@ Body::Body (PluginProcessor& p)
                                 static_cast<juce::Component*> (toneKnob), static_cast<juce::Component*> (lowCutRing.get()),
                                 static_cast<juce::Component*> (driveKnob), static_cast<juce::Component*> (wowKnob),
                                 static_cast<juce::Component*> (diffuseKnob),
-                                static_cast<juce::Component*> (feelKnob), static_cast<juce::Component*> (&timeChange) })
+                                static_cast<juce::Component*> (feelKnob), static_cast<juce::Component*> (&timeChange),
+                                static_cast<juce::Component*> (&pitchLoop), static_cast<juce::Component*> (pitchKnob) })
         c->setExplicitFocusOrder (++order);
 
     picture.onViewPicked = [this] (int choice) { setView (choice == 1 ? PluginProcessor::View::field : PluginProcessor::View::trail); };
@@ -239,6 +247,8 @@ void Body::setExpanded (bool expanded)
     processor.setExpandedView (expanded);
     shownExpanded = expanded;
     feelKnob->setVisible (expanded);
+    pitchKnob->setVisible (expanded);
+    pitchLoop.setVisible (expanded);
     timeChange.setVisible (expanded);
     resized();
     repaint();
@@ -339,7 +349,7 @@ void Body::resized()
     // The rows' groups at their natural widths. The heroes' group follows the HeroRow's width, which grows as the Duck &
     // Gate panel slides open beside Mix.
     const std::vector<int> mainGroups { heroRow.idealWidth(), 4 * layout::controlColumn };
-    const std::vector<int> advancedGroups { advancedColumn + timeChangeWidth };
+    const std::vector<int> advancedGroups { advancedColumn + timeChangeWidth, advancedColumn };
     const auto needed = [] (const std::vector<int>& natural) {
         return std::accumulate (natural.begin(), natural.end(), 0) + static_cast<int> (natural.size() - 1) * layout::groupGap;
     };
@@ -422,6 +432,14 @@ void Body::resized()
             timeChange.setBounds (juce::Rectangle<int> (switchWidth, SegmentedSwitch::height).withCentre ({ slot.getCentreX(), face }));
             words.push_back ({ "Time Change", slot.withTop (slot.getY() + feelKnob->labelTop()).withHeight (LabelledKnob::labelHeight),
                                Words::Kind::label });
+        }
+        // Pitch, its In Loop icon on the caption line, over the knob's right.
+        caption (groups[1], "Pitch");
+        pitchKnob->setBounds (groups[1].withTop (y + layout::captionHeight).withHeight (advancedKnobRow));
+        {
+            const int icon = layout::captionHeight;
+            const auto knob = getLocalArea (&pitchKnob->knob(), pitchKnob->knob().getLocalBounds());
+            pitchLoop.setBounds (knob.getRight() - icon, y, icon, icon);
         }
         // A hairline between the advanced row and the main row.
         dividers.push_back (toSlab ({ content.getX(), content.getY() - layout::advancedGap / 2, content.getWidth(), 1 }));

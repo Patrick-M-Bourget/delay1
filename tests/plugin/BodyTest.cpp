@@ -148,6 +148,8 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     CHECK (helpOf (body.labelledKnob (ids::driveId).knob()) == "Adds grit to the echoes.");
     CHECK (helpOf (body.labelledKnob (ids::wowId).knob()) == "Adds tape wobble to the echoes.");
     CHECK (helpOf (body.labelledKnob (ids::diffuseId).knob()) == "Smears each repeat a little more, from crisp echoes to a wash.");
+    CHECK (helpOf (body.labelledKnob (ids::pitchId).knob()) == "Shifts the repeats up or down, in semitones.");
+    CHECK (helpOf (body.pitchLoopButton()).startsWith ("In the loop, each repeat shifts again"));
     auto& panel = body.duckGatePanel();
     CHECK (helpOf (panel.firstKnob()).endsWith ("Listens to the Key."));
     CHECK (helpOf (panel.threshold()).startsWith ("Stops the echoes when the key falls under this."));
@@ -583,6 +585,30 @@ TEST_CASE ("Spread is greyed outside Single, and its help says where it works")
     CHECK (spread.ringValue() == "10 ms");
 }
 
+TEST_CASE ("Pitch in the advanced row: its knob, and In Loop as an icon above it")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    CHECK_FALSE (body.labelledKnob (ids::pitchId).isShowing());
+    CHECK_FALSE (body.pitchLoopButton().isShowing());
+    body.setExpanded (true);
+    host.settle();
+    auto& pitch = body.labelledKnob (ids::pitchId);
+    auto& loop = body.pitchLoopButton();
+    CHECK (pitch.isShowing());
+    CHECK (loop.isShowing());
+    CHECK (delay1::readoutText (ids::pitchId, -12.0) == plugkit::ui::valueText::semitones (-12));
+    // Above the knob's face, inside the slab, and lit by default (in the loop).
+    const auto knob = body.getLocalArea (&pitch.knob(), pitch.knob().getLocalBounds());
+    const auto icon = body.getLocalArea (&loop, loop.getLocalBounds());
+    CHECK (icon.getBottom() <= knob.getY());
+    CHECK (body.controlSlab().getBounds().contains (icon));
+    CHECK (loop.getToggleState());
+    click (loop);
+    CHECK (host.value (ids::pitchInLoopId) < 0.5f);
+}
+
 TEST_CASE ("Duck & Gate slides out beside Mix: the Gate's fader over the key's level, its switch, Key, Duck and Release; the opener lights while it is at work")
 {
     Editor host;
@@ -1010,7 +1036,7 @@ TEST_CASE ("The main row has no group captions, as eq1's panel has none; the adv
     CHECK (body.captions().isEmpty());
     body.setExpanded (true);
     host.settle();
-    CHECK (body.captions() == juce::StringArray { "Motion" });
+    CHECK (body.captions() == juce::StringArray { "Motion", "Pitch" });
     // Tone, Drive, Wow and Diffuse still show, each with its hint, divided from the heroes by one hairline.
     for (const auto* id : { ids::toneId, ids::driveId, ids::wowId, ids::diffuseId })
     {

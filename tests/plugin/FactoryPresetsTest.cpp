@@ -98,6 +98,7 @@ TEST_CASE ("Default and twelve Factory Presets in six groups by job are bundled,
                                    "Factory/Drums: Gated Drums",
                                    "Factory/Creative: Lo-Fi Haze",
                                    "Factory/Creative: Runaway",
+                                   "Factory/Creative: Shimmer",
                                    "Factory/Mix Tools: Wide Double" }));
 
     // The browser's folders: Factory, then the six groups in that order, then User.
@@ -117,7 +118,7 @@ TEST_CASE ("Every Factory Preset loads each parameter it holds exactly, and the 
     host::TemporaryProcessor processor;
     auto& session = processor.session();
     const auto factory = session.presetLibrary().factoryPresets();
-    REQUIRE (factory.size() == 13);
+    REQUIRE (factory.size() == 14);
     for (const auto& preset : factory)
     {
         CAPTURE (preset.name);
@@ -180,6 +181,7 @@ TEST_CASE ("Each Factory Preset sets the spec's Style, Stereo mode and time, and
         { "Gated Drums", { S::clean, M::single, "1/16" } },
         { "Lo-Fi Haze", { S::loFi, M::pingPong, "1/4 dotted" } },
         { "Runaway", { S::tape, M::single, "1/8" } },
+        { "Shimmer", { S::clean, M::pingPong, "1/4" } },
         { "Wide Double", { S::clean, M::single, "25" } },
     };
     int checked = 0;
@@ -213,9 +215,9 @@ TEST_CASE ("Each Factory Preset sets the spec's Style, Stereo mode and time, and
             diffused.add (preset.name);
         ++checked;
     }
-    CHECK (checked == 12);
+    CHECK (checked == 13);
     // Two wash with Diffuse.
-    CHECK (diffused == juce::StringArray { "Ambient Wash", "Lo-Fi Haze" });
+    CHECK (diffused == juce::StringArray { "Ambient Wash", "Lo-Fi Haze", "Shimmer" });
 }
 
 TEST_CASE ("Every Factory Preset plays: echoes come back, finite and bounded, even Runaway")

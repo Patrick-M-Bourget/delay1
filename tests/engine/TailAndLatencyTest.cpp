@@ -73,8 +73,9 @@ TEST_CASE ("The repeats fall below -60 dB within the Engine's tail once the inpu
     const bool bypassed = GENERATE (false, true);
     const auto style = GENERATE (delay1::Style::clean, delay1::Style::tape, delay1::Style::analog, delay1::Style::loFi);
     const double diffuse = GENERATE (0.0, 1.0);
+    const double pitch = GENERATE (0.0, 12.0);
     const delay1::Settings settings { .style = style, .sync = false, .timeLeftMs = 120.0, .feedback = 0.6, .mix = 1.0,
-                                      .wow = 1.0, .diffuse = diffuse, .output = { .gainDb = 6.0 }, .globalBypass = bypassed };
+                                      .wow = 1.0, .diffuse = diffuse, .pitchSemitones = pitch, .output = { .gainDb = 6.0 }, .globalBypass = bypassed };
     // Into the repeats first, then Global Bypass halfway through the input: what is already in them rings out.
     auto playing = settings;
     playing.globalBypass = false;
@@ -142,5 +143,10 @@ TEST_CASE ("The Engine has no latency at any setting or sample rate")
     const double sampleRate = GENERATE (44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0);
     for (const bool bypassed : { false, true })
         for (const auto style : delay1::styles)
-            CHECK (delay1::Engine::latencySamplesFor ({ .style = style, .globalBypass = bypassed }, sampleRate) == 0);
+            for (const double pitch : { 0.0, -12.0, 7.0 })
+                for (const bool inLoop : { true, false })
+                    CHECK (delay1::Engine::latencySamplesFor ({ .style = style, .pitchSemitones = pitch, .pitchInLoop = inLoop,
+                                                                .globalBypass = bypassed },
+                                                              sampleRate)
+                           == 0);
 }

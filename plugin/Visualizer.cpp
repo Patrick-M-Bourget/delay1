@@ -368,7 +368,7 @@ void Visualizer::paintEcho (juce::Graphics& g, juce::Rectangle<float> shape, juc
             fill (shape);
             break;
         case Style::tape:
-            // A faint smear around it, centred: no offset shadow (the calming pass, #18).
+            // A faint smear around it, centred: no offset shadow, so the bar reads as one shape.
             g.setColour (c.withMultipliedAlpha (0.12f));
             fill (shape.expanded (2.0f, 1.0f));
             g.setColour (c);

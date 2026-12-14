@@ -44,7 +44,7 @@ TEST_CASE ("The host parameters are the spec's, under IDs that never change")
                                             "time_left", "time_right", "feedback",   "mix",            "drive",
                                             "wow",      "diffuse",    "low_cut",    "tone",       "duck",           "gate",
                                             "gate_threshold", "gate_release", "key_source", "width",      "cross",      "start_side",
-                                            "feel",     "spread",     "time_change", "pitch", "pitch_in_loop", "output_gain",   "global_bypass",
+                                            "feel",     "spread",     "time_change", "pitch", "pitch_in_loop", "pitch_mirror", "output_gain",   "global_bypass",
                                             // The Output section's, plugkit's and eq1's.
                                             "auto_gain", "output_pan", "pan_mode", "phase_invert",
                                             // Taps: on, Count, and each tap's Time, Level and Pan.
@@ -95,6 +95,7 @@ TEST_CASE ("A new instance holds the Engine's default Settings")
     CHECK (held.timeChange == defaults.timeChange);
     CHECK (near (held.pitchSemitones, defaults.pitchSemitones));
     CHECK (held.pitchInLoop == defaults.pitchInLoop);
+    CHECK (held.pitchMirror == defaults.pitchMirror);
     CHECK (held.taps == defaults.taps);
     CHECK (held.tapCount == defaults.tapCount);
     for (std::size_t i = 0; i < defaults.tapList.size(); ++i)

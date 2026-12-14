@@ -140,6 +140,12 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     host.set (delay1::parameters::pitchInLoopId, 0.0f);
     playHits (host, 0.8);
     shot (host, "pitch-out-of-loop");
+    // Mirror on: the right side shifts down a fifth.
+    host.set (delay1::parameters::pitchInLoopId, 1.0f);
+    host.set (delay1::parameters::pitchMirrorId, 1.0f);
+    playHits (host, 0.8);
+    shot (host, "pitch-mirror");
+    host.set (delay1::parameters::pitchMirrorId, 0.0f);
     host.set (delay1::parameters::pitchId, 0.0f);
     host.set (delay1::parameters::pitchInLoopId, 1.0f);
     body.setExpanded (false);

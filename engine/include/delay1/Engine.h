@@ -156,6 +156,8 @@ private:
     void loopChain (std::array<double, maxChannels>& toStage, const std::array<double, maxChannels>& wowSamples);
     // Stops the loop chain: clears it and puts its Diffuser and Pitch where they start next time.
     void stopLoopChain();
+    // Each channel's shift in semitones: Pitch, and on Right its opposite while Pitch Mirror is on.
+    double pitchSemitonesFor (int channel) const { return current.pitchMirror && channel == 1 ? -current.pitchSemitones : current.pitchSemitones; }
     // Pitch out of the loop: the echoes heard moved toward a shifted read, as early as the shifter is late.
     void pitchHeard (std::array<float, maxChannels>& echoes, const std::array<double, maxChannels>& wowSamples);
     // Whether the settings want the loop chain, and Pitch in it or on the echoes heard.
@@ -189,7 +191,8 @@ private:
     bool lowCutOn = false, toneOn = false, saturationOn = false;
     plugkit::Diffuser diffuser;                             // Diffuse, in the loop chain
     std::array<double, maxChannels> diffuserDelay {};       // each channel's Diffuser delay, in samples
-    plugkit::PitchShifter loopPitch, heardPitch;            // Pitch, in the loop chain or on the echoes heard
+    // Pitch, in the loop chain or on the echoes heard: a shifter a channel, so Pitch Mirror can turn Right's the other way.
+    std::array<plugkit::PitchShifter, maxChannels> loopPitch, heardPitch;
     plugkit::Smoother loopPitchShare;                       // Pitch's share in the loop chain
     double pitchDelay = 0.0;                                // the shifter's delay, its heads' average, in samples
     plugkit::TapSet tapSet;

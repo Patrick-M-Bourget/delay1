@@ -642,6 +642,20 @@ TEST_CASE ("Pitch in the advanced row: its knob, and In Loop as an icon above it
     CHECK (loop.getToggleState());
     click (loop);
     CHECK (host.value (ids::pitchInLoopId) < 0.5f);
+    // Mirror left of In Loop on the same line, off by default, and named in the help strip.
+    auto& mirror = body.pitchMirrorButton();
+    CHECK (mirror.isShowing());
+    const auto mirrorIcon = body.getLocalArea (&mirror, mirror.getLocalBounds());
+    CHECK (mirrorIcon.getY() == icon.getY());
+    CHECK (mirrorIcon.getRight() < icon.getX());
+    CHECK (body.controlSlab().getBounds().contains (mirrorIcon));
+    CHECK (staple::helpAt (&mirror, &body).text.startsWith ("The right side shifts the other way"));
+    CHECK_FALSE (mirror.getToggleState());
+    click (mirror);
+    CHECK (host.value (ids::pitchMirrorId) > 0.5f);
+    // Closed with the advanced row.
+    body.setExpanded (false);
+    CHECK_FALSE (mirror.isShowing());
 }
 
 TEST_CASE ("Cross on Feedback's ring and Start Side in the advanced row work in Ping-Pong, greyed otherwise")

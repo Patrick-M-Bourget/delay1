@@ -79,8 +79,9 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
         diffuserDelay[ch] = sum;
     }
     // The shifter's heads read 1 sample to a window behind, half a window on average.
-    for (auto* shifter : { &loopPitch, &heardPitch })
-        shifter->prepare (sampleRate, channels);
+    for (auto* shifters : { &loopPitch, &heardPitch })
+        for (auto& shifter : *shifters)
+            shifter.prepare (sampleRate, 1);
     pitchDelay = 1.0 + 0.5 * plugkit::PitchShifter::defaultWindowSeconds * sampleRate;
     loopPitchShare.configure (timeConstant, 1.0e-6);
     for (auto* fade : { &loopFade, &heardFade })
@@ -91,7 +92,8 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
         fade->runout = fade->warmup = 0;
     }
     stopLoopChain();
-    heardPitch.reset();
+    for (auto& shifter : heardPitch)
+        shifter.reset();
     tapSet.prepare (sampleRate);
     tapsRunout = 0;
     freeze.prepare (sampleRate);
@@ -229,8 +231,9 @@ void Engine::apply (bool snap)
     const int runoutSamples = static_cast<int> (std::ceil (insertRunoutSeconds * sampleRate));
     diffuser.setDiffusion (std::max (current.diffuse, leastDiffusion));
     if (current.pitchSemitones != 0.0)
-        for (auto* shifter : { &loopPitch, &heardPitch })
-            shifter->setSemitones (current.pitchSemitones);
+        for (auto* shifters : { &loopPitch, &heardPitch })
+            for (int ch = 0; ch < maxChannels; ++ch)
+                (*shifters)[static_cast<std::size_t> (ch)].setSemitones (pitchSemitonesFor (ch));
     glideTo (loopPitchShare, pitchInLoopWanted() ? 1.0 : 0.0);
     loopFade.want (loopChainWanted(), static_cast<int> (std::ceil (std::max (diffuserDelay[0], diffuserDelay[1]))) + window + 2,
                    runoutSamples, snap);
@@ -238,12 +241,14 @@ void Engine::apply (bool snap)
     if (snap)
     {
         diffuser.snap();
-        for (auto* shifter : { &loopPitch, &heardPitch })
-            shifter->snap();
+        for (auto* shifters : { &loopPitch, &heardPitch })
+            for (auto& shifter : *shifters)
+                shifter.snap();
         if (! loopFade.running())
             stopLoopChain();
         if (! heardFade.running())
-            heardPitch.reset();
+            for (auto& shifter : heardPitch)
+                shifter.reset();
     }
 
     // Taps: set each block, their glides taking them there; turned off, they fade out (TapSet's level glide) over the
@@ -337,8 +342,11 @@ void Engine::stopLoopChain()
     diffuser.setDiffusion (std::max (current.diffuse, leastDiffusion));
     diffuser.snap();
     diffuser.reset();
-    loopPitch.snap();
-    loopPitch.reset();
+    for (auto& shifter : loopPitch)
+    {
+        shifter.snap();
+        shifter.reset();
+    }
     loopPitchShare.reset (pitchInLoopWanted() ? 1.0 : 0.0);
 }
 
@@ -349,7 +357,8 @@ void Engine::loopChain (std::array<double, maxChannels>& toStage, const std::arr
     std::array<float, maxChannels> shifted {}, chain {};
     for (int ch = 0; ch < channels; ++ch)
         shifted[static_cast<std::size_t> (ch)] = readEcho (ch, wowSamples[static_cast<std::size_t> (ch)] - diffuserDelay[static_cast<std::size_t> (ch)] - pitchDelay);
-    loopPitch.processFrame (shifted.data());
+    for (int ch = 0; ch < channels; ++ch)
+        loopPitch[static_cast<std::size_t> (ch)].processFrame (&shifted[static_cast<std::size_t> (ch)]);
     const double pitchShare = loopPitchShare.next();
     std::array<float*, maxChannels> pointers {};
     for (int ch = 0; ch < channels; ++ch)
@@ -377,7 +386,8 @@ void Engine::pitchHeard (std::array<float, maxChannels>& echoes, const std::arra
     std::array<float, maxChannels> shifted {};
     for (int ch = 0; ch < channels; ++ch)
         shifted[static_cast<std::size_t> (ch)] = readEcho (ch, wowSamples[static_cast<std::size_t> (ch)] - pitchDelay);
-    heardPitch.processFrame (shifted.data());
+    for (int ch = 0; ch < channels; ++ch)
+        heardPitch[static_cast<std::size_t> (ch)].processFrame (&shifted[static_cast<std::size_t> (ch)]);
     bool stopped = false;
     const double share = heardFade.next (stopped);
     for (int ch = 0; ch < channels; ++ch)
@@ -386,7 +396,8 @@ void Engine::pitchHeard (std::array<float, maxChannels>& echoes, const std::arra
         echoes[c] = static_cast<float> (static_cast<double> (echoes[c]) + share * (static_cast<double> (shifted[c]) - static_cast<double> (echoes[c])));
     }
     if (stopped)
-        heardPitch.reset();
+        for (auto& shifter : heardPitch)
+            shifter.reset();
 }
 
 void Engine::readTaps (std::array<float, maxChannels>& tapped)

@@ -78,6 +78,12 @@ Body::Body (PluginProcessor& p)
     pitchLoop.setTitle ("Pitch In Loop");
     staple::setHelp (pitchLoop, "In the loop, each repeat shifts again, for a shimmer; off, every echo is shifted once.", "Pitch In Loop");
     pitchLoopAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::pitchInLoopId), pitchLoop);
+    addChildComponent (pitchMirror);
+    pitchMirror.setClickingTogglesState (true);
+    pitchMirror.setTitle ("Pitch Mirror");
+    staple::setHelp (pitchMirror, "The right side shifts the other way: a small shift widens like a chorus, and in the loop the sides climb and fall apart.",
+                     "Pitch Mirror");
+    pitchMirrorAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::pitchMirrorId), pitchMirror);
 
     // The multi-function knobs: Spread on Time's ring, Cross on Feedback's, Width on Mix's, Low Cut on Tone's, each read
     // as its readout says.
@@ -190,7 +196,8 @@ Body::Body (PluginProcessor& p)
                                 static_cast<juce::Component*> (driveKnob), static_cast<juce::Component*> (wowKnob),
                                 static_cast<juce::Component*> (diffuseKnob),
                                 static_cast<juce::Component*> (feelKnob), static_cast<juce::Component*> (&timeChange),
-                                static_cast<juce::Component*> (&startSide), static_cast<juce::Component*> (&pitchLoop),
+                                static_cast<juce::Component*> (&startSide), static_cast<juce::Component*> (&pitchMirror),
+                                static_cast<juce::Component*> (&pitchLoop),
                                 static_cast<juce::Component*> (pitchKnob) })
         c->setExplicitFocusOrder (++order);
 
@@ -280,6 +287,7 @@ void Body::setExpanded (bool expanded)
     feelKnob->setVisible (expanded);
     pitchKnob->setVisible (expanded);
     pitchLoop.setVisible (expanded);
+    pitchMirror.setVisible (expanded);
     timeChange.setVisible (expanded);
     startSide.setVisible (expanded);
     resized();
@@ -476,13 +484,14 @@ void Body::resized()
         };
         placeSwitch (timeChange, timeChangeWidth, "Time Change");
         placeSwitch (startSide, startSideWidth, "Start");
-        // Pitch, its In Loop icon on the caption line, over the knob's right.
+        // Pitch, its Mirror and In Loop icons on the caption line, over the knob's right.
         caption (groups[1], "Pitch");
         pitchKnob->setBounds (groups[1].withTop (y + layout::captionHeight).withHeight (advancedKnobRow));
         {
             const int icon = layout::captionHeight;
             const auto knob = getLocalArea (&pitchKnob->knob(), pitchKnob->knob().getLocalBounds());
             pitchLoop.setBounds (knob.getRight() - icon, y, icon, icon);
+            pitchMirror.setBounds (knob.getRight() - 2 * icon - 4, y, icon, icon);
         }
         // A hairline between the advanced row and the main row.
         dividers.push_back (toSlab ({ content.getX(), content.getY() - layout::advancedGap / 2, content.getWidth(), 1 }));

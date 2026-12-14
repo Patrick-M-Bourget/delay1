@@ -100,6 +100,7 @@ public:
     PillButton& tapsPill() { return tapsButton; }
     staple::IconButton& gateButton() { return gateOn; }
     staple::IconButton& pitchLoopButton() { return pitchLoop; }
+    staple::IconButton& pitchMirrorButton() { return pitchMirror; }
     SegmentedSwitch& startSideSwitch() { return startSide; }
 
     // delay1's own columns, beside Staple's layout tokens (tokens::layout's controlColumn, groupGap, advancedGap and
@@ -139,7 +140,9 @@ private:
     staple::IconButton gateOn { "Gate", staple::Icon::power };
     // Pitch In Loop, an icon above the Pitch knob: lit, each pass shifts again; off, only the echoes heard.
     staple::IconButton pitchLoop { "Pitch In Loop", staple::Icon::restart };
-    std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, gateAttachment, pitchLoopAttachment;
+    // Pitch Mirror, an icon left of In Loop: lit, Right shifts the other way.
+    staple::IconButton pitchMirror { "Pitch Mirror", staple::Icon::mirror };
+    std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, gateAttachment, pitchLoopAttachment, pitchMirrorAttachment;
     staple::HeroRow heroRow;
     staple::SlideOutPanel duckGate;
     staple::ChoiceChip keyChip;

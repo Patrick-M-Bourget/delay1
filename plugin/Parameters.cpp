@@ -150,7 +150,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 floatParameter (pitchId, "Pitch", juce::NormalisableRange<float> (static_cast<float> (ranges::pitchSemitones.low),
                                                                                  static_cast<float> (ranges::pitchSemitones.high), 1.0f),
                                 defaults.pitchSemitones, withText (0, "st")),
-                onOff (pitchInLoopId, "Pitch In Loop", defaults.pitchInLoop));
+                onOff (pitchInLoopId, "Pitch In Loop", defaults.pitchInLoop),
+                onOff (pitchMirrorId, "Pitch Mirror", defaults.pitchMirror));
     // Taps: as plugkit's TapLane reads them, Time in percent of Time, Level in dB, Pan as L, C or R.
     layout.add (onOff (tapsId, "Taps", defaults.taps),
                 std::make_unique<juce::AudioParameterInt> (juce::ParameterID { tapCountId, 1 }, "Tap Count", 0, plugkit::maxTaps, defaults.tapCount));
@@ -218,6 +219,7 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       timeChange (parameters.getRawParameterValue (timeChangeId)),
       pitch (parameters.getRawParameterValue (pitchId)),
       pitchInLoop (parameters.getRawParameterValue (pitchInLoopId)),
+      pitchMirror (parameters.getRawParameterValue (pitchMirrorId)),
       taps (parameters.getRawParameterValue (tapsId)),
       tapCount (parameters.getRawParameterValue (tapCountId)),
       output (parameters),
@@ -257,6 +259,7 @@ Settings SettingsReader::read() const
              .diffuse = shareOf (diffuse),
              .pitchSemitones = static_cast<double> (pitch->load()),
              .pitchInLoop = isOn (pitchInLoop),
+             .pitchMirror = isOn (pitchMirror),
              .taps = isOn (taps),
              .tapCount = std::clamp (indexOf (tapCount), 0, plugkit::maxTaps),
              .tapList = tapList,

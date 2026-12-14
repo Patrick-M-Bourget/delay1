@@ -385,12 +385,14 @@ double energyCentre (const std::vector<float>& samples, std::size_t from, std::s
     return sum > 0.0 ? weighted / sum : 0.0;
 }
 
-// A 440 Hz burst, 80 ms long, at 48 kHz, through plain (300 ms, 50%) with Pitch at semitones, in the loop or out.
-Channels pitched (double semitones, bool inLoop)
+// A 440 Hz burst, 80 ms long, at 48 kHz, through plain (300 ms, 50%) with Pitch at semitones, in the loop or out, and
+// with Pitch Mirror on or off.
+Channels pitched (double semitones, bool inLoop, bool mirror = false)
 {
     auto settings = plain (300.0, 0.5);
     settings.pitchSemitones = semitones;
     settings.pitchInLoop = inLoop;
+    settings.pitchMirror = mirror;
     delay1::Engine engine;
     engine.setSettings (settings);
     engine.prepare (48000.0, 512, 2);
@@ -426,6 +428,31 @@ TEST_CASE ("Pitch in the loop shifts each repeat again; out of it, every echo he
         CHECK (std::abs (energyCentre (outOfLoop[0], a, b) - centre) < 240.0);
         CHECK (std::abs (energyCentre (inLoop[0], a, b) - centre) < 240.0);
     }
+}
+
+TEST_CASE ("Pitch Mirror shifts Right the other way, in the loop and out; off, both sides shift alike")
+{
+    constexpr std::size_t delay = 14400; // 300 ms
+    const auto windowOf = [] (std::size_t repeat) { return std::pair { repeat * delay + 960, repeat * delay + 2880 }; };
+    const auto alike = pitched (12.0, true);
+    const auto inLoop = pitched (12.0, true, true);
+    const auto outOfLoop = pitched (12.0, false, true);
+    for (std::size_t repeat = 1; repeat <= 2; ++repeat)
+    {
+        CAPTURE (repeat);
+        const auto [from, to] = windowOf (repeat);
+        // Off: Right as Left.
+        CHECK (std::abs (pitchOf (alike[1], from, to, 48000.0) - (repeat == 1 ? 440.0 : 880.0)) < 10.0);
+        // In the loop: Left climbs an octave a pass, Right falls one.
+        CHECK (std::abs (pitchOf (inLoop[0], from, to, 48000.0) - (repeat == 1 ? 440.0 : 880.0)) < 10.0);
+        CHECK (std::abs (pitchOf (inLoop[1], from, to, 48000.0) - (repeat == 1 ? 440.0 : 220.0)) < 5.0);
+        // Out of it: every echo heard on Left an octave up, on Right an octave down (read through the heads' crossfade,
+        // which pulls this short window's estimate a few Hz off, well short of the 13 Hz to the next semitone).
+        CHECK (std::abs (pitchOf (outOfLoop[0], from, to, 48000.0) - 880.0) < 10.0);
+        CHECK (std::abs (pitchOf (outOfLoop[1], from, to, 48000.0) - 220.0) < 8.0);
+    }
+    // Left is the same with Mirror on or off.
+    CHECK (inLoop[0] == alike[0]);
 }
 
 TEST_CASE ("Pitch at 0 semitones is skipped once it has faded out: the loop plays bit for bit as without it")

@@ -545,7 +545,7 @@ TEST_CASE ("Spread is greyed outside Single, and its help says where it works")
     CHECK (spread.valueText() == "10 ms");
 }
 
-TEST_CASE ("Duck & Gate slides out beside Mix: the Gate's fader over the key's level, its switch, Key, Duck and Release; the » lights while it is at work")
+TEST_CASE ("Duck & Gate slides out beside Mix: the Gate's fader over the key's level, its switch, Key, Duck and Release; the opener lights while it is at work")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -665,7 +665,7 @@ TEST_CASE ("The Gate's fader shows the key's level, and its threshold and releas
     CHECK (panel.threshold().levelShown() < 0.0);
 }
 
-TEST_CASE ("Tab reaches Mix's » after Mix, and the open panel's controls after it")
+TEST_CASE ("Tab reaches Mix's opener after Mix, and the open panel's controls after it")
 {
     Editor host;
     auto& body = bodyOf (host);

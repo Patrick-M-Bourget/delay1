@@ -72,8 +72,9 @@ TEST_CASE ("The repeats fall below -60 dB within the Engine's tail once the inpu
     const double sampleRate = GENERATE (44100.0, 48000.0, 96000.0, 192000.0);
     const bool bypassed = GENERATE (false, true);
     const auto style = GENERATE (delay1::Style::clean, delay1::Style::tape, delay1::Style::analog, delay1::Style::loFi);
+    const double diffuse = GENERATE (0.0, 1.0);
     const delay1::Settings settings { .style = style, .sync = false, .timeLeftMs = 120.0, .feedback = 0.6, .mix = 1.0,
-                                      .wow = 1.0, .output = { .gainDb = 6.0 }, .globalBypass = bypassed };
+                                      .wow = 1.0, .diffuse = diffuse, .output = { .gainDb = 6.0 }, .globalBypass = bypassed };
     // Into the repeats first, then Global Bypass halfway through the input: what is already in them rings out.
     auto playing = settings;
     playing.globalBypass = false;
@@ -128,6 +129,12 @@ TEST_CASE ("The tail is the longest delay plus the time the repeats take to fall
     CHECK (Engine::tailSecondsFor ({ .feedback = 2.0 }) == delay1::longestTailSeconds);
     CHECK (Engine::tailSecondsFor ({ .feedback = 0.1, .freeze = true }) == delay1::longestTailSeconds);
     CHECK (Engine::tailSecondsFor ({ .sync = false, .timeLeftMs = 4000.0, .feedback = 0.99 }) == delay1::longestTailSeconds);
+    // Diffuse adds the Diffuser's own ring to each pass: more the further it is up, nothing at 0.
+    const auto withDiffuse = [] (double diffuse)
+    { return Engine::tailSecondsFor ({ .sync = false, .timeLeftMs = 500.0, .feedback = 0.5, .diffuse = diffuse }); };
+    CHECK (withDiffuse (0.0) == Engine::tailSecondsFor ({ .sync = false, .timeLeftMs = 500.0, .feedback = 0.5 }));
+    CHECK (withDiffuse (0.3) > withDiffuse (0.0));
+    CHECK (withDiffuse (1.0) > withDiffuse (0.3));
 }
 
 TEST_CASE ("The Engine has no latency at any setting or sample rate")

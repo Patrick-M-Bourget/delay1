@@ -67,6 +67,7 @@ Body::Body (PluginProcessor& p)
     toneKnob = &addKnob (ids::toneId, "Tone", "Darker to brighter echoes.");
     driveKnob = &addKnob (ids::driveId, "Drive", "Adds grit to the echoes.");
     wowKnob = &addKnob (ids::wowId, "Wow", "Adds tape wobble to the echoes.");
+    diffuseKnob = &addKnob (ids::diffuseId, "Diffuse", "Smears each repeat a little more, from crisp echoes to a wash.");
     feelKnob = &addKnob (ids::feelId, "Feel", "Pushes the echoes ahead of the beat or drags them behind.");
     feelKnob->knob().setBipolar (true);
 
@@ -173,6 +174,7 @@ Body::Body (PluginProcessor& p)
                                 static_cast<juce::Component*> (&channels), static_cast<juce::Component*> (&heroRow),
                                 static_cast<juce::Component*> (toneKnob), static_cast<juce::Component*> (lowCutRing.get()),
                                 static_cast<juce::Component*> (driveKnob), static_cast<juce::Component*> (wowKnob),
+                                static_cast<juce::Component*> (diffuseKnob),
                                 static_cast<juce::Component*> (feelKnob), static_cast<juce::Component*> (&timeChange),
                                 static_cast<juce::Component*> (&startSide) })
         c->setExplicitFocusOrder (++order);
@@ -353,7 +355,7 @@ void Body::resized()
     const int advancedRow = expanded ? layout::captionHeight + advancedKnobRow + layout::advancedGap : 0;
     // The rows' groups at their natural widths. The heroes' group follows the HeroRow's width, which grows as the Duck &
     // Gate panel slides open beside Mix.
-    const std::vector<int> mainGroups { heroRow.idealWidth(), 3 * layout::controlColumn };
+    const std::vector<int> mainGroups { heroRow.idealWidth(), 4 * layout::controlColumn };
     const std::vector<int> advancedGroups { advancedColumn + timeChangeWidth + startSideWidth };
     const auto needed = [] (const std::vector<int>& natural) {
         return std::accumulate (natural.begin(), natural.end(), 0) + static_cast<int> (natural.size() - 1) * layout::groupGap;
@@ -458,9 +460,9 @@ void Body::resized()
         channels.setBounds (syncArea.getRight() + 6, syncArea.getCentreY() - helperHeight / 2, channels.idealWidth(), helperHeight);
     }
     const int knobTop = y + (mainRow - smallRow);
-    // No caption over Tone, Drive and Wow: the hairline between them and the heroes groups them, as eq1's panel does
-    // with no headers.
-    for (auto* k : { toneKnob, driveKnob, wowKnob })
+    // No caption over Tone, Drive, Wow and Diffuse: the hairline between them and the heroes groups them, as eq1's
+    // panel does with no headers.
+    for (auto* k : { toneKnob, driveKnob, wowKnob, diffuseKnob })
         k->setBounds (groups[1].removeFromLeft (w (layout::controlColumn)).withTop (knobTop).withHeight (smallRow));
     // Low Cut's ring over Tone's knob.
     lowCutRing->setBounds (getLocalArea (&toneKnob->knob(), toneKnob->knob().getLocalBounds()));

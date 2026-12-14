@@ -76,7 +76,7 @@ const std::vector<FactoryPresetInfo>& factoryPresetInfo()
         { "Guitar", "Dotted Eighth", "Try: Tap, then Feedback." },
         { "Guitar", "Tape Echo", "Try: Drive and Wow." },
         { "Keys & Synths", "Ping-Pong Synth", "Try: Width, by the edge arrows in Field view." },
-        { "Keys & Synths", "Ambient Wash", "Try: Feedback, then Tone." },
+        { "Keys & Synths", "Ambient Wash", "Try: Diffuse, then Feedback." },
         { "Keys & Synths", "Freeze Pad", "Try: play a chord, then press Freeze." },
         { "Drums", "Gated Drums", "Try: send a kick to the sidechain, then drag the Gate line." },
         { "Creative", "Lo-Fi Haze", "Try: Wow, then Freeze." },

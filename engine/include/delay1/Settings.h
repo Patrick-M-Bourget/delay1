@@ -137,6 +137,9 @@ struct Settings
     // once.
     double pitchSemitones = 0.0;
     bool pitchInLoop = true;
+    // Pitch Mirror: Right shifts the other way, by -pitchSemitones, so a small shift widens like a chorus and in the loop
+    // the left repeats climb while the right ones fall. Off (the default) both sides shift alike. Mono has no Right.
+    bool pitchMirror = false;
     // Taps: extra echoes between two main ones (plugkit's TapSet), each at its fraction of Left's delay time, with a
     // level and a pan; heard once a pass, never fed back, so they repeat with the echoes as the loop rings out. Off
     // (the default) or with no taps they are skipped. tapCount of tapList play; the rest wait for Count to grow.

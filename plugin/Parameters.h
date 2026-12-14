@@ -41,6 +41,7 @@ inline constexpr const char* spreadId = "spread";
 inline constexpr const char* timeChangeId = "time_change";
 inline constexpr const char* pitchId = "pitch";
 inline constexpr const char* pitchInLoopId = "pitch_in_loop";
+inline constexpr const char* pitchMirrorId = "pitch_mirror";
 // Taps: on or off, how many play (0 to plugkit::maxTaps), and each tap's Time (its fraction of Time, 0 to 1), Level
 // (a gain, 0 to 1) and Pan (-1 to 1), as plugkit's TapLane edits them: "tap1_time" to "tap8_pan".
 inline constexpr const char* tapsId = "taps";
@@ -110,6 +111,7 @@ private:
     std::atomic<float>* timeChange;
     std::atomic<float>* pitch;
     std::atomic<float>* pitchInLoop;
+    std::atomic<float>* pitchMirror;
     std::atomic<float>* taps;
     std::atomic<float>* tapCount;
     std::array<std::atomic<float>*, plugkit::maxTaps> tapTime {}, tapLevel {}, tapPan {};

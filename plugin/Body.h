@@ -81,6 +81,15 @@ public:
     LabelledKnob& labelledKnob (const juce::String& parameterId);
     // The ring on a knob that sets the host parameter with this ID (Spread on Time, Width on Mix, Low Cut on Tone).
     staple::ParameterRing& ring (const juce::String& parameterId);
+    // The group captions the body draws, as laid out (the advanced row's only: the main row has none).
+    juce::StringArray captions() const
+    {
+        juce::StringArray names;
+        for (const auto& w : words)
+            if (w.kind == Words::Kind::caption)
+                names.add (w.text);
+        return names;
+    }
     // The ID of the host parameter the Time knob sets now: Note Value Left or Right while Sync is on, else Time Left or
     // Right.
     juce::String timeParameterId() const { return timeAttachedTo; }

@@ -136,6 +136,13 @@ TEST_CASE ("The tail is the longest delay plus the time the repeats take to fall
     CHECK (withDiffuse (0.0) == Engine::tailSecondsFor ({ .sync = false, .timeLeftMs = 500.0, .feedback = 0.5 }));
     CHECK (withDiffuse (0.3) > withDiffuse (0.0));
     CHECK (withDiffuse (1.0) > withDiffuse (0.3));
+    // A resonant Tone lifts its corner by its peak (about Q 4 at the top), so a loop at 30% rings on there for good,
+    // and one at 20% takes longer to fall than without it. Tone Off leaves Resonance nothing to lift.
+    const auto withResonance = [] (double feedback, double resonance, double toneHz)
+    { return Engine::tailSecondsFor ({ .sync = false, .timeLeftMs = 500.0, .feedback = feedback, .toneHz = toneHz, .toneResonance = resonance }); };
+    CHECK (withResonance (0.3, 1.0, 3000.0) == delay1::longestTailSeconds);
+    CHECK (withResonance (0.2, 1.0, 3000.0) > withResonance (0.2, 0.0, 3000.0));
+    CHECK (withResonance (0.3, 1.0, 0.0) == withResonance (0.3, 0.0, 0.0));
 }
 
 TEST_CASE ("The Engine has no latency at any setting or sample rate")

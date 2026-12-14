@@ -71,6 +71,7 @@ Body::Body (PluginProcessor& p)
     diffuseKnob = &addKnob (ids::diffuseId, "Diffuse", "Smears each repeat a little more, from crisp echoes to a wash.");
     feelKnob = &addKnob (ids::feelId, "Feel", "Pushes the echoes ahead of the beat or drags them behind.");
     feelKnob->knob().setBipolar (true);
+    resonanceKnob = &addKnob (ids::resonanceId, "Resonance", "Makes Tone ring at its frequency, a little more on each repeat.");
     pitchKnob = &addKnob (ids::pitchId, "Pitch", "Shifts the repeats up or down, in semitones.");
     pitchKnob->knob().setBipolar (true);
     addChildComponent (pitchLoop);
@@ -198,7 +199,7 @@ Body::Body (PluginProcessor& p)
                                 static_cast<juce::Component*> (feelKnob), static_cast<juce::Component*> (&timeChange),
                                 static_cast<juce::Component*> (&startSide), static_cast<juce::Component*> (&pitchMirror),
                                 static_cast<juce::Component*> (&pitchLoop),
-                                static_cast<juce::Component*> (pitchKnob) })
+                                static_cast<juce::Component*> (pitchKnob), static_cast<juce::Component*> (resonanceKnob) })
         c->setExplicitFocusOrder (++order);
 
     picture.onViewPicked = [this] (int choice) { setView (static_cast<PluginProcessor::View> (juce::jlimit (0, 2, choice))); };
@@ -285,6 +286,7 @@ void Body::setExpanded (bool expanded)
     processor.setExpandedView (expanded);
     shownExpanded = expanded;
     feelKnob->setVisible (expanded);
+    resonanceKnob->setVisible (expanded);
     pitchKnob->setVisible (expanded);
     pitchLoop.setVisible (expanded);
     pitchMirror.setVisible (expanded);
@@ -395,7 +397,7 @@ void Body::resized()
     // The rows' groups at their natural widths. The heroes' group follows the HeroRow's width, which grows as the Duck &
     // Gate panel slides open beside Mix.
     const std::vector<int> mainGroups { heroRow.idealWidth(), 4 * layout::controlColumn };
-    const std::vector<int> advancedGroups { advancedColumn + timeChangeWidth + startSideWidth, advancedColumn };
+    const std::vector<int> advancedGroups { advancedColumn + timeChangeWidth + startSideWidth, advancedColumn, advancedColumn };
     const auto needed = [] (const std::vector<int>& natural) {
         return std::accumulate (natural.begin(), natural.end(), 0) + static_cast<int> (natural.size() - 1) * layout::groupGap;
     };
@@ -493,6 +495,9 @@ void Body::resized()
             pitchLoop.setBounds (knob.getRight() - icon, y, icon, icon);
             pitchMirror.setBounds (knob.getRight() - 2 * icon - 4, y, icon, icon);
         }
+        // Tone's Resonance (on Tone's ring once the strip has no Advanced row, delay1#45).
+        caption (groups[2], "Tone");
+        resonanceKnob->setBounds (groups[2].withTop (y + layout::captionHeight).withHeight (advancedKnobRow));
         // A hairline between the advanced row and the main row.
         dividers.push_back (toSlab ({ content.getX(), content.getY() - layout::advancedGap / 2, content.getWidth(), 1 }));
     }

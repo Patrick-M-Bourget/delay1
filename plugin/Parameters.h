@@ -26,6 +26,7 @@ inline constexpr const char* mixId = "mix";
 inline constexpr const char* driveId = "drive";
 inline constexpr const char* wowId = "wow";
 inline constexpr const char* diffuseId = "diffuse";
+inline constexpr const char* resonanceId = "resonance";
 inline constexpr const char* lowCutId = "low_cut";
 inline constexpr const char* toneId = "tone";
 inline constexpr const char* duckId = "duck";
@@ -96,6 +97,7 @@ private:
     std::atomic<float>* drive;
     std::atomic<float>* wow;
     std::atomic<float>* diffuse;
+    std::atomic<float>* resonance;
     std::atomic<float>* lowCut;
     std::atomic<float>* tone;
     std::atomic<float>* duck;

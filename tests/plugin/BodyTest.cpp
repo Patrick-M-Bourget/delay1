@@ -658,6 +658,31 @@ TEST_CASE ("Pitch in the advanced row: its knob, and In Loop as an icon above it
     CHECK_FALSE (mirror.isShowing());
 }
 
+TEST_CASE ("Resonance sits in the advanced row right of Pitch, as a percent, and the Tone view draws its peak")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& resonance = body.labelledKnob (ids::resonanceId);
+    CHECK_FALSE (resonance.isShowing());
+    body.setExpanded (true);
+    host.settle();
+    CHECK (resonance.isShowing());
+    const auto pitch = body.getLocalArea (&body.labelledKnob (ids::pitchId), body.labelledKnob (ids::pitchId).getLocalBounds());
+    const auto knob = body.getLocalArea (&resonance, resonance.getLocalBounds());
+    CHECK (knob.getX() >= pitch.getRight());
+    CHECK (knob.getY() == pitch.getY());
+    CHECK (body.controlSlab().getBounds().contains (knob));
+    CHECK (delay1::readoutText (ids::resonanceId, 45.0) == plugkit::ui::valueText::percent (45.0));
+    CHECK (staple::helpAt (&resonance.knob(), &body).text.startsWith ("Makes Tone ring at its frequency"));
+    // The loop's picture follows: Tone at 2 kHz rings there at the top of Resonance.
+    host.set (ids::toneId, 2000.0f);
+    host.set (ids::resonanceId, 100.0f);
+    host.settle();
+    const auto& held = host.processor.heldSettings();
+    CHECK (held.toneResonance == 1.0);
+    CHECK (delay1::Engine::loopFilterGain (held, 2000.0, 48000.0) > 3.0 * delay1::Engine::loopFilterGain (held, 200.0, 48000.0));
+}
+
 TEST_CASE ("Cross on Feedback's ring and Start Side in the advanced row work in Ping-Pong, greyed otherwise")
 {
     Editor host;
@@ -1286,7 +1311,7 @@ TEST_CASE ("The main row has no group captions, as eq1's panel has none; the adv
     CHECK (body.captions().isEmpty());
     body.setExpanded (true);
     host.settle();
-    CHECK (body.captions() == juce::StringArray { "Motion", "Pitch" });
+    CHECK (body.captions() == juce::StringArray { "Motion", "Pitch", "Tone" });
     // Tone, Drive, Wow and Diffuse still show, each with its hint, divided from the heroes by one hairline.
     for (const auto* id : { ids::toneId, ids::driveId, ids::wowId, ids::diffuseId })
     {

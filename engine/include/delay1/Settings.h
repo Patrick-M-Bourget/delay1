@@ -149,6 +149,10 @@ struct Settings
     // Low Cut and Tone (the High Cut) in the loop, in Hz; 0 is Off.
     double lowCutHz = 80.0;
     double toneHz = 6000.0;
+    // Resonance: how far Tone rings at its corner, 0 (the default, Tone's one-pole) to 1 (a 2-pole low-pass at Q 4,
+    // +12 dB at the corner; plugkit's LoopStage Resonance). Each pass rings a little more; with Feedback above about
+    // 1 / Q the loop sings at the corner by itself, held by the Loop Stage's soft limit. Nothing while Tone is Off.
+    double toneResonance = 0.0;
     // Duck and the Gate on the repeats, keyed from keySource: Duck lowers them by up to 24 dB while the key is loud, and
     // the Gate closes them while it is under gateThresholdDb (plugkit's Ducker and wet Gate).
     double duck = 0.0;

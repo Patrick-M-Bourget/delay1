@@ -4,6 +4,7 @@
 
 #include "delay1/Engine.h"
 #include "delay1/Tap.h"
+#include "plugkit/Svf.h"
 
 #include <plugkit/test/Measure.h>
 #include <plugkit/test/Signals.h>
@@ -715,6 +716,95 @@ TEST_CASE ("Moving any setting while a tone plays makes no click")
             case 7: settings.diffuse = step; break;
             default: settings.style = block % 2 == 0 ? delay1::Style::analog : delay1::Style::tape; break;
         }
+        engine.setSettings (settings);
+        pointers[0] = played[0].data() + start;
+        pointers[1] = played[1].data() + start;
+        engine.process (pointers.data(), 2, 256);
+    }
+    CHECK (plugkit::test::discontinuity (played, 330.0, sampleRate, static_cast<std::size_t> (sampleRate / 4.0))
+           < plugkit::test::clickLimit);
+}
+
+TEST_CASE ("Resonance makes Tone ring at its corner on each pass; at 0 the loop plays bit for bit as without it")
+{
+    // Back to 0 after a while above it (with nothing playing, so the line holds the same): the same as never moved.
+    {
+        auto settings = plain (30.0, 0.7);
+        settings.toneHz = 3000.0;
+        delay1::Engine fresh, turned;
+        fresh.setSettings (settings);
+        fresh.prepare (48000.0, 512, 2);
+        turned.setSettings (settings);
+        turned.prepare (48000.0, 512, 2);
+        settings.toneResonance = 0.8;
+        turned.setSettings (settings);
+        Channels quiet { std::vector<float> (24000), std::vector<float> (24000) }, alsoQuiet = quiet;
+        play (turned, quiet);
+        play (fresh, alsoQuiet);
+        settings.toneResonance = 0.0;
+        turned.setSettings (settings);
+        Channels silence { std::vector<float> (96000), std::vector<float> (96000) }, alsoSilence = silence;
+        play (turned, silence);
+        play (fresh, alsoSilence);
+        const auto input = plugkit::test::noise (2, 48000, 13);
+        auto expected = input, played = input;
+        play (fresh, expected);
+        play (turned, played);
+        CHECK (played == expected);
+    }
+    // Its picture: the corner lifted by Resonance's Q, and the low end as it was.
+    delay1::Settings flat { .lowCutHz = 0.0, .toneHz = 2000.0 }, resonant = flat;
+    resonant.toneResonance = 1.0;
+    const double atCorner = delay1::Engine::loopFilterGain (resonant, 2000.0, 48000.0) / delay1::Engine::loopFilterGain (flat, 2000.0, 48000.0);
+    CHECK (std::abs (atCorner - plugkit::LoopStage::highestResonanceQ * std::sqrt (2.0)) < 0.01);
+    CHECK (std::abs (delay1::Engine::loopFilterGain (resonant, 100.0, 48000.0) / delay1::Engine::loopFilterGain (flat, 100.0, 48000.0) - 1.0) < 0.01);
+    // Heard: a burst of noise through a loop at 40%, the second repeat's level near the corner against the plain loop's.
+    const auto bandLevel = [] (double resonance)
+    {
+        auto settings = plain (100.0, 0.4);
+        settings.lowCutHz = 0.0;
+        settings.toneHz = 2000.0;
+        settings.toneResonance = resonance;
+        delay1::Engine engine;
+        engine.setSettings (settings);
+        engine.prepare (48000.0, 512, 2);
+        auto burst = plugkit::test::noise (2, 2400, 21);
+        for (auto& channel : burst)
+            channel.resize (48000);
+        play (engine, burst);
+        // The second repeat (200 ms on), through a 2 kHz band-pass.
+        plugkit::SvfState state;
+        const auto band = plugkit::svf (plugkit::SvfShape::bandPass, 2000.0, 8.0, 0.0, 48000.0);
+        double power = 0.0;
+        for (std::size_t i = 0; i < 14400; ++i)
+        {
+            const double y = state.process (band, static_cast<double> (burst[0][i]));
+            if (i >= 9600)
+                power += y * y;
+        }
+        return power;
+    };
+    CHECK (bandLevel (1.0) > 4.0 * bandLevel (0.0));
+}
+
+TEST_CASE ("Moving Resonance while a tone plays makes no click")
+{
+    // At Feedback 20%, under the 25% where the top of Resonance sings at its corner by itself, so all that changes is
+    // the echoes' colour.
+    const double sampleRate = GENERATE (44100.0, 96000.0);
+    delay1::Settings settings = plain (80.0, 0.2);
+    settings.style = delay1::Style::tape;
+    settings.toneHz = 1500.0;
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (sampleRate, 256, 2);
+    const auto tone = plugkit::test::sine (330.0, -24.0, sampleRate, 256 * static_cast<int> (4 * sampleRate / 256));
+    Channels played { tone, tone };
+    std::vector<float*> pointers (2);
+    for (std::size_t start = 0, block = 0; start + 256 <= tone.size(); start += 256, ++block)
+    {
+        // Up and down, and through 0 (where the high cut changes filter) every 100 blocks.
+        settings.toneResonance = std::abs (static_cast<double> (block % 100) / 49.5 - 1.0);
         engine.setSettings (settings);
         pointers[0] = played[0].data() + start;
         pointers[1] = played[1].data() + start;

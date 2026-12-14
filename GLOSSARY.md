@@ -21,6 +21,7 @@ The signal flow, in order: the input goes into the loop on Left and Right as it 
 - **Feedback**: plugkit's Feedback, from 0% to 200%. Above 100% the echoes grow until the Loop Stage's soft limit holds them.
 - **Mix**: plugkit's Dry and Wet balance, 0% to 100%: the Dry signal at 1 less Mix and the Wet at Mix.
 - **Tone**: the Loop Stage's high cut, from 1 kHz to 20 kHz. At 20 kHz it reads Off.
+- **Resonance**: how far Tone rings at its frequency, 0% (the default, Tone's gentle one-pole) to 100% (plugkit's Loop Stage Resonance: a 2-pole low-pass at Q 4, +12 dB at Tone's frequency), so each repeat rings there a little more. With Feedback above about 25% at the top, the loop sings at Tone's frequency by itself, held by the Loop Stage's soft limit, and the tail is then the longest. It does nothing while Tone is Off. In the advanced row's Tone group for now; on Tone's ring once the strip loses the advanced row (delay1#45).
 - **Low Cut**: the Loop Stage's low cut, from 20 Hz to 2 kHz. At 20 Hz it reads Off.
 - **Drive**: the Loop Stage's saturation, from 0 dB to 24 dB, plus the Style's own.
 - **Wow**: how far the Style's LFO moves each channel's read, 0% to 100%, up to 2 ms either way. It bends the echoes' pitch, as a tape machine's wow does.

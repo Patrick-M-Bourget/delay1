@@ -43,7 +43,7 @@ TEST_CASE ("The host parameters are the spec's, under IDs that never change")
     std::set<juce::String> expected { "style",    "delay_mode", "sync",       "note_left",      "note_right",
                                             "time_left", "time_right", "feedback",   "mix",            "drive",
                                             "wow",      "diffuse",    "resonance",    "low_cut",    "tone",       "duck",           "gate",
-                                            "gate_threshold", "gate_release", "key_source", "width",      "cross",      "start_side",
+                                            "gate_threshold", "gate_release", "key_source", "gate_hold", "duck_gate_bypass", "width",      "cross",      "start_side",
                                             "feel",     "spread",     "time_change", "pitch", "pitch_in_loop", "pitch_mirror", "output_gain",   "global_bypass",
                                             // The Output section's, plugkit's and eq1's.
                                             "auto_gain", "output_pan", "pan_mode", "phase_invert",
@@ -78,6 +78,8 @@ TEST_CASE ("A new instance holds the Engine's default Settings")
     CHECK (near (held.mix, defaults.mix));
     CHECK (near (held.driveDb, defaults.driveDb));
     CHECK (near (held.wow, defaults.wow));
+    CHECK (near (held.gateHoldMs, defaults.gateHoldMs));
+    CHECK (held.duckGateBypass == defaults.duckGateBypass);
     CHECK (near (held.diffuse, defaults.diffuse));
     CHECK (near (held.lowCutHz, defaults.lowCutHz));
     CHECK (near (held.toneHz, defaults.toneHz));

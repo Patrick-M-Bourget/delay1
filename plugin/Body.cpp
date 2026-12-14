@@ -1,7 +1,6 @@
 #include "Body.h"
 
 #include "Parameters.h"
-#include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Layout.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -9,23 +8,34 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
-#include <tuple>
+#include <numbers>
 
 namespace delay1
 {
 
 namespace colour = staple::tokens::colour;
-namespace ids = parameters;
-
 namespace layout = staple::tokens::layout;
+namespace ids = parameters;
 
 namespace
 {
-constexpr float smallKnob = 44.0f;
-
-// What each control does, in the help strip under the footer (staple::setHelp), from the plan Pat picked on 2026-12-13.
+// What each control does, in the help strip under the footer (staple::setHelp).
 const char* timeHelp = "How far apart the echoes are. Tap sets it from your taps, Sync locks it to the beat.";
+
+// The Time wheel's face: a time as every readout writes it, a Note Value short enough for the face ("1/8 D", "1/4 T";
+// its Knob Readout and the help strip still say "dotted" and "triplet").
+juce::String wheelReading (const juce::String& id, double plain)
+{
+    if (id != ids::noteLeftId && id != ids::noteRightId)
+        return readoutText (id, plain);
+    const auto note = plugkit::noteValueAt (juce::roundToInt (plain), noteValueCount);
+    juce::String text (plugkit::noteLengthName (note.length));
+    if (note.feel == plugkit::NoteFeel::dotted)
+        text << " D";
+    else if (note.feel == plugkit::NoteFeel::triplet)
+        text << " T";
+    return text;
+}
 } // namespace
 
 Body::Body (PluginProcessor& p)
@@ -33,61 +43,44 @@ Body::Body (PluginProcessor& p)
       processor (p),
       picture (p),
       output (p),
-      timeHero ("Time", timeHelp, staple::tokens::knob::gain),
-      feedbackHero ("Feedback", "How many times the echoes repeat.", staple::tokens::knob::gain),
-      mixHero ("Mix", "How loud the echoes are against your dry sound.", staple::tokens::knob::gain),
-      feedbackAttachment (parameter (ids::feedbackId), feedbackHero.knob()),
-      mixAttachment (parameter (ids::mixId), mixHero.knob()),
+      wheel (parameter (ids::timeLeftId), "Time", staple::tokens::knob::wheel,
+             [] (double ms) { return readoutText (ids::timeLeftId, ms); }, timeHelp),
       channels ("Time Channel", { "Left", "Right" }, [this] (int choice) {
           timeChannel = choice;
           attachTime (processor.heldSettings());
       }),
-      timeChange (parameter (ids::timeChangeId)),
-      startSide (parameter (ids::startSideId)),
-      duckGate (parameterRanges::gateThresholdDb.low, parameterRanges::gateThresholdDb.high, "Duck", "Duck", "Gate Release", "Release"),
+      duckGate (parameterRanges::gateThresholdDb.low, parameterRanges::gateThresholdDb.high, "Gate Release", "Release", "Unused", ""),
       keyChip (parameter (ids::keySourceId), p.session().editHistory(), {})
 {
     setName ("Body");
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&output),
                                 static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&slab),
-                                static_cast<juce::Component*> (&heroRow),
-                                static_cast<juce::Component*> (&freeze), static_cast<juce::Component*> (&tapsButton),
-                                static_cast<juce::Component*> (&timeChange), static_cast<juce::Component*> (&startSide) })
+                                static_cast<juce::Component*> (&wheel), static_cast<juce::Component*> (&sync),
+                                static_cast<juce::Component*> (&tap), static_cast<juce::Component*> (&freeze),
+                                static_cast<juce::Component*> (&tapsButton), static_cast<juce::Component*> (&pitchLoop),
+                                static_cast<juce::Component*> (&pitchMirror) })
         addAndMakeVisible (*c);
     addChildComponent (channels);
+    addChildComponent (startSide);
 
-    // The heroes' knobs carry their parameters' names, as the small knobs do, so a screen reader and a test find them
-    // by it; the Time knob's follows the parameter it sets (attachTime).
-    for (auto [hero, id] : { std::pair { &feedbackHero, ids::feedbackId }, std::pair { &mixHero, ids::mixId } })
-    {
-        const auto name = parameter (id).getName (64);
-        hero->knob().setName (name);
-        hero->knob().setTitle (name);
-    }
-
+    // The strip, left to right, the Time wheel between the fourth and the fifth.
+    feedbackKnob = &addKnob (ids::feedbackId, "Feedback", "How many times the echoes repeat.");
     toneKnob = &addKnob (ids::toneId, "Tone", "Darker to brighter echoes.");
+    lowCutKnob = &addKnob (ids::lowCutId, "Low Cut", "Thins the low end of the echoes.");
     driveKnob = &addKnob (ids::driveId, "Drive", "Adds grit to the echoes.");
-    wowKnob = &addKnob (ids::wowId, "Wow", "Adds tape wobble to the echoes.");
     diffuseKnob = &addKnob (ids::diffuseId, "Diffuse", "Smears each repeat a little more, from crisp echoes to a wash.");
-    feelKnob = &addKnob (ids::feelId, "Feel", "Pushes the echoes ahead of the beat or drags them behind.");
-    feelKnob->knob().setBipolar (true);
-    resonanceKnob = &addKnob (ids::resonanceId, "Resonance", "Makes Tone ring at its frequency, a little more on each repeat.");
     pitchKnob = &addKnob (ids::pitchId, "Pitch", "Shifts the repeats up or down, in semitones.");
     pitchKnob->knob().setBipolar (true);
-    addChildComponent (pitchLoop);
-    pitchLoop.setClickingTogglesState (true);
-    pitchLoop.setTitle ("Pitch In Loop");
-    staple::setHelp (pitchLoop, "In the loop, each repeat shifts again, for a shimmer; off, every echo is shifted once.", "Pitch In Loop");
-    pitchLoopAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::pitchInLoopId), pitchLoop);
-    addChildComponent (pitchMirror);
-    pitchMirror.setClickingTogglesState (true);
-    pitchMirror.setTitle ("Pitch Mirror");
-    staple::setHelp (pitchMirror, "The right side shifts the other way: a small shift widens like a chorus, and in the loop the sides climb and fall apart.",
-                     "Pitch Mirror");
-    pitchMirrorAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::pitchMirrorId), pitchMirror);
+    widthKnob = &addKnob (ids::widthId, "Width", "How wide the echoes sit. 0% folds them to the middle.");
+    mixKnob = &addKnob (ids::mixId, "Mix", "How loud the echoes are against your dry sound.");
 
-    // The multi-function knobs: Spread on Time's ring, Cross on Feedback's, Width on Mix's, Low Cut on Tone's, each read
-    // as its readout says.
+    // The Time wheel: Feel on its rim, Spread on its ring.
+    wheel.setSatellite (parameter (ids::feelId), "Feel", [] (double ms) { return readoutText (ids::feelId, ms); },
+                        "Pushes the echoes ahead of the beat or drags them behind.");
+    wheel.satellite()->setBipolar (true);
+
+    // The multi-function knobs (Pat, 2026-12-14, as eq1's band Gain with its range ring): a second parameter on a
+    // knob's ring, each read as its readout says.
     using Fill = staple::ParameterRing::Fill;
     const auto makeRing = [this] (staple::Knob& dial, const char* id, const juce::String& help, Fill fill = Fill::fromStart) {
         auto made = std::make_unique<staple::ParameterRing> (dial, parameter (id), fill);
@@ -97,27 +90,41 @@ Body::Body (PluginProcessor& p)
         staple::setHelp (*made, help, parameter (id).getName (64));
         return made;
     };
-    spreadRing = makeRing (timeHero.knob(), ids::spreadId,
-                           "Spread, on Time's ring: moves the left and right echoes apart in time. Works when Stereo is Single.");
-    crossRing = makeRing (feedbackHero.knob(), ids::crossId,
+    spreadRing = makeRing (wheel.knob(), ids::spreadId, "Spread, on Time's ring: moves the left and right echoes apart in time. Works when Stereo is Single.");
+    wheel.addRing (*spreadRing);
+    crossRing = makeRing (feedbackKnob->knob(), ids::crossId,
                           "Cross, on Feedback's ring: how much of each echo bounces to the other side. Works when Stereo is Ping-Pong.");
-    widthRing = makeRing (mixHero.knob(), ids::widthId, "Width, on Mix's ring: how wide the echoes sit. 0% folds them to the middle.");
-    lowCutRing = makeRing (toneKnob->knob(), ids::lowCutId, "Low Cut, on Tone's ring: thins the low end of the echoes.", Fill::band);
-    // Low Cut and Tone on one scale, so the lit band is the echoes you hear, from Low Cut up to Tone. Off at either end
-    // (Low Cut at 20 Hz, Tone at 20 kHz) leaves that end open.
-    lowCutRing->setBandScale (juce::NormalisableRange<double> { 20.0, 20000.0,
-                                                                [] (double s, double e, double p) { return s * std::pow (e / s, p); },
-                                                                [] (double s, double e, double v) { return std::log (v / s) / std::log (e / s); } });
-    timeHero.addRing (*spreadRing);
-    feedbackHero.addRing (*crossRing);
-    mixHero.addRing (*widthRing);
-    addAndMakeVisible (*lowCutRing);
-    timeHero.setTopIcons ({ &tap, &sync });
+    resonanceRing = makeRing (toneKnob->knob(), ids::resonanceId, "Resonance, on Tone's ring: makes Tone ring at its frequency, a little more on each repeat.");
+    wowRing = makeRing (driveKnob->knob(), ids::wowId, "Wow, on Drive's ring: adds tape wobble to the echoes.");
+    duckRing = makeRing (mixKnob->knob(), ids::duckId, "Duck, on Mix's ring: turns the echoes down while you play, and back up in the gaps.");
+    duckRing->setColour (colour::dynRange);
+    for (auto* r : { crossRing.get(), resonanceRing.get(), wowRing.get(), duckRing.get() })
+        addAndMakeVisible (*r);
 
     sync.setClickingTogglesState (true);
     sync.setTitle ("Sync");
     staple::setHelp (sync, "Locks Time to the beat, in Note Values at your DAW's tempo.", "Sync");
     syncAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::syncId), sync);
+    tap.setTitle ("Tap");
+    staple::setHelp (tap, "Tap the beat: the time between your taps sets Time.", "Tap");
+    tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
+    staple::setHelp (channels, "Which channel's Time the wheel sets, in Dual.", "Time Channel");
+
+    startSide.setClickingTogglesState (true);
+    startSide.setTitle ("Start Side");
+    staple::setHelp (startSide, "Which side Ping-Pong's first echo plays on: lit, the right.", "Start Side");
+    startSideAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::startSideId), startSide);
+
+    pitchLoop.setClickingTogglesState (true);
+    pitchLoop.setTitle ("Pitch In Loop");
+    staple::setHelp (pitchLoop, "In the loop, each repeat shifts again, for a shimmer; off, every echo is shifted once.", "Pitch In Loop");
+    pitchLoopAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::pitchInLoopId), pitchLoop);
+    pitchMirror.setClickingTogglesState (true);
+    pitchMirror.setTitle ("Pitch Mirror");
+    staple::setHelp (pitchMirror, "The right side shifts the other way: a small shift widens like a chorus, and in the loop the sides climb and fall apart.",
+                     "Pitch Mirror");
+    pitchMirrorAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::pitchMirrorId), pitchMirror);
+
     freeze.setClickingTogglesState (true);
     freeze.setCompact (staple::Icon::freeze);
     staple::setHelp (freeze, "Holds the echoes playing now and lets them repeat until you let go.", "Freeze");
@@ -130,26 +137,33 @@ Body::Body (PluginProcessor& p)
     staple::setHelp (tapsButton, "Adds taps between the echoes, for a rhythm. On Trail, drag a tap for its time and level, "
                                  "double-click to add or remove one, right-click for patterns.", "Taps");
     tapsAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::tapsId), tapsButton);
+
+    // Duck & Gate: X, power and » over Mix while Duck is up or the Gate is on; » opens the card over the display.
+    addChildComponent (duckGateRow);
+    duckGateRow.isOn = [this] {
+        const auto settings = processor.heldSettings();
+        return settings.duck > 0.0 || settings.gateOn;
+    };
+    duckGateRow.onClear = [this] {
+        auto& duck = parameter (ids::duckId);
+        auto& gate = parameter (ids::gateId);
+        processor.session().editHistory().setAsOneEdit ({ { &duck, duck.convertTo0to1 (0.0f) }, { &gate, 0.0f } });
+    };
+    duckGateRow.attachBypass (parameter (ids::duckGateBypassId));
+    staple::setHelp (duckGateRow.openButton(), "Opens Duck and the Gate: they turn the echoes down while you play, or stop them when the key stops.",
+                     "Duck & Gate");
+    duckGateRow.openButton().setLitColour (colour::dynRange);
+    duckGateRow.onOpenChange = [this] (bool open) { processor.setDuckGateOpen (open); };
+    addChildComponent (duckGate);
+    duckGateRow.setCard (duckGate, duckGateRow, [this] { return cardArea(); });
+
+    // The card: the Gate's threshold fader over the key's level, its on switch at the top, the Key choice under it, and
+    // Gate Release with Gate Hold on its ring.
     gateOn.setClickingTogglesState (true);
     gateOn.setTitle ("Gate");
     staple::setHelp (gateOn, "Turns the Gate on or off.", "Gate");
     gateOn.setLitColour (colour::dynRange);
     gateAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::gateId), gateOn);
-
-    // Time, Feedback and Mix in plugkit's HeroRow, with Duck & Gate as eq1's slide-out panel on Mix: the Gate's
-    // threshold fader over the key's level, its on switch at the top, the Key choice under it, and Duck and the Gate's
-    // release as the panel's knobs. Its » lights while Duck is up or the Gate is on, closed or open.
-    for (auto* hero : { &timeHero, &feedbackHero })
-        heroRow.add (*hero);
-    heroRow.add (mixHero, &duckGate, "Duck & Gate", "Opens Duck and the Gate: they turn the echoes down while you play, or stop them when the key stops.");
-    heroRow.setSectionOn (
-        mixHero, [this] {
-            const auto settings = processor.heldSettings();
-            return settings.duck > 0.0 || settings.gateOn;
-        },
-        colour::dynRange);
-    heroRow.onWidthChange = [this] { resized(); };
-    heroRow.onPanelShown = [this] (HeroControl&, bool open) { processor.setDuckGateOpen (open); };
     auto& fader = duckGate.threshold();
     gateThresholdAttachment = std::make_unique<staple::ThresholdAttachment> (fader, parameter (ids::gateThresholdId), nullptr,
                                                                             &processor.session().editHistory());
@@ -161,57 +175,45 @@ Body::Body (PluginProcessor& p)
     duckGate.setMiddle (&keyChip);
     staple::setHelp (keyChip, "What Duck and the Gate listen to: your input, or a sidechain from your DAW.", "Key");
     duckGate.setAccentColour (colour::dynRange);
-    const std::tuple<staple::Knob*, const char*, const char*> panelKnobs[] = {
-        { &duckGate.firstKnob(), ids::duckId, "Turns the echoes down while you play, and back up in the gaps. Listens to the Key." },
-        { &duckGate.secondKnob(), ids::gateReleaseId, "How fast the gate closes once the key stops." },
-    };
-    for (const auto& [dial, id, help] : panelKnobs)
-    {
-        dial->setBipolar (false);
-        const juce::String parameterId (id);
-        dial->setName (parameter (parameterId).getName (64));
-        dial->setTitle (parameter (parameterId).getName (64));
-        staple::setHelp (*dial, help, parameter (parameterId).getName (64));
-    }
-    duckAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::duckId), duckGate.firstKnob());
-    releaseAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::gateReleaseId), duckGate.secondKnob());
-    for (const auto& [dial, id, help] : panelKnobs)
-    {
-        const juce::String parameterId (id);
-        dial->textFromValueFunction = [parameterId] (double plain) { return readoutText (parameterId, plain); };
-    }
-    tap.setTitle ("Tap");
-    staple::setHelp (tap, "Tap the beat: the time between your taps sets Time.", "Tap");
-    tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
-    staple::setHelp (timeChange, "How Time moves when you turn it: it glides to the new time, or jumps there.", "Time Change");
-    staple::setHelp (startSide, "Which side Ping-Pong's first echo plays on. Works when Stereo is Ping-Pong.", "Start Side");
-    staple::setHelp (channels, "Which channel's Time the knob sets, in Dual.", "Time Channel");
+    duckGate.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    auto& release = duckGate.firstKnob();
+    release.setBipolar (false);
+    release.setName (parameter (ids::gateReleaseId).getName (64));
+    release.setTitle (parameter (ids::gateReleaseId).getName (64));
+    staple::setHelp (release, "How fast the Gate closes once the key stops.", parameter (ids::gateReleaseId).getName (64));
+    releaseAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::gateReleaseId), release);
+    release.textFromValueFunction = [] (double plain) { return readoutText (ids::gateReleaseId, plain); };
+    holdRing = makeRing (release, ids::gateHoldId, "Gate Hold, on Release's ring: how long the Gate stays open after the key falls.");
+    holdRing->setColour (colour::dynRange);
+    duckGate.addRing (*holdRing);
 
-    // Tab goes as the eye does: the view and Freeze on its top bar, the main row left to right (the HeroRow orders its
-    // knobs, Time's and Feedback's icons and rings, Mix's ring, » and the open panel inside it), then the advanced row.
+    // Tab goes as the eye does: the view, Freeze and Taps on its top bar, then the strip left to right, each knob's
+    // icons before it and its ring after it, the wheel (its icons, Time, Spread, Feel), and the card after Mix's ring.
     int order = 0;
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&freeze),
-                                static_cast<juce::Component*> (&tapsButton),
-                                static_cast<juce::Component*> (&channels), static_cast<juce::Component*> (&heroRow),
-                                static_cast<juce::Component*> (toneKnob), static_cast<juce::Component*> (lowCutRing.get()),
-                                static_cast<juce::Component*> (driveKnob), static_cast<juce::Component*> (wowKnob),
-                                static_cast<juce::Component*> (diffuseKnob),
-                                static_cast<juce::Component*> (feelKnob), static_cast<juce::Component*> (&timeChange),
-                                static_cast<juce::Component*> (&startSide), static_cast<juce::Component*> (&pitchMirror),
-                                static_cast<juce::Component*> (&pitchLoop),
-                                static_cast<juce::Component*> (pitchKnob), static_cast<juce::Component*> (resonanceKnob) })
+                                static_cast<juce::Component*> (&tapsButton), static_cast<juce::Component*> (&startSide),
+                                static_cast<juce::Component*> (feedbackKnob), static_cast<juce::Component*> (crossRing.get()),
+                                static_cast<juce::Component*> (toneKnob), static_cast<juce::Component*> (resonanceRing.get()),
+                                static_cast<juce::Component*> (lowCutKnob), static_cast<juce::Component*> (driveKnob),
+                                static_cast<juce::Component*> (wowRing.get()), static_cast<juce::Component*> (&channels),
+                                static_cast<juce::Component*> (&tap), static_cast<juce::Component*> (&sync),
+                                static_cast<juce::Component*> (&wheel), static_cast<juce::Component*> (diffuseKnob),
+                                static_cast<juce::Component*> (&pitchMirror), static_cast<juce::Component*> (&pitchLoop),
+                                static_cast<juce::Component*> (pitchKnob), static_cast<juce::Component*> (widthKnob),
+                                static_cast<juce::Component*> (&duckGateRow), static_cast<juce::Component*> (mixKnob),
+                                static_cast<juce::Component*> (duckRing.get()), static_cast<juce::Component*> (&duckGate) })
         c->setExplicitFocusOrder (++order);
 
     picture.onViewPicked = [this] (int choice) { setView (static_cast<PluginProcessor::View> (juce::jlimit (0, 2, choice))); };
     attachTime (processor.heldSettings());
     setView (processor.view());
-    setExpanded (processor.expandedView());
-    if (processor.duckGateOpen())
-        heroRow.showPanel (mixHero, true, false);
     tick (0.0);
 }
 
-Body::~Body() = default;
+Body::~Body()
+{
+    duckGateRow.onOpenChange = nullptr;
+}
 
 juce::RangedAudioParameter& Body::parameter (const juce::String& id)
 {
@@ -228,16 +230,25 @@ LabelledKnob& Body::addKnob (const juce::String& parameterId, const juce::String
     return *knobs.back();
 }
 
+std::vector<LabelledKnob*> Body::stripKnobs() const
+{
+    return { feedbackKnob, toneKnob, lowCutKnob, driveKnob, diffuseKnob, pitchKnob, widthKnob, mixKnob };
+}
+
 staple::ParameterRing& Body::ring (const juce::String& parameterId)
 {
     if (parameterId == ids::spreadId)
         return *spreadRing;
-    if (parameterId == ids::widthId)
-        return *widthRing;
     if (parameterId == ids::crossId)
         return *crossRing;
-    jassert (parameterId == ids::lowCutId);
-    return *lowCutRing;
+    if (parameterId == ids::resonanceId)
+        return *resonanceRing;
+    if (parameterId == ids::wowId)
+        return *wowRing;
+    if (parameterId == ids::duckId)
+        return *duckRing;
+    jassert (parameterId == ids::gateHoldId);
+    return *holdRing;
 }
 
 LabelledKnob& Body::labelledKnob (const juce::String& parameterId)
@@ -256,12 +267,12 @@ void Body::attachTime (const Settings& settings)
     const juce::String id = settings.sync ? (right ? ids::noteRightId : ids::noteLeftId) : (right ? ids::timeRightId : ids::timeLeftId);
     if (id == timeAttachedTo)
         return;
-    timeAttachment.reset();
     auto& p = parameter (id);
-    auto& dial = timeHero.knob();
-    dial.setName (p.getName (64));
-    dial.setTitle (p.getName (64));
-    timeAttachment = std::make_unique<juce::SliderParameterAttachment> (p, dial);
+    wheel.setParameter (p, [id] (double plain) { return wheelReading (id, plain); }, timeHelp);
+    // Its Knob Readout and a screen reader say it in full ("1/8 dotted").
+    wheel.knob().textFromValueFunction = [id] (double plain) { return readoutText (id, plain); };
+    wheel.knob().spokenValue = wheel.knob().textFromValueFunction;
+    auto& dial = wheel.knob();
     // Typed text, read as plugkit's ParseValue reads it: while Sync is on, a note ("1/8", "1/4d", "1/8t", "2 bars", or a
     // bare "d" or "t" for the current note dotted or as a triplet), held to delay1's Note Values; while off, a time in
     // ms, or in s with an "s" ("1.5 s"). Anything else as the parameter's own text.
@@ -279,25 +290,6 @@ void Body::attachTime (const Settings& settings)
     timeAttachedTo = id;
 }
 
-bool Body::isExpanded() const { return processor.expandedView(); }
-
-void Body::setExpanded (bool expanded)
-{
-    processor.setExpandedView (expanded);
-    shownExpanded = expanded;
-    feelKnob->setVisible (expanded);
-    resonanceKnob->setVisible (expanded);
-    pitchKnob->setVisible (expanded);
-    pitchLoop.setVisible (expanded);
-    pitchMirror.setVisible (expanded);
-    timeChange.setVisible (expanded);
-    startSide.setVisible (expanded);
-    resized();
-    repaint();
-    if (onExpandedChange)
-        onExpandedChange (expanded);
-}
-
 PluginProcessor::View Body::view() const { return processor.view(); }
 
 void Body::setView (PluginProcessor::View v)
@@ -306,11 +298,18 @@ void Body::setView (PluginProcessor::View v)
     picture.setView (v);
 }
 
+juce::Rectangle<int> Body::cardArea() const
+{
+    // Over the display, under its top bar, down to the strip's icons.
+    const auto display = picture.getBounds();
+    const int top = display.getY() + 2 * layout::gap + PillButton::compactHeight;
+    const int bottom = slab.getY() + ControlSlab::bell + ControlSlab::paddingTop;
+    return juce::Rectangle<int>::leftTopRightBottom (display.getX() + layout::gap, top, display.getRight() - layout::gap, bottom);
+}
+
 void Body::tick (double seconds)
 {
-    // A restored session can change the view and open or close the advanced row.
-    if (shownExpanded != processor.expandedView())
-        setExpanded (processor.expandedView());
+    // A restored session can change the view.
     if (picture.viewSwitch().chosen() != static_cast<int> (processor.view()))
         setView (processor.view());
 
@@ -329,200 +328,158 @@ void Body::tick (double seconds)
         resized();
     }
 
-    // The main row's readings: the Time knob's channel, as its Note Value or in ms, marked where a long note is held at
-    // the longest the line holds.
+    // A synced Time longer than the line holds is held at the longest: its help says so.
     const int channel = dual ? timeChannel : 0;
-    const auto bpm = processor.tempo();
     const auto note = channel == 1 ? settings.noteRight : settings.noteLeft;
-    timeHero.setValueText (settings.sync ? plugkit::ui::valueText::noteValue (note)
-                                         : plugkit::ui::valueText::time (channel == 1 ? settings.timeRightMs : settings.timeLeftMs));
-    const bool held = settings.sync && plugkit::noteSeconds (note, bpm) > longestDelaySeconds;
-    timeHero.setHint (held ? "Held at " + plugkit::ui::valueText::time (longestDelaySeconds * 1000.0) + ", the longest the line holds. " + timeHelp
-                           : juce::String (timeHelp));
-    feedbackHero.setValueText (readoutText (ids::feedbackId, settings.feedback * parameters::percent));
-    mixHero.setValueText (readoutText (ids::mixId, settings.mix * parameters::percent));
+    const bool held = settings.sync && plugkit::noteSeconds (note, processor.tempo()) > longestDelaySeconds;
+    const juce::String help = held ? "Held at " + plugkit::ui::valueText::time (longestDelaySeconds * 1000.0) + ", the longest the line holds. " + timeHelp
+                                   : juce::String (timeHelp);
+    if (staple::helpAt (&wheel.knob()).text != help)
+        staple::setHelp (wheel.knob(), help, wheel.knob().getTitle());
 
-    // What does nothing now is greyed: Spread outside Single, Cross and Start Side outside Ping-Pong, and the Gate's
-    // fader and release while it is off.
+    // What does nothing now is greyed or hidden: Spread outside Single; Cross outside Ping-Pong, and Start Side shown
+    // only there; the Gate's fader, Release and Hold while it is off.
     const bool single = settings.delayMode == DelayMode::single;
     if (spreadRing->isEnabled() != single)
         spreadRing->setEnabled (single);
-    // Cross and Start Side: Ping-Pong's, greyed in Single and Dual.
     const bool pingPong = settings.delayMode == DelayMode::pingPong;
-    for (juce::Component* c : { static_cast<juce::Component*> (crossRing.get()), static_cast<juce::Component*> (&startSide) })
-        if (c->isEnabled() != pingPong)
-            c->setEnabled (pingPong);
-    for (juce::Component* c : { static_cast<juce::Component*> (&duckGate.threshold()), static_cast<juce::Component*> (&duckGate.secondKnob()) })
+    if (crossRing->isEnabled() != pingPong)
+        crossRing->setEnabled (pingPong);
+    if (startSide.isVisible() != pingPong)
+        startSide.setVisible (pingPong);
+    // Start Side's arrow points to the side the first echo plays on.
+    const float turn = settings.startSide == StartSide::right ? 0.0f : std::numbers::pi_v<float>;
+    startSide.setIconRotation (turn);
+    for (juce::Component* c : { static_cast<juce::Component*> (&duckGate.threshold()), static_cast<juce::Component*> (&duckGate.firstKnob()) })
         if (c->isEnabled() != settings.gateOn)
             c->setEnabled (settings.gateOn);
     if (! (settings == shown))
     {
         for (auto& k : knobs)
             k->repaint();
+        wheel.repaint();
         shown = settings;
-    }
-}
-
-void Body::paintOverChildren (juce::Graphics& g)
-{
-    for (const auto& w : words)
-    {
-        if (w.kind == Words::Kind::caption)
-        {
-            g.setFont (staple::captionFont());
-            g.setColour (colour::curveMain);
-            g.drawText (w.text.toUpperCase(), w.area, juce::Justification::centredLeft, false);
-        }
-        else
-        {
-            // A control's name under it, as a knob's (paintKnobName).
-            staple::paintKnobName (g, { w.text }, w.area);
-        }
     }
 }
 
 void Body::resized()
 {
     auto area = getLocalBounds();
-    const bool expanded = isExpanded();
-    const int heroHeight = heroRow.idealHeight();
-    const int smallRow = toneKnob->idealHeight(), advancedKnobRow = feelKnob->idealHeight();
-    // Every name sits under its control, on one line along the bottom; on the line above (no group captions on the main
-    // row), Tap and Sync over Time's knob (inside the HeroRow, which keeps the knobs' faces under them) and, in Dual, the
-    // channel switch right of Sync.
-    const int iconRow = timeHero.knobTop();
-    const int captionRow = std::max ({ layout::captionHeight, helperHeight, iconRow });
-    const int mainRow = captionRow + std::max (heroHeight - iconRow, smallRow);
-    const int advancedRow = expanded ? layout::captionHeight + advancedKnobRow + layout::advancedGap : 0;
-    // The rows' groups at their natural widths. The heroes' group follows the HeroRow's width, which grows as the Duck &
-    // Gate panel slides open beside Mix.
-    const std::vector<int> mainGroups { heroRow.idealWidth(), 4 * layout::controlColumn };
-    const std::vector<int> advancedGroups { advancedColumn + timeChangeWidth + startSideWidth, advancedColumn, advancedColumn };
-    const auto needed = [] (const std::vector<int>& natural) {
-        return std::accumulate (natural.begin(), natural.end(), 0) + static_cast<int> (natural.size() - 1) * layout::groupGap;
-    };
-    // eq1's floating shape (plugkit's standard): the bell slab floats centred on the body's bottom, as wide as its main
-    // row and never the window's width; open, it grows up over the visualizer and only as much wider as the advanced
-    // row needs.
-    const int contentWidth = expanded ? std::max (needed (mainGroups), needed (advancedGroups)) : needed (mainGroups);
-    const auto slabBounds = ControlSlab::floatingBounds (area, contentWidth, advancedRow + mainRow);
+    const int column = layout::controlColumn;
+    const int icon = staple::tokens::sectionIcons::icon;
+    const int iconRow = staple::SectionIcons::height + iconGap;
+    // The strip's height: the icons over the knobs, and the tallest small knob with its name and ring.
+    int knobHeight = 0;
+    for (auto& k : knobs)
+        knobHeight = std::max (knobHeight, k->idealHeight());
+    const int rowHeight = iconRow + knobHeight;
+    const int wheelColumn = wheel.idealWidth();
+    const int sideWidth = 4 * column;
+    const int contentWidth = 2 * sideWidth + wheelColumn + 2 * layout::groupGap;
+
+    // eq1's floating shape: the bell slab centred on the bottom, as wide as the strip, the visualizer running on behind
+    // its bell (ControlSlab::floatingBounds and displayBottom).
+    const auto slabBounds = ControlSlab::floatingBounds (area, contentWidth, rowHeight);
     slab.setBounds (slabBounds);
-    // The visualizer runs on behind the bell, its lower edge dissolving under it.
-    area = area.withBottom (ControlSlab::displayBottom (slabBounds));
 
-    // The visualizer, and the Output meter at its right, which stops above the slab's bell. The key's level shows in the
-    // Gate's fader in the Duck & Gate panel.
-    auto meters = area.removeFromRight (layout::meterWidth).withTrimmedBottom (ControlSlab::bell + ControlSlab::underBell);
-    area.removeFromRight (layout::gap);
-    const auto placeMeter = [&meters] (juce::Component& meter, juce::Component& label) {
-        auto strip = meters.removeFromLeft (layout::meterWidth);
-        label.setBounds (strip.removeFromBottom (plugkit::ui::MeterLabel::lineHeight));
-        meter.setBounds (strip);
-    };
-    placeMeter (output, outputLabel);
-    // It knows how much of it the slab covers, and keeps its labels and Field's floor above that.
-    picture.setCoveredBottom (ControlSlab::coveredDisplay);
-    picture.setBounds (area);
+    // The visualizer, down behind the bell, and the Output meter at its right, ending above the slab.
+    auto top = area.withBottom (ControlSlab::displayBottom (slabBounds));
+    auto meters = top.removeFromRight (layout::meterWidth).withBottom (slabBounds.getY());
+    top.removeFromRight (layout::gap);
+    outputLabel.setBounds (meters.removeFromBottom (plugkit::ui::MeterLabel::lineHeight));
+    output.setBounds (meters);
+    picture.setBounds (top);
+    // The part of the visualizer the slab covers, which it keeps its picture above; the wheel rises over it.
+    picture.setCoveredBottom (top.getBottom() - slabBounds.getY());
 
-    // Freeze, compact, on the visualizer's top bar right after the View Switch (TimeEffectView::afterSwitch): there is
-    // no State Light, the button lit while Freeze holds says which it is (Pat, 2026-12-13). reverb1 places its Freeze
-    // the same way.
+    // Freeze and Taps, compact, on the visualizer's top bar: a light gap after the View Switch
+    // (TimeEffectView::afterSwitch), half that between them. There is no State Light: the lit button says which.
     {
-        const auto& views = picture.viewSwitch();
-        const int x = picture.getX() + plugkit::ui::TimeEffectView::afterSwitch (views.getRight());
-        freeze.setBounds (x, picture.getY() + views.getY() + (views.getHeight() - PillButton::compactHeight) / 2, freeze.idealWidth(),
-                          PillButton::compactHeight);
-        // Taps right after it, half the gap after the switch between them.
+        const auto views = picture.viewSwitch().getBounds() + picture.getPosition();
+        const int x = plugkit::ui::TimeEffectView::afterSwitch (views.getRight());
+        freeze.setBounds (juce::Rectangle<int> (freeze.idealWidth(), PillButton::compactHeight).withPosition (x, views.getCentreY() - PillButton::compactHeight / 2));
         tapsButton.setBounds (freeze.getRight() + plugkit::ui::TimeEffectView::lightGap / 2, freeze.getY(), tapsButton.idealWidth(), PillButton::compactHeight);
     }
 
-    auto content = ControlSlab::contentArea (slabBounds);
+    // Narrower than the strip needs, its columns shrink together (never the knobs).
+    const auto content = ControlSlab::contentArea (slabBounds);
+    const double fit = std::min (1.0, static_cast<double> (content.getWidth()) / contentWidth);
+    const auto scaled = [fit] (int natural) { return static_cast<int> (std::floor (natural * fit)); };
+    const int nameTop = content.getBottom() - LabelledKnob::labelHeight;
+    int x = content.getX();
+
+    const auto place = [&] (LabelledKnob& k) {
+        k.setBounds (x, nameTop - k.labelTop(), scaled (column), k.idealHeight());
+        x += scaled (column);
+    };
+    const auto faceOf = [this] (staple::Knob& k) { return getLocalArea (&k, k.getLocalBounds()).toFloat(); };
+    // Icons in a row centred over a knob, clear of its ring.
+    const auto iconsOver = [&] (staple::Knob& k, std::initializer_list<juce::Component*> row) {
+        const auto face = faceOf (k).getCentre();
+        const int ringTop = juce::roundToInt (face.y) - k.getIdealSize() / 2;
+        const int width = static_cast<int> (row.size()) * icon + static_cast<int> (row.size() - 1) * iconGap;
+        int left = juce::roundToInt (face.x) - width / 2;
+        for (auto* c : row)
+        {
+            c->setBounds (left, ringTop + 4 - icon, icon, icon);
+            left += icon + iconGap;
+        }
+    };
+
+    for (auto* k : { feedbackKnob, toneKnob, lowCutKnob, driveKnob })
+        place (*k);
     std::vector<juce::Rectangle<int>> dividers;
-    const auto toSlab = [&slabBounds] (juce::Rectangle<int> r) { return r - slabBounds.getPosition(); };
-    words.clear();
-
-    // A row's groups keep their natural widths (shrunk together only where the window is narrower than they need, never
-    // the knobs), centred with the spare width shared equally between and around them; a hairline halfway between
-    // each two.
-    const auto spread = [&content, &dividers, &toSlab] (const std::vector<int>& natural, int y, int height) {
-        const int needed = std::accumulate (natural.begin(), natural.end(), 0) + static_cast<int> (natural.size() - 1) * layout::groupGap;
-        const double fit = std::min (1.0, static_cast<double> (content.getWidth()) / needed);
-        std::vector<int> widths;
-        for (const int n : natural)
-            widths.push_back (static_cast<int> (std::floor (n * fit)));
-        const int minGap = static_cast<int> (std::floor (layout::groupGap * fit));
-        const auto lefts = staple::spreadEvenly (content.getWidth(), widths, minGap);
-        std::vector<juce::Rectangle<int>> groups;
-        for (std::size_t i = 0; i < widths.size(); ++i)
-            groups.push_back ({ content.getX() + lefts[i], y, widths[i], height });
-        for (std::size_t i = 1; i < groups.size(); ++i)
-        {
-            const int x = (groups[i - 1].getRight() + groups[i].getX()) / 2;
-            dividers.push_back (toSlab ({ x, y + 6, 1, height - 12 }));
-        }
-        return std::pair { groups, fit };
+    const auto divider = [&] {
+        const int middle = x + scaled (layout::groupGap) / 2;
+        dividers.push_back (juce::Rectangle<int> (middle, content.getY() + 6, 1, content.getHeight() - 12) - slabBounds.getPosition());
+        x += scaled (layout::groupGap);
     };
-    const auto caption = [this] (juce::Rectangle<int> group, const juce::String& name) {
-        words.push_back ({ name, group.withHeight (layout::captionHeight).withTrimmedLeft (6), Words::Kind::caption });
-    };
+    divider();
 
-    if (expanded)
+    // The Time wheel, its name on the name line, rising over the slab's top into the display; Tap and Sync round its
+    // upper left, mirroring Feel at its upper right; in Dual the channel switch over it.
+    wheel.setBounds (x + (scaled (wheelColumn) - wheelColumn) / 2, nameTop - wheel.labelTop(), wheelColumn, wheel.idealHeight());
     {
-        const auto row = content.removeFromTop (advancedRow).withTrimmedBottom (layout::advancedGap);
-        const int y = row.getY();
-        auto [groups, fit] = spread (advancedGroups, y, row.getHeight());
-        const auto w = [fit] (int natural) { return static_cast<int> (std::floor (natural * fit)); };
-        caption (groups[0], "Motion");
-        feelKnob->setBounds (groups[0].removeFromLeft (w (advancedColumn)).withTop (y + layout::captionHeight).withHeight (advancedKnobRow));
-        // Time Change and Start Side: each switch level with Feel's face, its name on the knobs' name line under it.
-        const auto placeSwitch = [&] (SegmentedSwitch& choice, int natural, const juce::String& name)
-        {
-            const auto slot = groups[0].removeFromLeft (w (natural)).withTop (y + layout::captionHeight).withHeight (advancedKnobRow);
-            const int face = slot.getY() + feelKnob->knob().getIdealSize() / 2;
-            const int switchWidth = std::min (slot.getWidth() - 8, choice.idealWidth());
-            choice.setBounds (juce::Rectangle<int> (switchWidth, SegmentedSwitch::height).withCentre ({ slot.getCentreX(), face }));
-            words.push_back ({ name, slot.withTop (slot.getY() + feelKnob->labelTop()).withHeight (LabelledKnob::labelHeight),
-                               Words::Kind::label });
-        };
-        placeSwitch (timeChange, timeChangeWidth, "Time Change");
-        placeSwitch (startSide, startSideWidth, "Start");
-        // Pitch, its Mirror and In Loop icons on the caption line, over the knob's right.
-        caption (groups[1], "Pitch");
-        pitchKnob->setBounds (groups[1].withTop (y + layout::captionHeight).withHeight (advancedKnobRow));
-        {
-            const int icon = layout::captionHeight;
-            const auto knob = getLocalArea (&pitchKnob->knob(), pitchKnob->knob().getLocalBounds());
-            pitchLoop.setBounds (knob.getRight() - icon, y, icon, icon);
-            pitchMirror.setBounds (knob.getRight() - 2 * icon - 4, y, icon, icon);
-        }
-        // Tone's Resonance (on Tone's ring once the strip has no Advanced row, delay1#45).
-        caption (groups[2], "Tone");
-        resonanceKnob->setBounds (groups[2].withTop (y + layout::captionHeight).withHeight (advancedKnobRow));
-        // A hairline between the advanced row and the main row.
-        dividers.push_back (toSlab ({ content.getX(), content.getY() - layout::advancedGap / 2, content.getWidth(), 1 }));
+        const auto centre = getLocalPoint (&wheel, wheel.faceCentre());
+        const float distance = static_cast<float> (wheel.knob().getIdealSize()) / 2.0f + static_cast<float> (icon) / 2.0f + 2.0f;
+        const float angle = staple::tokens::knob::wheelSatelliteAngle;
+        sync.setBounds (juce::Rectangle<int> (icon, icon).withCentre (centre.getPointOnCircumference (distance, -angle).roundToInt()));
+        tap.setBounds (juce::Rectangle<int> (icon, icon).withCentre (centre.getPointOnCircumference (distance, -angle - 0.55f).roundToInt()));
+        const int switchTop = std::min (sync.getY(), wheel.getY()) - iconGap - helperHeight;
+        channels.setBounds (juce::Rectangle<int> (channels.idealWidth(), helperHeight).withCentre ({ juce::roundToInt (centre.x), switchTop + helperHeight / 2 }));
     }
+    x += scaled (wheelColumn);
+    divider();
 
-    const auto row = content.withHeight (mainRow);
-    const int y = row.getY();
-    auto [groups, fit] = spread (mainGroups, y, mainRow);
-    const auto w = [fit] (int natural) { return static_cast<int> (std::floor (natural * fit)); };
+    for (auto* k : { diffuseKnob, pitchKnob, widthKnob, mixKnob })
+        place (*k);
+    for (auto [r, k] : { std::pair { crossRing.get(), feedbackKnob }, std::pair { resonanceRing.get(), toneKnob },
+                         std::pair { wowRing.get(), driveKnob }, std::pair { duckRing.get(), mixKnob } })
+        r->setBounds (getLocalArea (&k->knob(), k->knob().getLocalBounds()));
 
-    // Time, Feedback and Mix in the HeroRow, their names on the row's name line.
-    heroRow.setBounds (groups[0].withHeight (heroHeight).withY (y + mainRow - heroHeight));
+    iconsOver (feedbackKnob->knob(), { &startSide });
+    iconsOver (pitchKnob->knob(), { &pitchMirror, &pitchLoop });
+    // X, power and » over Mix, clear of Duck's ring.
     {
-        // In Dual, the channel switch on the caption line right of Sync, level with it.
-        const auto syncArea = getLocalArea (&sync, sync.getLocalBounds());
-        channels.setBounds (syncArea.getRight() + 6, syncArea.getCentreY() - helperHeight / 2, channels.idealWidth(), helperHeight);
+        const auto face = faceOf (mixKnob->knob()).getCentre();
+        const int ringTop = juce::roundToInt (face.y) - mixKnob->knob().getIdealSize() / 2;
+        duckGateRow.setBounds (juce::Rectangle<int> (staple::SectionIcons::idealWidth(), staple::SectionIcons::height)
+                                   .withCentre ({ juce::roundToInt (face.x), ringTop + 4 - staple::SectionIcons::height / 2 }));
     }
-    const int knobTop = y + (mainRow - smallRow);
-    // No caption over Tone, Drive, Wow and Diffuse: the hairline between them and the heroes groups them, as eq1's
-    // panel does with no headers.
-    for (auto* k : { toneKnob, driveKnob, wowKnob, diffuseKnob })
-        k->setBounds (groups[1].removeFromLeft (w (layout::controlColumn)).withTop (knobTop).withHeight (smallRow));
-    // Low Cut's ring over Tone's knob.
-    lowCutRing->setBounds (getLocalArea (&toneKnob->knob(), toneKnob->knob().getLocalBounds()));
-
     slab.setDividers (std::move (dividers));
+
+    // The card the processor holds open comes back with the editor; an open card follows the layout.
+    if (! getLocalBounds().isEmpty())
+    {
+        if (! cardRestored)
+        {
+            cardRestored = true;
+            if (processor.duckGateOpen())
+                duckGateRow.setOpen (true);
+        }
+        else if (duckGate.isCard())
+            duckGate.showAsCard (duckGateRow, cardArea(), &duckGateRow);
+    }
 }
 
 } // namespace delay1

@@ -301,9 +301,12 @@ void Engine::apply (bool snap)
     dryWet.setLevels (toDb (dry), toDb (current.mix), snap);
 
     plugkit::dynamics::DuckerSettings duck;
-    duck.depthDb = current.duck * fullDuckDb;
+    // Bypassed, Duck and the Gate keep their settings and do nothing.
+    const bool duckGateLive = ! current.duckGateBypass;
+    duck.depthDb = duckGateLive ? current.duck * fullDuckDb : 0.0;
     ducker.setSettings (duck, snap);
-    wetGate.setSettings (plugkit::dynamics::wetGateSettings (current.gateOn, current.gateThresholdDb, current.gateReleaseMs),
+    wetGate.setSettings (plugkit::dynamics::wetGateSettings (current.gateOn && duckGateLive, current.gateThresholdDb, current.gateReleaseMs,
+                                                             current.gateHoldMs),
                          plugkit::dynamics::DetectionSource::External,
                          {},
                          snap);

@@ -1,5 +1,5 @@
-// The editor at its default size, at 2x, with echoes playing: the advanced row closed, open, and Freeze on, for checking
-// the window's layout by hand against eq1's. Hidden; run it alone with DELAY1_SCREENS set (scripts/check.sh screens).
+// The editor at its default size, at 2x, with echoes playing: the strip at rest, its rings and icons set, the Duck & Gate
+// card open, and Freeze on, for checking the window's layout by hand against eq1's and reverb1's. Hidden; run it alone with DELAY1_SCREENS set (scripts/check.sh screens).
 
 #include "PluginEditor.h"
 #include "TemporaryProcessor.h"
@@ -49,9 +49,10 @@ void shot (Editor& host, const juce::String& name)
 
 } // namespace
 
-TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", "[.screens]")
+TEST_CASE ("The window's snapshots: the strip at rest, its rings and icons set, Duck & Gate open, Freeze on", "[.screens]")
 {
     Editor host;
+    namespace ids = delay1::parameters;
     auto& body = dynamic_cast<delay1::PluginEditor&> (*host.editor).body();
     host.settle();
 
@@ -69,122 +70,75 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     view.pointerOnScreen = [] { return juce::Point<int> (-10000, -10000); };
     playHits (host, 0.6);
     shot (host, "field-rest");
-    // Tone: the loop's filters after each of four passes, darker tape echoes (Tone at 3 kHz), its Tone handle hovered.
+    // Tone: the loop's filters after each of four passes, darker tape echoes, then Resonance at 70% on Tone's ring.
     body.setView (delay1::PluginProcessor::View::tone);
-    host.set (delay1::parameters::toneId, 3000.0f);
-    host.set (delay1::parameters::lowCutId, 150.0f);
+    host.set (ids::toneId, 3000.0f);
+    host.set (ids::lowCutId, 150.0f);
     playHits (host, 0.8);
     shot (host, "tone");
-    {
-        const auto at = view.toneControl().centre();
-        view.toneControl().mouseEnter (harness::mouseEvent (view.toneControl(), view.toneControl().getLocalPoint (&view, at), {}, at));
-        playHits (host, 0.2);
-        shot (host, "tone-hovered");
-        view.toneControl().mouseExit (harness::mouseEvent (view.toneControl(), {}, {}, {}));
-    }
-    // Resonance at 70%: the curve peaks at Tone's frequency, higher after each pass.
-    host.set (delay1::parameters::resonanceId, 70.0f);
+    host.set (ids::resonanceId, 70.0f);
     playHits (host, 0.8);
     shot (host, "tone-resonance");
-    body.setExpanded (true);
-    playHits (host, 0.2);
-    shot (host, "tone-resonance-advanced");
-    body.setExpanded (false);
-    host.set (delay1::parameters::resonanceId, 0.0f);
-    host.set (delay1::parameters::toneId, 6000.0f);
-    host.set (delay1::parameters::lowCutId, 80.0f);
+    host.set (ids::resonanceId, 0.0f);
+    host.set (ids::toneId, 6000.0f);
+    host.set (ids::lowCutId, 80.0f);
     body.setView (delay1::PluginProcessor::View::trail);
     view.pointerOnScreen = nullptr;
 
-    body.setExpanded (true);
-    playHits (host, 1.2);
-    shot (host, "advanced-open");
-
-    body.setExpanded (false);
     host.processor.setFreeze (true);
     playHits (host, 0.8);
     shot (host, "frozen");
     host.processor.setFreeze (false);
 
-    // Taps on: their lane between the input and the first echo, the pattern again after each echo; then one hovered,
-    // with its pill.
-    host.set (delay1::parameters::tapsId, 1.0f);
-    host.set (delay1::parameters::tapLevelId (0), 0.5f);
-    host.set (delay1::parameters::tapLevelId (2), 0.7f);
+    // Taps on: their lane between the input and the first echo.
+    host.set (ids::tapsId, 1.0f);
+    host.set (ids::tapLevelId (0), 0.5f);
+    host.set (ids::tapLevelId (2), 0.7f);
     playHits (host, 0.8);
     shot (host, "taps");
-    {
-        auto& lane = view.tapLane();
-        const auto top = lane.topOf (1) - lane.getPosition().toFloat();
-        lane.mouseMove (harness::mouseEvent (lane, top, {}, top));
-        playHits (host, 0.2);
-        shot (host, "taps-hovered");
-        lane.mouseExit (harness::mouseEvent (lane, top, {}, top));
-    }
-    host.set (delay1::parameters::tapsId, 0.0f);
+    host.set (ids::tapsId, 0.0f);
 
-    // The rings set: Spread on Time, Width on Mix and Low Cut on Tone; then Dual, with its channel switch right of Sync.
-    host.set (delay1::parameters::spreadId, 12.0f);
-    host.set (delay1::parameters::widthId, 60.0f);
-    host.set (delay1::parameters::lowCutId, 300.0f);
+    // The rings set: Spread on Time, Wow on Drive, Feel on the wheel's rim; Sync on, Time as a note.
+    host.set (ids::spreadId, 12.0f);
+    host.set (ids::wowId, 40.0f);
+    host.set (ids::driveId, 6.0f);
+    host.set (ids::feelId, 6.0f);
     playHits (host, 0.8);
     shot (host, "rings-set");
-    host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::dual));
+    host.set (ids::syncId, 1.0f);
     playHits (host, 0.8);
-    shot (host, "rings-dual");
-    // Ping-Pong: Cross on Feedback's ring at 60%, starting on the right; then the advanced row, with Start beside Time
-    // Change.
-    host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
-    host.set (delay1::parameters::crossId, 60.0f);
-    host.set (delay1::parameters::startSideId, 1.0f);
+    shot (host, "synced");
+    host.set (ids::syncId, 0.0f);
+    // Dual, with its channel switch over the wheel.
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::dual));
+    playHits (host, 0.8);
+    shot (host, "dual");
+    // Ping-Pong: Cross on Feedback's ring at 60%, Start Side's icon over Feedback pointing right.
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
+    host.set (ids::crossId, 60.0f);
+    host.set (ids::startSideId, 1.0f);
     playHits (host, 0.8);
     shot (host, "ping-pong-cross");
-    body.setExpanded (true);
-    playHits (host, 0.8);
-    shot (host, "ping-pong-cross-advanced");
-    // Pitch up a fifth in the loop, then In Loop off.
-    host.set (delay1::parameters::pitchId, 7.0f);
-    playHits (host, 0.8);
-    shot (host, "pitch-in-loop");
-    host.set (delay1::parameters::pitchInLoopId, 0.0f);
-    playHits (host, 0.8);
-    shot (host, "pitch-out-of-loop");
-    // Mirror on: the right side shifts down a fifth.
-    host.set (delay1::parameters::pitchInLoopId, 1.0f);
-    host.set (delay1::parameters::pitchMirrorId, 1.0f);
+    // Pitch up a fifth with Mirror, in the loop.
+    host.set (ids::pitchId, 7.0f);
+    host.set (ids::pitchMirrorId, 1.0f);
     playHits (host, 0.8);
     shot (host, "pitch-mirror");
-    host.set (delay1::parameters::pitchMirrorId, 0.0f);
-    host.set (delay1::parameters::pitchId, 0.0f);
-    host.set (delay1::parameters::pitchInLoopId, 1.0f);
-    body.setExpanded (false);
-    host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::single));
-    // Tone's band ring with Tone down as well, then Low Cut Off, then both Off.
-    host.set (delay1::parameters::toneId, 3000.0f);
-    playHits (host, 0.8);
-    shot (host, "tone-band-both");
-    host.set (delay1::parameters::lowCutId, 20.0f);
-    playHits (host, 0.8);
-    shot (host, "tone-band-low-off");
-    host.set (delay1::parameters::toneId, 20000.0f);
-    playHits (host, 0.8);
-    shot (host, "tone-band-both-off");
+    host.set (ids::pitchMirrorId, 0.0f);
+    host.set (ids::pitchId, 0.0f);
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::single));
 
-    // Duck & Gate open beside Mix, Duck up and the Gate on, in Trail and in Field.
-    host.set (delay1::parameters::duckId, 40.0f);
-    host.set (delay1::parameters::gateId, 1.0f);
-    body.mainRow().showPanel (body.mixControl(), true, false);
+    // Duck & Gate: Duck on Mix's ring brings X, power and » over Mix; » opens the card, in Trail and in Field.
+    host.set (ids::duckId, 40.0f);
+    host.set (ids::gateId, 1.0f);
+    host.set (ids::gateHoldId, 120.0f);
+    playHits (host, 0.8);
+    shot (host, "duck-on");
+    body.duckGateIcons().setOpen (true);
     playHits (host, 1.2);
     shot (host, "duck-gate-open");
     body.setView (delay1::PluginProcessor::View::field);
     playHits (host, 1.2);
     shot (host, "duck-gate-open-field");
-    // Tone, with the slide-out open over it as in the other views.
-    body.setView (delay1::PluginProcessor::View::tone);
-    playHits (host, 1.2);
-    shot (host, "duck-gate-open-tone");
-    body.setView (delay1::PluginProcessor::View::field);
-    body.setExpanded (true);
-    playHits (host, 1.2);
-    shot (host, "duck-gate-open-advanced");
+    body.duckGateIcons().setOpen (false);
 }

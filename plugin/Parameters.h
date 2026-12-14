@@ -34,6 +34,8 @@ inline constexpr const char* gateId = "gate";
 inline constexpr const char* gateThresholdId = "gate_threshold";
 inline constexpr const char* gateReleaseId = "gate_release";
 inline constexpr const char* keySourceId = "key_source";
+inline constexpr const char* gateHoldId = "gate_hold";
+inline constexpr const char* duckGateBypassId = "duck_gate_bypass";
 inline constexpr const char* widthId = "width";
 inline constexpr const char* crossId = "cross";
 inline constexpr const char* startSideId = "start_side";
@@ -105,6 +107,8 @@ private:
     std::atomic<float>* gateThreshold;
     std::atomic<float>* gateRelease;
     std::atomic<float>* keySource;
+    std::atomic<float>* gateHold;
+    std::atomic<float>* duckGateBypass;
     std::atomic<float>* width;
     std::atomic<float>* cross;
     std::atomic<float>* startSide;

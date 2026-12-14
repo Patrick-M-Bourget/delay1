@@ -30,7 +30,7 @@ juce::String readoutText (const juce::String& id, double plain)
         return text::signedTime (plain);
     if (id == ids::noteLeftId || id == ids::noteRightId)
         return text::noteValue (plugkit::noteValueAt (juce::roundToInt (plain), noteValueCount));
-    if (id == ids::timeLeftId || id == ids::timeRightId || id == ids::gateReleaseId || id == ids::spreadId)
+    if (id == ids::timeLeftId || id == ids::timeRightId || id == ids::gateReleaseId || id == ids::gateHoldId || id == ids::spreadId)
         return text::time (plain);
     return text::number (plain);
 }

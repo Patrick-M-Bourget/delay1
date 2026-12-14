@@ -25,7 +25,7 @@ namespace parameterRanges
 inline constexpr ParameterRange timeMs { 1.0, 4000.0 };
 // Feedback, as a gain: 1 is 100%, each echo as loud as the last.
 inline constexpr ParameterRange feedback { 0.0, 2.0 };
-// Mix, Wow, Duck and Width, each a share from 0 to 1 (0 to 100%).
+// Mix, Wow, Cross, Duck and Width, each a share from 0 to 1 (0 to 100%).
 inline constexpr ParameterRange share { 0.0, 1.0 };
 // Drive, in dB.
 inline constexpr ParameterRange driveDb { 0.0, 24.0 };
@@ -74,6 +74,16 @@ enum class DelayMode
 };
 inline constexpr std::array<DelayMode, 3> delayModes { DelayMode::single, DelayMode::dual, DelayMode::pingPong };
 const char* delayModeName (DelayMode mode);
+
+// Which side Ping-Pong's first echo plays on: the input goes into that side's line. In this order, which never
+// changes.
+enum class StartSide
+{
+    left,
+    right
+};
+inline constexpr std::array<StartSide, 2> startSides { StartSide::left, StartSide::right };
+const char* startSideName (StartSide side);
 
 // What a time change does: the Style's way, a Glide that bends the pitch, or a Jump that crossfades with no bend. In
 // this order, which never changes.
@@ -128,6 +138,11 @@ struct Settings
     KeySource keySource = KeySource::input;
     // The wet signal's stereo width: 1 as it is, 0 mono.
     double width = 1.0;
+    // In Ping-Pong, how much of each echo crosses to the other side: 1 (the default) bounces every echo, less keeps
+    // 1 - cross of it on its own side, so the bounce softens toward two echoes on the sides they started on. Single and
+    // Dual never cross.
+    double cross = 1.0;
+    StartSide startSide = StartSide::left;
     // Freeze: the input into the loop fades out and what is in the line repeats unchanged.
     bool freeze = false;
     double feelMs = 0.0;

@@ -12,7 +12,8 @@
 //   (plugkit's Lfo, shaped by the Style). plugkit's DelayTime glides each new time, or jumps to it with a crossfade.
 // - Loop stage: each echo goes through plugkit's LoopStage (Low Cut, Tone as the High Cut, saturation at Drive plus
 //   the Style's offset, the DC blocker and the soft limit) and back through the feedback matrix at Feedback, into its
-//   own channel or, in Ping-Pong, the other. While Freeze holds, the echo goes back as it is, at 100%.
+//   own channel or, in Ping-Pong, the other (Cross of it; the rest stays on its own side), the first echo on Start's
+//   side. While Freeze holds, the echo goes back as it is, at 100%.
 // - Out: Width on the wet signal, then Mix (plugkit's DryWet), then the Output section (plugkit's OutputStage): Output
 //   Gain plus Auto Gain, Output Pan in its Pan Mode and Phase Invert. Auto Gain is plugkit's MeasuredAutoGain, the
 //   input's loudness against what Mix gives, measured while Global Bypass is off.
@@ -114,6 +115,8 @@ private:
     double targetSamples (int channel) const;
     // The loop's routing for the settings and the channels prepared.
     plugkit::FeedbackRouting routing() const;
+    // The feedback matrix at level for route: Ping-Pong's crosses by crossing (Cross, as it glides).
+    static plugkit::FeedbackMatrix matrix (plugkit::FeedbackRouting route, double level, double crossing);
     // The read of channel channel this sample, offset by wowSamples.
     float readEcho (int channel, double wowSamples) const;
 
@@ -132,6 +135,8 @@ private:
     plugkit::Smoother feedback;                             // as a gain
     plugkit::Freeze freeze;                                 // the input's share of the loop and the held echo's
     plugkit::Smoother width;
+    plugkit::Smoother crossAmount;                          // Cross, as a share
+    plugkit::Smoother startRight;                           // Ping-Pong's input share into Right: 0 on Left, 1 on Right
     plugkit::Smoother lowCutOctaves, toneOctaves;           // Low Cut and Tone, in octaves above 1 Hz, while on
     plugkit::Smoother driveDb;                              // Drive plus the Style's offset
     bool lowCutOn = false, toneOn = false, saturationOn = false;

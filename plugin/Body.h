@@ -12,13 +12,16 @@
 // Gate's release as its two small knobs. Closed by default; the processor remembers whether it is open while the
 // editor closes and opens again (Pat, 2026-12-13: Duck & Gate is always a slide-out, in every view). eq1's one label system (Pat, 2026-12-13): each control's name under it, its value in its Knob Readout
 // while the pointer is over it or it is dragged, and what it does in plugkit's help strip under the footer
-// (staple::setHelp). Time's helpers sit on the caption line over it: Tap at its left, Sync at its right. The Time knob
-// sets the Note Value while Sync is on, else the time in ms; in Dual a Left and Right switch between Tap and Sync picks
-// which channel's it sets, Left's by default (the switch is editor state, not saved). Freeze is a compact pill on the
+// (staple::setHelp). Time's helpers are icons above its knob, Tap and Sync (Pat, 2026-12-14: toggles are icons, above the
+// knobs). The Time knob sets the Note Value while Sync is on, else the time in ms; in Dual a Left and Right switch on the
+// caption line over Time picks which channel's it sets, Left's by default (the switch is editor state, not saved).
+//
+// Three knobs are multi-function knobs (Pat, 2026-12-14, as eq1's band Gain with its range ring): a second parameter on
+// the knob's ring (plugkit's ParameterRing). Spread on Time's ring (greyed outside Single), Width on Mix's, and Low Cut
+// on Tone's, so Tone's knob sets both ends of the echoes' band. Freeze is a compact pill on the
 // visualizer's top bar, right after its Trail and Field switch; there is no State Light.
 //
-// The footer's Advanced toggle (PluginEditor.h) opens the advanced row above the main row: Low Cut; and Feel, Spread
-// (greyed outside Single), Width and Time Change. What Duck and the Gate listen to is the Key choice in their panel. Whether it is open, and which view the visualizer shows, the processor holds and saves with
+// The footer's Advanced toggle (PluginEditor.h) opens the advanced row above the main row: Feel and Time Change. What Duck and the Gate listen to is the Key choice in their panel. Whether it is open, and which view the visualizer shows, the processor holds and saves with
 // the session, in no Preset or A/B side and no undo step.
 
 #include "Controls.h"
@@ -30,6 +33,7 @@
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/HeroRow.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 
@@ -73,21 +77,23 @@ public:
     staple::HeroRow& mainRow() { return heroRow; }
     staple::SlideOutPanel& duckGatePanel() { return duckGate; }
     staple::ChoiceChip& keyChoice() { return keyChip; }
-    // The small knob on the host parameter with this ID (Tone, Drive, Wow, Low Cut, Feel, Spread, Width).
+    // The small knob on the host parameter with this ID (Tone, Drive, Wow, Feel).
     LabelledKnob& labelledKnob (const juce::String& parameterId);
+    // The ring on a knob that sets the host parameter with this ID (Spread on Time, Width on Mix, Low Cut on Tone).
+    staple::ParameterRing& ring (const juce::String& parameterId);
     // The ID of the host parameter the Time knob sets now: Note Value Left or Right while Sync is on, else Time Left or
     // Right.
     juce::String timeParameterId() const { return timeAttachedTo; }
-    PillButton& syncButton() { return sync; }
-    PillButton& tapButton() { return tap; }
+    staple::IconButton& syncButton() { return sync; }
+    staple::IconButton& tapButton() { return tap; }
     PillButton& freezeButton() { return freeze; }
     staple::IconButton& gateButton() { return gateOn; }
 
     // delay1's own columns, beside Staple's layout tokens (tokens::layout's controlColumn, groupGap, advancedGap and
-    // captionHeight): an advanced knob's and Time Change's; the size of Tap and Sync on the caption line over Time and
-    // how far each sits from its centre.
+    // captionHeight): an advanced knob's and Time Change's; the height of the channel switch on the caption line over
+    // Time.
     static constexpr int advancedColumn = 100, timeChangeWidth = 210;
-    static constexpr int helperWidth = 52, helperHeight = 22, helperOffset = 32;
+    static constexpr int helperHeight = 22;
 
 private:
     // Follows the processor: the level feed into the visualizer and the Gate's fader, the Time knob's parameter, the
@@ -109,10 +115,10 @@ private:
     std::unique_ptr<juce::SliderParameterAttachment> timeAttachment;
     juce::String timeAttachedTo;
     juce::SliderParameterAttachment feedbackAttachment, mixAttachment;
-    PillButton sync { "Sync" };
+    staple::IconButton sync { "Sync", staple::Icon::sync };
     SegmentedSwitch channels;
     int timeChannel = 0;
-    PillButton tap { "Tap" };
+    staple::IconButton tap { "Tap", staple::Icon::tap };
     PillButton freeze { "Freeze", staple::tokens::colour::freeze };
     staple::IconButton gateOn { "Gate", staple::Icon::power };
     std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, gateAttachment;
@@ -126,7 +132,8 @@ private:
     SegmentedSwitch timeChange;
     std::vector<std::unique_ptr<LabelledKnob>> knobs;
     LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr;
-    LabelledKnob *lowCutKnob = nullptr, *feelKnob = nullptr, *spreadKnob = nullptr, *widthKnob = nullptr;
+    LabelledKnob* feelKnob = nullptr;
+    std::unique_ptr<staple::ParameterRing> spreadRing, widthRing, lowCutRing;
 
     // The words the body draws over the slab, each in its area: a group caption (Staple's caption font in curveMain),
     // or a control's name (as a knob's, paintKnobName).

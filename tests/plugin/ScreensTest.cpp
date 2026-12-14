@@ -68,6 +68,17 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     shot (host, "frozen");
     host.processor.setFreeze (false);
 
+    // The rings set: Spread on Time, Width on Mix and Low Cut on Tone; then Dual, with its channel switch right of Sync.
+    host.set (delay1::parameters::spreadId, 12.0f);
+    host.set (delay1::parameters::widthId, 60.0f);
+    host.set (delay1::parameters::lowCutId, 300.0f);
+    playHits (host, 0.8);
+    shot (host, "rings-set");
+    host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::dual));
+    playHits (host, 0.8);
+    shot (host, "rings-dual");
+    host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::single));
+
     // Duck & Gate open beside Mix, Duck up and the Gate on, in Trail and in Field.
     host.set (delay1::parameters::duckId, 40.0f);
     host.set (delay1::parameters::gateId, 1.0f);

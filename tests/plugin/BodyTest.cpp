@@ -1018,3 +1018,23 @@ TEST_CASE ("The main row has no group captions, as eq1's panel has none; the adv
         CHECK (body.labelledKnob (id).isShowing());
     }
 }
+
+TEST_CASE ("The view's hints show only while the pointer is over it: at rest Trail shows its echoes and handles alone")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& view = body.visualizer();
+    juce::Point<int> pointer { -10000, -10000 };
+    view.pointerOnScreen = [&pointer] { return pointer; };
+    host.settle (40);
+    CHECK (view.hintAlpha() == 0.0f);
+    // The pointer over the view: the hints ease in.
+    pointer = view.getScreenBounds().getCentre();
+    host.settleUntil ([&] { return view.hintAlpha() >= 1.0f; });
+    CHECK (view.hintAlpha() == 1.0f);
+    // Away again, they fade out.
+    pointer = { -10000, -10000 };
+    host.settleUntil ([&] { return view.hintAlpha() <= 0.0f; });
+    CHECK (view.hintAlpha() == 0.0f);
+    view.pointerOnScreen = nullptr;
+}

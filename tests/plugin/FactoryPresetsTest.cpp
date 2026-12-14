@@ -301,3 +301,32 @@ TEST_CASE ("Freeze never comes back on: not from a Factory Preset, a User Preset
     CHECK_FALSE (other.freezeOn());
     CHECK_THAT (plainValue (*parameter (other, ids::feedbackId)), WithinRel (70.0f, 1.0e-4f));
 }
+
+TEST_CASE ("With Lock Mix on, every Factory Preset keeps Mix; off, each loads its own Mix")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    auto& session = processor.session();
+    REQUIRE (session.offersLockMix());
+    auto& mix = *parameter (processor, ids::mixId);
+    const auto mixOf = [&mix] { return mix.convertFrom0to1 (mix.getValue()); };
+    for (const auto& preset : session.presetLibrary().factoryPresets())
+    {
+        CAPTURE (preset.name);
+        session.setMixLocked (false);
+        set (processor, ids::mixId, 42.0f);
+        REQUIRE (session.loadPreset (preset.preset, preset.name));
+        const float own = mixOf();
+
+        session.setMixLocked (true);
+        set (processor, ids::mixId, 42.0f);
+        REQUIRE (session.loadPreset (preset.preset, preset.name));
+        CHECK_THAT (mixOf(), WithinAbs (42.0, 1.0e-3));
+        CHECK_FALSE (session.isLoadedPresetModified());
+        // The rest is the Preset's: loaded again unlocked, only Mix moves.
+        session.setMixLocked (false);
+        REQUIRE (session.loadPreset (preset.preset, preset.name));
+        CHECK_THAT (mixOf(), WithinAbs (own, 1.0e-3));
+    }
+    session.setMixLocked (false);
+}

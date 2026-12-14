@@ -120,6 +120,8 @@ void Visualizer::update (const PluginProcessor::Levels& levels, double seconds)
     history.add (levels.inputDb, levels.keyDb, seconds);
     echoDb = echoBallistics.update (levels.echoDb, seconds);
     layOut();
+    // The hints fade in while someone is looking at the view (TimeEffectView::hintAlpha).
+    updateHints();
     if (! settings.freeze)
         wobblePhase = std::fmod (wobblePhase + seconds * 2.0 * std::numbers::pi * std::max (0.4, voicing (settings.style).wowRateHz),
                                  2.0 * std::numbers::pi);
@@ -345,12 +347,9 @@ void Visualizer::paintEcho (juce::Graphics& g, juce::Rectangle<float> shape, juc
             fill (shape);
             break;
         case Style::tape:
-            // Smeared behind as it moves on.
-            for (int i = 3; i >= 1; --i)
-            {
-                g.setColour (c.withMultipliedAlpha (0.16f));
-                fill (shape.translated (static_cast<float> (i) * 2.5f, 0.0f).expanded (0.0f, static_cast<float> (i)));
-            }
+            // A faint smear around it, centred: no offset shadow (the calming pass, #18).
+            g.setColour (c.withMultipliedAlpha (0.12f));
+            fill (shape.expanded (2.0f, 1.0f));
             g.setColour (c);
             fill (shape);
             break;
@@ -433,7 +432,8 @@ void Visualizer::paintTrail (juce::Graphics& g)
             g.fillRect (open.withHeight (2.0f));
         }
         g.setFont (staple::capsLabelFont());
-        g.setColour (teal.withAlpha (0.8f));
+        // A caption that only explains, so a hint: it shows while the pointer is over the view.
+        g.setColour (teal.withAlpha (0.8f * hintAlpha()));
         // The words in capitals, the value with its unit as written ("−30.0 dB").
         g.drawText ("GATE OPENS OVER " + readoutText (ids::gateThresholdId, settings.gateThresholdDb),
                     juce::Rectangle<float> (plot.getX() + 8.0f, plot.getBottom() - 18.0f, 260.0f, 16.0f), juce::Justification::centredLeft, false);
@@ -520,7 +520,8 @@ void Visualizer::paintTrail (juce::Graphics& g)
         juce::Path dashed;
         const float dashes[] { 4.0f, 4.0f };
         juce::PathStrokeType (1.2f).createDashedStroke (dashed, curve, dashes, 2);
-        g.setColour (tint.withAlpha (0.7f));
+        // Fainter than the echoes: it joins them, it isn't one.
+        g.setColour (tint.withAlpha (0.45f));
         g.fillPath (dashed);
     }
 
@@ -542,7 +543,7 @@ void Visualizer::paintField (juce::Graphics& g)
     floor.paintDepthMarks (g, marks, tailHandle().y);
 
     // Your input, at the front centre, as big as it is loud.
-    floor.paintInput (g, history.shownInputDb());
+    floor.paintInput (g, history.shownInputDb(), hintAlpha());
     const auto front = floor.inputPoint();
 
     // The path the sound takes: from the input to each echo in turn, dashed.
@@ -561,7 +562,8 @@ void Visualizer::paintField (juce::Graphics& g)
         juce::Path dashed;
         const float dashes[] { 3.0f, 4.0f };
         juce::PathStrokeType (1.1f).createDashedStroke (dashed, path, dashes, 2);
-        g.setColour (tint.withAlpha (0.55f));
+        // The path is a hint: it shows while the pointer is over the view.
+        g.setColour (tint.withAlpha (0.55f * hintAlpha()));
         g.fillPath (dashed);
     }
 
@@ -636,9 +638,9 @@ void Visualizer::paintTrailHandles (juce::Graphics& g)
     const auto stream = streamOf (echoes, settings.delayMode);
     const auto tint = accent();
 
-    // The channels' letters and what the grey picture is.
+    // The channels' letters and what the grey picture is: hints, shown while the pointer is over the view.
     g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-    g.setColour (colour::text3);
+    g.setColour (colour::text3.withMultipliedAlpha (hintAlpha()));
     g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
     g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
     g.setFont (staple::font (size::fs2));
@@ -690,7 +692,7 @@ void Visualizer::paintFieldHandles (juce::Graphics& g)
     }
 
     // Width: an arrow at each edge of the floor, dragged outwards wider, and the L and R corners.
-    floor.paintWidth (g, widthReadout(), widthLeft.isLit(), widthRight.isLit(), tint);
+    floor.paintWidth (g, widthReadout(), widthLeft.isLit(), widthRight.isLit(), tint, hintAlpha());
 }
 
 } // namespace delay1

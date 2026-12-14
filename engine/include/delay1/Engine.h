@@ -32,8 +32,8 @@
 // - Duck and the Gate: on the wet signal only, after the loop and before Width, never on what is fed back. Each listens
 //   to the key Key Source picks: the dry input, or the Sidechain (with none connected, Duck doesn't duck and the Gate
 //   stays open). The Gate (plugkit's GateStage, as wetGateSettings plays it) closes the repeats to silence while the
-//   key is under Gate Threshold; plugkit's Ducker lowers them by up to 24 dB (Duck 100%) while the key is loud. At Duck 0
-//   and Gate Off the wet passes bit for bit.
+//   key is under Gate Threshold, held open Gate Hold after it falls; plugkit's Ducker lowers them by up to 24 dB (Duck
+//   100%) while the key is loud. At Duck 0 and Gate Off, or under Duck & Gate Bypass, the wet passes bit for bit.
 //
 // The echo tap: readEchoPeak() takes the echoes' peak since the last read, for the editor's visualizer.
 //

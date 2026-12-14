@@ -25,8 +25,8 @@ namespace delay1
 // processor derives from it only to keep its per-user settings and User Presets in a folder of its own.
 //
 // The editor reads its level feed through it: the Output Meter the Output Level and Clip Lights, and the visualizer and
-// the Key meter the input's, the echoes' and the key's peaks (readLevels). It also holds the editor's own view (Trail or
-// Field, and whether the advanced row is open), saved with the session but in no Preset or A/B side, and no undo step.
+// the Key meter the input's, the echoes' and the key's peaks (readLevels). It also holds the editor's own view (Trail, Field
+// or Tone), saved with the session but in no Preset or A/B side, and no undo step.
 class PluginProcessor : public juce::AudioProcessor, public plugkit::ui::OutputLevelSource
 {
 public:
@@ -126,14 +126,12 @@ public:
         field,
         tone
     };
-    // The view the editor shows, and whether it shows its advanced row (the footer's Advanced). Held here so they stay while
-    // the editor closes and opens again, and saved with the session as the view is: in no Preset or A/B side, and no
-    // undo step. A restored session sets them, from any thread; the editor follows them on its tick.
+    // The view the editor shows. Held here so it stays while the editor closes and opens again, and saved with the
+    // session: in no Preset or A/B side, and no undo step. A restored session sets it, from any thread; the editor
+    // follows it on its tick.
     View view() const { return heldView.load(); }
     void setView (View v) { heldView.store (v); }
-    bool expandedView() const { return expanded.load(); }
-    void setExpandedView (bool on) { expanded.store (on); }
-    // Whether the Duck & Gate panel beside Mix is open: held here so it stays while the editor closes and opens again,
+    // Whether the Duck & Gate card over Mix is open: held here so it stays while the editor closes and opens again,
     // and nothing more (no parameter, no Preset, not saved with the session).
     bool duckGateOpen() const { return duckGatePanel.load(); }
     void setDuckGateOpen (bool open) { duckGatePanel.store (open); }
@@ -160,7 +158,6 @@ private:
     std::array<plugkit::OutputLevelTap, plugkit::ui::ClipLights::numChannels> outputLevels;
     plugkit::ui::ClipLights clipLights;
     std::atomic<View> heldView { View::trail };
-    std::atomic<bool> expanded { false };
     std::atomic<bool> duckGatePanel { false };
     // The Tap button's count, on the message thread.
     TapTempo tapTempo;

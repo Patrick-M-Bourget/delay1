@@ -41,10 +41,12 @@ Footer::Footer (PluginProcessor& p)
       style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style",
              selectorConfig ([&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); })),
       stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Stereo"),
+      timeChange (*p.parameterState().getParameter (parameters::timeChangeId), p.session().editHistory(), "Time Change"),
       popover (p, p.parameterState(), outputPopoverOptions()),
       uiScale (p.session())
 {
     setName ("Footer");
+    staple::setHelp (timeChange, "How Time moves when you turn it: as the Style moves it, gliding with a bend, or jumping with no bend.", "Time Change");
     bypass.onChange = [this] (bool) {
         tick (0.0);
         resized();
@@ -57,7 +59,7 @@ Footer::Footer (PluginProcessor& p)
     int order = 0;
     for (juce::Component* child : { static_cast<juce::Component*> (&bypass), static_cast<juce::Component*> (&style),
                                     static_cast<juce::Component*> (&stereo),
-                                    static_cast<juce::Component*> (&advanced), static_cast<juce::Component*> (&output),
+                                    static_cast<juce::Component*> (&timeChange), static_cast<juce::Component*> (&output),
                                     static_cast<juce::Component*> (&uiScale) })
     {
         addAndMakeVisible (*child);
@@ -88,14 +90,12 @@ void Footer::resized()
     // Left: Global Bypass, then the selectors.
     bypass.setBounds (row.removeFromLeft (bypass.getIdealWidth()));
     row.removeFromLeft (footer::gap);
-    // Right: the UI Scale menu, the Output readout, and Advanced before them.
+    // Right: the UI Scale menu and the Output readout.
     uiScale.setBounds (row.removeFromRight (footer::itemHeight));
     row.removeFromRight (footer::gap);
     output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));
     row.removeFromRight (footer::gap);
-    advanced.setBounds (row.removeFromRight (advanced.getIdealWidth()));
-    row.removeFromRight (footer::gap);
-    for (auto* selector : { &style, &stereo })
+    for (auto* selector : { &style, &stereo, &timeChange })
     {
         selector->setBounds (row.removeFromLeft (std::min (row.getWidth(), selector->getIdealWidth())));
         row.removeFromLeft (footer::gap);
@@ -108,11 +108,6 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     content().addAndMakeVisible (bodyComponent);
     bodyComponent.setExplicitFocusOrder (firstFocusOrder);
     footerComponent.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
-    // The footer's Advanced opens and closes the body's advanced row, and shows it open or closed as the body does,
-    // a restored session included.
-    footerComponent.advancedToggle().onToggle = [this] (bool open) { bodyComponent.setExpanded (open); };
-    bodyComponent.onExpandedChange = [this] (bool expanded) { footerComponent.advancedToggle().setOpen (expanded); };
-    footerComponent.advancedToggle().setOpen (bodyComponent.isExpanded());
     open (footerComponent);
 }
 

@@ -211,3 +211,44 @@ TEST_CASE ("Key Source Sidechain: the Sidechain keys Duck and the Gate, stereo o
         CHECK (std::abs (20.0 * std::log10 (rms (d[0], 24000, 48000) / rms (e[0], 24000, 48000)) + 24.0) < 0.5);
     }
 }
+
+TEST_CASE ("Duck & Gate Bypass keeps Duck and the Gate set and applies neither: the wet passes bit for bit")
+{
+    auto settings = echo (0.6);
+    settings.mix = 0.5;
+    auto bypassed = settings;
+    bypassed.duck = 1.0;
+    bypassed.gateOn = true;
+    bypassed.gateThresholdDb = -10.0;
+    bypassed.duckGateBypass = true;
+    auto plainEngine = prepared (settings), bypassedEngine = prepared (bypassed);
+    auto a = tone (48000, 0.5f);
+    auto b = a;
+    play (*plainEngine, a);
+    play (*bypassedEngine, b);
+    CHECK (a == b);
+}
+
+TEST_CASE ("Gate Hold keeps the Gate open that long after the key falls under its threshold, then Release closes it")
+{
+    // The key stops at 0.5 s; with Hold 400 ms the repeats still play at 0.8 s, and are gone by 1.4 s. With the
+    // default Hold (10 ms) they are already falling at 0.8 s.
+    const auto run = [] (double holdMs) {
+        auto settings = echo (0.9);
+        settings.gateOn = true;
+        settings.gateThresholdDb = -30.0;
+        settings.gateReleaseMs = 50.0;
+        settings.gateHoldMs = holdMs;
+        auto engine = prepared (settings);
+        auto audio = tone (96000, 0.5f, 1000.0);
+        for (auto& channel : audio)
+            for (std::size_t i = 23040; i < channel.size(); ++i)
+                channel[i] *= i < 24000 ? static_cast<float> (24000 - i) / 960.0f : 0.0f;
+        play (*engine, audio);
+        return audio;
+    };
+    const auto held = run (400.0), short_ = run (10.0);
+    CHECK (rms (held[0], 36000, 40000) > 0.05);
+    CHECK (rms (short_[0], 36000, 40000) < 1.0e-4);
+    CHECK (peak (held[0], 67200, 96000) < 1.0e-6f);
+}

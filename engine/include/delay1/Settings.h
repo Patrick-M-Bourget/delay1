@@ -37,6 +37,8 @@ inline constexpr ParameterRange toneHz { 1000.0, 20000.0 };
 // Gate Threshold, in dBFS, and Gate Release, in ms.
 inline constexpr ParameterRange gateThresholdDb { -60.0, 0.0 };
 inline constexpr ParameterRange gateReleaseMs { 10.0, 1000.0 };
+// Gate Hold, in ms: how long the Gate stays open after the key falls under its threshold.
+inline constexpr ParameterRange gateHoldMs { 10.0, 1000.0 };
 // Feel, in ms, early (negative) or late.
 inline constexpr ParameterRange feelMs { -20.0, 20.0 };
 // Spread, in ms, added to Left and taken from Right in Single.
@@ -159,7 +161,11 @@ struct Settings
     bool gateOn = false;
     double gateThresholdDb = -40.0;
     double gateReleaseMs = 150.0;
+    // Gate Hold: 10 ms (the default, plugkit's wetGateDefaultHoldMs, as the Gate held before it had a control) up to 1 s.
+    double gateHoldMs = 10.0;
     KeySource keySource = KeySource::input;
+    // Duck & Gate Bypass: Duck and the Gate keep their settings and apply none.
+    bool duckGateBypass = false;
     // The wet signal's stereo width: 1 as it is, 0 mono.
     double width = 1.0;
     // In Ping-Pong, how much of each echo crosses to the other side: 1 (the default) bounces every echo, less keeps

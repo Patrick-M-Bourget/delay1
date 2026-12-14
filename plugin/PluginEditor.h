@@ -4,7 +4,6 @@
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/EditorTick.h"
-#include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/FooterBypass.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/OutputPopover.h"
@@ -20,10 +19,9 @@ namespace delay1
 
 // The footer along the editor's bottom, laid out as every plugin's is (plugkit's design-system Footer): at its far
 // left Global Bypass (plugkit-ui's FooterBypass), then the selectors in eq1's look: Style, a pick choosing the Style
-// with its Low Cut and Tone as one undo step (PluginProcessor::chooseStyle), and Stereo (Delay Mode). Key (Key Source) is
-// in the body's Duck & Gate panel.
-// At its right Advanced (plugkit-ui's FooterAdvanced), which opens and closes the body's advanced row, the Output
-// readout, draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output Gain, Pan
+// with its Low Cut and Tone as one undo step (PluginProcessor::chooseStyle), Stereo (Delay Mode) and Time Change. Key
+// (Key Source) is in the body's Duck & Gate card. There is no Advanced: the strip holds every control (Body.h).
+// At its right the Output readout, draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output Gain, Pan
 // Mode, Output Pan, Phase Invert and Auto Gain), and the UI Scale menu. It reads the processor on the editor's tick.
 class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
@@ -35,7 +33,7 @@ public:
     plugkit::ui::FooterBypass& globalBypass() { return bypass; }
     plugkit::ui::FooterSelector& styleSelector() { return style; }
     plugkit::ui::FooterSelector& stereoSelector() { return stereo; }
-    plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
+    plugkit::ui::FooterSelector& timeChangeSelector() { return timeChange; }
     plugkit::ui::OutputReadout& outputReadout() { return output; }
     plugkit::ui::OutputPopover& outputPopover() { return popover; }
     plugkit::ui::UiScaleMenu& uiScaleMenu() { return uiScale; }
@@ -45,8 +43,7 @@ private:
 
     PluginProcessor& processor;
     plugkit::ui::FooterBypass bypass;
-    plugkit::ui::FooterSelector style, stereo;
-    plugkit::ui::FooterAdvanced advanced;
+    plugkit::ui::FooterSelector style, stereo, timeChange;
     plugkit::ui::OutputReadout output;
     std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;
     plugkit::ui::OutputPopover popover;

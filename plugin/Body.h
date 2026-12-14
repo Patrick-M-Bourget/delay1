@@ -1,28 +1,25 @@
 #pragma once
 
 // delay1's editor body, laid out as every plugin's is (plugkit's design-system README, "The window, in every plugin"):
-// the visualizer (Visualizer.h) fills the top, with plugkit's Key meter and Output Meter at its right, and the controls
-// sit on one bell slab floating centred on the bottom (eq1's floating shape), the visualizer running on behind its bell.
+// the visualizer (Visualizer.h) fills the top, with plugkit's Output Meter at its right, and the controls sit on one
+// thin bell slab floating centred on the bottom (eq1's floating shape), the visualizer running on behind its bell.
 //
-// The main row, in two groups centred on the slab with the spare width shared equally between and around them
-// (staple::spreadEvenly), each group's knobs kept close: Time, Feedback and Mix as large knobs in plugkit's HeroRow;
-// and Color, with Tone (the High Cut), Drive, Wow and Diffuse. Duck & Gate is eq1's slide-out panel on Mix (plugkit's
-// SlideOutPanel), opened by the » beside Mix's name, which lights while Duck is up or the Gate is on: the Gate's
-// threshold fader over the key's level, the Gate's on switch at the top, the Key choice under it, and Duck and the
-// Gate's release as its two small knobs. Closed by default; the processor remembers whether it is open while the
-// editor closes and opens again (Pat, 2026-12-13: Duck & Gate is always a slide-out, in every view). eq1's one label system (Pat, 2026-12-13): each control's name under it, its value in its Knob Readout
-// while the pointer is over it or it is dragged, and what it does in plugkit's help strip under the footer
-// (staple::setHelp). Time's helpers are icons above its knob, Tap and Sync (Pat, 2026-12-14: toggles are icons, above the
-// knobs). The Time knob sets the Note Value while Sync is on, else the time in ms; in Dual a Left and Right switch on the
-// caption line over Time picks which channel's it sets, Left's by default (the switch is editor state, not saved).
+// One strip, as reverb1's (Pat, 2026-12-14: more compact, after FabFilter Timeless 3; delay1#45), with no advanced
+// row: four small knobs, the Time wheel, four small knobs.
+//   Feedback (Cross on its ring; Start Side an icon above it in Ping-Pong), Tone (Resonance on its ring), Low Cut,
+//   Drive (Wow on its ring) | Time, plugkit's Wheel: its time or Note Value in its face, Tap and Sync as icons round
+//   its upper left, Feel as the small knob on its rim, Spread on its ring; in Dual a Left and Right switch over it picks
+//   which channel's Time it sets (editor state, not saved) | Diffuse, Pitch (Pitch Mirror and Pitch In Loop as icons
+//   above it), Width, Mix (Duck on its ring).
+// Duck & Gate (delay1#46): X, power and » over Mix while Duck is up or the Gate is on (plugkit's SectionIcons); »
+// opens a card over the display with the Gate's threshold fader over the key's level, its on switch, the Key choice,
+// and Gate Release with Gate Hold on its ring. The processor remembers whether the card is open while the editor closes
+// and opens again. Style, Stereo and Time Change are footer selectors (PluginEditor.h). Freeze and Taps are compact
+// pills on the visualizer's top bar, after its view switch.
 //
-// Three knobs are multi-function knobs (Pat, 2026-12-14, as eq1's band Gain with its range ring): a second parameter on
-// the knob's ring (plugkit's ParameterRing). Spread on Time's ring (greyed outside Single), Width on Mix's, and Low Cut
-// on Tone's, so Tone's knob sets both ends of the echoes' band. Freeze is a compact pill on the
-// visualizer's top bar, right after its Trail and Field switch; there is no State Light.
-//
-// The footer's Advanced toggle (PluginEditor.h) opens the advanced row above the main row: Feel and Time Change. What Duck and the Gate listen to is the Key choice in their panel. Whether it is open, and which view the visualizer shows, the processor holds and saves with
-// the session, in no Preset or A/B side and no undo step.
+// eq1's one label system (Pat, 2026-12-13): each control's name under it, its value in its Knob Readout while the
+// pointer is over it or it is dragged (the Time wheel shows its value always), and what it does in plugkit's help strip
+// under the footer (staple::setHelp). Toggles are icons above their knobs (Pat, 2026-12-14).
 
 #include "Controls.h"
 #include "PluginProcessor.h"
@@ -31,17 +28,15 @@
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
-#include "plugkit/ui/staple/controls/HeroRow.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
+#include "plugkit/ui/staple/controls/SectionIcons.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
-#include "plugkit/ui/staple/controls/Knob.h"
+#include "plugkit/ui/staple/controls/Wheel.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <functional>
 #include <memory>
-#include <utility>
 #include <vector>
 
 namespace delay1
@@ -54,13 +49,8 @@ public:
     ~Body() override;
 
     void resized() override;
-    void paintOverChildren (juce::Graphics& g) override;
 
-    // Whether the advanced row shows, and which view the visualizer shows: the processor's (PluginProcessor.h).
-    bool isExpanded() const;
-    void setExpanded (bool expanded);
-    // After the advanced row opens or closes, by setExpanded or a restored session: the footer's Advanced shows it.
-    std::function<void (bool expanded)> onExpandedChange;
+    // Which view the visualizer shows: the processor's (PluginProcessor.h).
     PluginProcessor::View view() const;
     void setView (PluginProcessor::View view);
 
@@ -69,30 +59,16 @@ public:
     ControlSlab& controlSlab() { return slab; }
     SegmentedSwitch& viewSwitch() { return picture.viewSwitch(); }
     SegmentedSwitch& channelSwitch() { return channels; }
-    SegmentedSwitch& timeChangeSwitch() { return timeChange; }
-    HeroControl& timeControl() { return timeHero; }
-    HeroControl& feedbackControl() { return feedbackHero; }
-    HeroControl& mixControl() { return mixHero; }
-    // Time, Feedback and Mix, with the Duck & Gate panel on Mix.
-    staple::HeroRow& mainRow() { return heroRow; }
-    staple::SlideOutPanel& duckGatePanel() { return duckGate; }
-    staple::ChoiceChip& keyChoice() { return keyChip; }
-    // The small knob on the host parameter with this ID (Tone, Drive, Wow, Diffuse, Feel).
+    staple::Wheel& timeWheel() { return wheel; }
+    // The small knob on the host parameter with this ID (Feedback, Tone, Low Cut, Drive, Diffuse, Pitch, Width, Mix).
     LabelledKnob& labelledKnob (const juce::String& parameterId);
-    // The ring on a knob that sets the host parameter with this ID (Spread on Time, Cross on Feedback, Width on Mix, Low
-    // Cut on Tone).
+    // The strip's knobs, left to right, the wheel's place between the fourth and the fifth.
+    std::vector<LabelledKnob*> stripKnobs() const;
+    // The ring on a knob that sets the host parameter with this ID: Spread on Time, Cross on Feedback, Resonance on
+    // Tone, Wow on Drive, Duck on Mix, Gate Hold on Gate Release.
     staple::ParameterRing& ring (const juce::String& parameterId);
-    // The group captions the body draws, as laid out (the advanced row's only: the main row has none).
-    juce::StringArray captions() const
-    {
-        juce::StringArray names;
-        for (const auto& w : words)
-            if (w.kind == Words::Kind::caption)
-                names.add (w.text);
-        return names;
-    }
-    // The ID of the host parameter the Time knob sets now: Note Value Left or Right while Sync is on, else Time Left or
-    // Right.
+    // The ID of the host parameter the Time wheel sets now: Note Value Left or Right while Sync is on, else Time Left
+    // or Right.
     juce::String timeParameterId() const { return timeAttachedTo; }
     staple::IconButton& syncButton() { return sync; }
     staple::IconButton& tapButton() { return tap; }
@@ -101,22 +77,28 @@ public:
     staple::IconButton& gateButton() { return gateOn; }
     staple::IconButton& pitchLoopButton() { return pitchLoop; }
     staple::IconButton& pitchMirrorButton() { return pitchMirror; }
-    SegmentedSwitch& startSideSwitch() { return startSide; }
+    // Start Side, an icon over Feedback shown in Ping-Pong: lit, the first echo plays on the right.
+    staple::IconButton& startSideButton() { return startSide; }
+    // X, power and » over Mix, and the Duck & Gate card » opens.
+    staple::SectionIcons& duckGateIcons() { return duckGateRow; }
+    staple::SlideOutPanel& duckGatePanel() { return duckGate; }
+    staple::ChoiceChip& keyChoice() { return keyChip; }
+    // Where the card opens: over the display, under its top bar, down to the strip's icons.
+    juce::Rectangle<int> cardArea() const;
 
-    // delay1's own columns, beside Staple's layout tokens (tokens::layout's controlColumn, groupGap, advancedGap and
-    // captionHeight): an advanced knob's and Time Change's; the height of the channel switch on the caption line over
-    // Time.
-    static constexpr int advancedColumn = 100, timeChangeWidth = 210, startSideWidth = 150;
+    // The strip's knobs (Pro-R 2's calm proportions, as reverb1's) and the gap between a knob's face and an icon over it.
+    static constexpr float smallKnob = 38.0f;
+    static constexpr int iconGap = 2;
     static constexpr int helperHeight = 22;
 
 private:
-    // Follows the processor: the level feed into the visualizer and the Gate's fader, the Time knob's parameter, the
-    // readings and what is greyed, and the view and the advanced row a restored session sets.
+    // Follows the processor: the level feed into the visualizer and the Gate's fader, the Time wheel's parameter, the
+    // readings and what is greyed or shown, and the view a restored session sets.
     void tick (double seconds) override;
     bool isActive() const override { return picture.isMoving(); }
     LabelledKnob& addKnob (const juce::String& parameterId, const juce::String& label, const juce::String& hint);
     juce::RangedAudioParameter& parameter (const juce::String& id);
-    // Attaches the Time knob to the parameter it sets now, if that changed.
+    // Puts the Time wheel on the parameter it sets now, if that changed.
     void attachTime (const Settings& settings);
 
     PluginProcessor& processor;
@@ -125,55 +107,37 @@ private:
     plugkit::ui::MeterLabel outputLabel { "Out" };
     ControlSlab slab { ControlSlab::Shape::bell };
 
-    HeroControl timeHero, feedbackHero, mixHero;
-    std::unique_ptr<juce::SliderParameterAttachment> timeAttachment;
+    staple::Wheel wheel;
     juce::String timeAttachedTo;
-    juce::SliderParameterAttachment feedbackAttachment, mixAttachment;
     staple::IconButton sync { "Sync", staple::Icon::sync };
+    staple::IconButton tap { "Tap", staple::Icon::tap };
     SegmentedSwitch channels;
     int timeChannel = 0;
-    staple::IconButton tap { "Tap", staple::Icon::tap };
     PillButton freeze { "Freeze", staple::tokens::colour::freeze };
     // Taps, compact beside Freeze: turns on the extra taps between the echoes, drawn on Trail (Tap Lane).
     PillButton tapsButton { "Taps", staple::tokens::colour::anSc };
     std::unique_ptr<juce::ButtonParameterAttachment> tapsAttachment;
     staple::IconButton gateOn { "Gate", staple::Icon::power };
-    // Pitch In Loop, an icon above the Pitch knob: lit, each pass shifts again; off, only the echoes heard.
     staple::IconButton pitchLoop { "Pitch In Loop", staple::Icon::restart };
-    // Pitch Mirror, an icon left of In Loop: lit, Right shifts the other way.
     staple::IconButton pitchMirror { "Pitch Mirror", staple::Icon::mirror };
-    std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, gateAttachment, pitchLoopAttachment, pitchMirrorAttachment;
-    staple::HeroRow heroRow;
+    staple::IconButton startSide { "Start Side", staple::Icon::next };
+    std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, gateAttachment, pitchLoopAttachment, pitchMirrorAttachment,
+        startSideAttachment;
+
+    staple::SectionIcons duckGateRow { "Duck & Gate" };
     staple::SlideOutPanel duckGate;
     staple::ChoiceChip keyChip;
     std::unique_ptr<staple::ThresholdAttachment> gateThresholdAttachment;
-    std::unique_ptr<juce::SliderParameterAttachment> duckAttachment, releaseAttachment;
+    std::unique_ptr<juce::SliderParameterAttachment> releaseAttachment;
     // The key's level as last read, for the Gate's fader.
     double keyDb = plugkit::levelFloorDb;
-    SegmentedSwitch timeChange;
-    // Ping-Pong's Start Side, Left or Right, beside Time Change in the advanced row.
-    SegmentedSwitch startSide;
-    std::vector<std::unique_ptr<LabelledKnob>> knobs;
-    LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr, *diffuseKnob = nullptr;
-    LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr, *resonanceKnob = nullptr;
-    std::unique_ptr<staple::ParameterRing> spreadRing, widthRing, lowCutRing, crossRing;
 
-    // The words the body draws over the slab, each in its area: a group caption (Staple's caption font in curveMain),
-    // or a control's name (as a knob's, paintKnobName).
-    struct Words
-    {
-        enum class Kind
-        {
-            caption,
-            label
-        };
-        juce::String text;
-        juce::Rectangle<int> area;
-        Kind kind;
-    };
-    std::vector<Words> words;
+    std::vector<std::unique_ptr<LabelledKnob>> knobs;
+    LabelledKnob *feedbackKnob = nullptr, *toneKnob = nullptr, *lowCutKnob = nullptr, *driveKnob = nullptr;
+    LabelledKnob *diffuseKnob = nullptr, *pitchKnob = nullptr, *widthKnob = nullptr, *mixKnob = nullptr;
+    std::unique_ptr<staple::ParameterRing> spreadRing, crossRing, resonanceRing, wowRing, duckRing, holdRing;
     Settings shown;
-    bool shownExpanded = false;
+    bool cardRestored = false;
 };
 
 } // namespace delay1

@@ -56,7 +56,21 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     host.settle();
 
     playHits (host, 1.6);
+    // At rest the view shows its echoes and handles alone; the pointer over it brings its hints in.
+    auto& view = body.visualizer();
+    view.pointerOnScreen = [] { return juce::Point<int> (-10000, -10000); };
     shot (host, "closed");
+    view.pointerOnScreen = [&view] { return view.getScreenBounds().getCentre(); };
+    playHits (host, 0.6);
+    shot (host, "closed-hovered");
+    body.setView (delay1::PluginProcessor::View::field);
+    playHits (host, 0.6);
+    shot (host, "field-hovered");
+    view.pointerOnScreen = [] { return juce::Point<int> (-10000, -10000); };
+    playHits (host, 0.6);
+    shot (host, "field-rest");
+    body.setView (delay1::PluginProcessor::View::trail);
+    view.pointerOnScreen = nullptr;
 
     body.setExpanded (true);
     playHits (host, 1.2);

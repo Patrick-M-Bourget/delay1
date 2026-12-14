@@ -901,6 +901,39 @@ TEST_CASE ("In Trail, dragging the tail up raises Feedback and down lowers it, o
     CHECK_THAT (host.value (ids::feedbackId), WithinAbs (40.0, 0.01));
 }
 
+TEST_CASE ("In Trail, the first echo drags both ways: sideways for Time and up for Feedback, as one undo step; in Field only Time")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& picture = body.visualizer();
+    host.set (ids::syncId, 0.0f);
+    host.set (ids::timeLeftId, 400.0f);
+    host.settle();
+    CHECK (picture.timeControl().alsoDragged() == &picture.feedbackControl());
+    const auto from = picture.firstEchoHandle();
+    const float perMs = (from.x - picture.plotArea().getX()) / 400.0f;
+    const int steps = host.processor.session().editHistory().undoSteps();
+    // Right 100 ms and up a tenth of the view: 500 ms, and 20% more Feedback.
+    drag (picture, from, from.translated (perMs * 100.0f, -picture.plotArea().getHeight() / 10.0f));
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (500.0, 3.0));
+    CHECK_THAT (host.value (ids::feedbackId), WithinAbs (60.0, 1.0));
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+
+    // Sideways only: Feedback stays.
+    host.settle();
+    const auto at = picture.firstEchoHandle();
+    drag (picture, at, at.translated (-perMs * 100.0f, 0.0f));
+    CHECK_THAT (host.value (ids::feedbackId), WithinAbs (60.0, 1.0));
+
+    // Field drags the first echo for Time alone; Tone hides it.
+    body.setView (delay1::PluginProcessor::View::field);
+    host.settle();
+    CHECK (picture.timeControl().alsoDragged() == nullptr);
+    body.setView (delay1::PluginProcessor::View::trail);
+    host.settle();
+    CHECK (picture.timeControl().alsoDragged() == &picture.feedbackControl());
+}
+
 TEST_CASE ("The visualizer draws more echoes with more Feedback, and holds every one under Freeze, its button lit")
 {
     Editor host;

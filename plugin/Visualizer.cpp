@@ -251,6 +251,9 @@ void Visualizer::placeHandles()
     const auto stream = streamOf (echoes, settings.delayMode);
     timeHandle.attachTo (settings.sync ? noteLeft : timeLeft);
     timeHandle.setAxis (field ? Handle::Axis::vertical : Handle::Axis::horizontal);
+    // On Trail the first echo is dragged both ways: sideways for Time, up and down for Feedback (the tail's handle,
+    // which moves with it).
+    timeHandle.alsoDrags (! field && ! toneShown && stream.size() > 1 ? &feedbackHandle : nullptr);
     timeHandle.setVisible (! toneShown && ! stream.empty());
     timeHandle.place (firstEchoHandle());
     feedbackHandle.setVisible (! toneShown && stream.size() > 1);
@@ -726,7 +729,9 @@ void Visualizer::paintTrailHandles (juce::Graphics& g)
     // At the plot's top left: its bottom runs on behind the floating slab.
     g.drawText ("your input", juce::Rectangle<float> (plot.getX() + 6.0f, plot.getY() + 3.0f, 120.0f, 16.0f), juce::Justification::centredLeft, false);
 
-    // The first echo's handle, above it, with a dotted line down to it and arrows either side: Time.
+    // The first echo's handle, above it, with a dotted line down to it and arrows either side: Time. A drag on it up or
+    // down sets Feedback too, the tail's handle following; the pointer shows both ways (no arrow above: it would crowd
+    // the view's top row).
     if (! stream.empty())
     {
         const auto handle = firstEchoHandle();

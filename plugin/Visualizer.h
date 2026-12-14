@@ -87,6 +87,9 @@ public:
     const std::vector<Echo>& drawnEchoes() const { return echoes; }
     // Tone's picture and its cutoffs' handles.
     const plugkit::ui::LoopFilterResponse& toneCurves() const { return loopFilter; }
+    // Trail's handles: the first echo (Time, and Feedback with it) and the tail (Feedback).
+    Handle& timeControl() { return timeHandle; }
+    Handle& feedbackControl() { return feedbackHandle; }
     Handle& lowCutControl() { return lowCutHandle; }
     Handle& toneControl() { return toneHandle; }
     // Where Tone's picture stands: the plot, down to the top of the slab floating over the view.

@@ -101,6 +101,15 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     body.setExpanded (true);
     playHits (host, 0.8);
     shot (host, "ping-pong-cross-advanced");
+    // Pitch up a fifth in the loop, then In Loop off.
+    host.set (delay1::parameters::pitchId, 7.0f);
+    playHits (host, 0.8);
+    shot (host, "pitch-in-loop");
+    host.set (delay1::parameters::pitchInLoopId, 0.0f);
+    playHits (host, 0.8);
+    shot (host, "pitch-out-of-loop");
+    host.set (delay1::parameters::pitchId, 0.0f);
+    host.set (delay1::parameters::pitchInLoopId, 1.0f);
     body.setExpanded (false);
     host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::single));
     // Tone's band ring with Tone down as well, then Low Cut Off, then both Off.

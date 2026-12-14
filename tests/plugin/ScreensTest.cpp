@@ -66,4 +66,18 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     host.processor.setFreeze (true);
     playHits (host, 0.8);
     shot (host, "frozen");
+    host.processor.setFreeze (false);
+
+    // Duck & Gate open beside Mix, Duck up and the Gate on, in Trail and in Field.
+    host.set (delay1::parameters::duckId, 40.0f);
+    host.set (delay1::parameters::gateId, 1.0f);
+    body.mainRow().showPanel (body.mixControl(), true, false);
+    playHits (host, 1.2);
+    shot (host, "duck-gate-open");
+    body.setView (delay1::PluginProcessor::View::field);
+    playHits (host, 1.2);
+    shot (host, "duck-gate-open-field");
+    body.setExpanded (true);
+    playHits (host, 1.2);
+    shot (host, "duck-gate-open-advanced");
 }

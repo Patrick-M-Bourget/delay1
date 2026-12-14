@@ -41,7 +41,6 @@ Footer::Footer (PluginProcessor& p)
       style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style",
              selectorConfig ([&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); })),
       stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Stereo"),
-      key (*p.parameterState().getParameter (parameters::keySourceId), p.session().editHistory(), "Key"),
       popover (p, p.parameterState(), outputPopoverOptions()),
       uiScale (p.session())
 {
@@ -55,11 +54,9 @@ Footer::Footer (PluginProcessor& p)
         *p.parameterState().getParameter (parameters::outputGainId), output.outputGain());
     output.outputGain().onValueChange = [this] { tick (0.0); };
     popover.attachTo (output, *this);
-    // What Duck and the Gate listen to, in the help strip (it was a note in the advanced row).
-    staple::setHelp (key, "What Duck and the Gate listen to: your input, or a sidechain from your DAW.", "Key");
     int order = 0;
     for (juce::Component* child : { static_cast<juce::Component*> (&bypass), static_cast<juce::Component*> (&style),
-                                    static_cast<juce::Component*> (&stereo), static_cast<juce::Component*> (&key),
+                                    static_cast<juce::Component*> (&stereo),
                                     static_cast<juce::Component*> (&advanced), static_cast<juce::Component*> (&output),
                                     static_cast<juce::Component*> (&uiScale) })
     {
@@ -98,7 +95,7 @@ void Footer::resized()
     row.removeFromRight (footer::gap);
     advanced.setBounds (row.removeFromRight (advanced.getIdealWidth()));
     row.removeFromRight (footer::gap);
-    for (auto* selector : { &style, &stereo, &key })
+    for (auto* selector : { &style, &stereo })
     {
         selector->setBounds (row.removeFromLeft (std::min (row.getWidth(), selector->getIdealWidth())));
         row.removeFromLeft (footer::gap);

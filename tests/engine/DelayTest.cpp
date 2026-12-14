@@ -254,9 +254,11 @@ TEST_CASE ("At any Feedback and Drive, every Style's repeats stay finite and bou
     const auto style = GENERATE (delay1::Style::clean, delay1::Style::tape, delay1::Style::analog, delay1::Style::loFi);
     const auto mode = GENERATE (delay1::DelayMode::single, delay1::DelayMode::dual, delay1::DelayMode::pingPong);
     const double diffuse = GENERATE (0.0, 1.0);
+    const double pitch = GENERATE (0.0, 12.0);
     delay1::Engine engine;
     engine.setSettings ({ .style = style, .delayMode = mode, .sync = false, .timeLeftMs = 30.0, .timeRightMs = 45.0,
-                          .feedback = 2.0, .mix = 1.0, .driveDb = 24.0, .wow = 1.0, .diffuse = diffuse, .lowCutHz = 0.0, .toneHz = 0.0 });
+                          .feedback = 2.0, .mix = 1.0, .driveDb = 24.0, .wow = 1.0, .diffuse = diffuse, .pitchSemitones = pitch,
+                          .lowCutHz = 0.0, .toneHz = 0.0 });
     engine.prepare (48000.0, 512, 2);
     auto audio = plugkit::test::noise (2, 4 * 48000, 3);
     play (engine, audio);
@@ -269,7 +271,7 @@ TEST_CASE ("At any Feedback and Drive, every Style's repeats stay finite and bou
         }
     // The loop's soft limit holds each repeat to 2, Feedback brings back at most twice that and the input adds 1; the
     // read between two samples can overshoot by a quarter at most (Hermite).
-    INFO (delay1::styleName (style) << ", mode " << static_cast<int> (mode) << ", Diffuse " << diffuse << ", peak " << peak);
+    INFO (delay1::styleName (style) << ", mode " << static_cast<int> (mode) << ", Diffuse " << diffuse << ", Pitch " << pitch << ", peak " << peak);
     CHECK (peak <= 1.25 * (2.0 * 2.0 + 1.0));
 }
 
@@ -345,6 +347,107 @@ TEST_CASE ("Diffuse at 0% is skipped once it has faded out: the loop plays bit f
     play (turned, silence);
 
     const auto input = plugkit::test::noise (2, 48000, 11);
+    auto expected = input, played = input;
+    play (fresh, expected);
+    play (turned, played);
+    CHECK (played == expected);
+}
+
+namespace
+{
+// A burst's pitch, in Hz, from its zero crossings between from and to (in samples), and its energy's centre in time.
+double pitchOf (const std::vector<float>& samples, std::size_t from, std::size_t to, double sampleRate)
+{
+    double first = -1.0, last = -1.0;
+    int crossings = 0;
+    for (auto i = from + 1; i < to; ++i)
+        if ((samples[i - 1] < 0.0f) != (samples[i] < 0.0f) && std::abs (samples[i]) + std::abs (samples[i - 1]) > 1.0e-4f)
+        {
+            const double at = static_cast<double> (i - 1) + samples[i - 1] / (samples[i - 1] - samples[i]);
+            if (first < 0.0)
+                first = at;
+            last = at;
+            ++crossings;
+        }
+    return crossings < 3 ? 0.0 : 0.5 * (crossings - 1) * sampleRate / (last - first);
+}
+
+double energyCentre (const std::vector<float>& samples, std::size_t from, std::size_t to)
+{
+    double sum = 0.0, weighted = 0.0;
+    for (auto i = from; i < to; ++i)
+    {
+        const double e = static_cast<double> (samples[i]) * static_cast<double> (samples[i]);
+        sum += e;
+        weighted += e * static_cast<double> (i);
+    }
+    return sum > 0.0 ? weighted / sum : 0.0;
+}
+
+// A 440 Hz burst, 80 ms long, at 48 kHz, through plain (300 ms, 50%) with Pitch at semitones, in the loop or out.
+Channels pitched (double semitones, bool inLoop)
+{
+    auto settings = plain (300.0, 0.5);
+    settings.pitchSemitones = semitones;
+    settings.pitchInLoop = inLoop;
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+    auto burst = plugkit::test::sine (440.0, -6.0, 48000.0, 3840);
+    burst.resize (48000);
+    Channels audio { burst, burst };
+    play (engine, audio);
+    return audio;
+}
+} // namespace
+
+TEST_CASE ("Pitch in the loop shifts each repeat again; out of it, every echo heard once, each on its time")
+{
+    constexpr std::size_t delay = 14400; // 300 ms
+    const auto windowOf = [] (std::size_t repeat) { return std::pair { repeat * delay + 960, repeat * delay + 2880 }; };
+    const auto plainAudio = pitched (0.0, true);
+    const auto inLoop = pitched (12.0, true);
+    const auto outOfLoop = pitched (12.0, false);
+    const auto down = pitched (-12.0, true);
+    for (std::size_t repeat = 1; repeat <= 2; ++repeat)
+    {
+        CAPTURE (repeat);
+        const auto [from, to] = windowOf (repeat);
+        CHECK (std::abs (pitchOf (plainAudio[0], from, to, 48000.0) - 440.0) < 5.0);
+        // In the loop: the first echo as it went in, the second an octave up (shifted once on its way round).
+        CHECK (std::abs (pitchOf (inLoop[0], from, to, 48000.0) - (repeat == 1 ? 440.0 : 880.0)) < 10.0);
+        CHECK (std::abs (pitchOf (down[0], from, to, 48000.0) - (repeat == 1 ? 440.0 : 220.0)) < 5.0);
+        // Out of it: each echo heard an octave up, once.
+        CHECK (std::abs (pitchOf (outOfLoop[0], from, to, 48000.0) - 880.0) < 10.0);
+        // Each lands within 5 ms of where the plain echo does: the shifter's lag is read early.
+        const auto [a, b] = std::pair { repeat * delay - 2400, repeat * delay + 6240 };
+        const double centre = energyCentre (plainAudio[0], a, b);
+        CHECK (std::abs (energyCentre (outOfLoop[0], a, b) - centre) < 240.0);
+        CHECK (std::abs (energyCentre (inLoop[0], a, b) - centre) < 240.0);
+    }
+}
+
+TEST_CASE ("Pitch at 0 semitones is skipped once it has faded out: the loop plays bit for bit as without it")
+{
+    const bool inLoop = GENERATE (true, false);
+    auto settings = plain (30.0, 0.7);
+    settings.style = delay1::Style::tape;
+    settings.pitchInLoop = inLoop;
+    delay1::Engine fresh, turned;
+    fresh.setSettings (settings);
+    fresh.prepare (48000.0, 512, 2);
+    turned.setSettings (settings);
+    turned.prepare (48000.0, 512, 2);
+    settings.pitchSemitones = 7.0;
+    turned.setSettings (settings);
+    Channels silence { std::vector<float> (24000), std::vector<float> (24000) };
+    play (turned, silence);
+    settings.pitchSemitones = 0.0;
+    turned.setSettings (settings);
+    silence = { std::vector<float> (48000), std::vector<float> (48000) };
+    play (turned, silence);
+
+    const auto input = plugkit::test::noise (2, 48000, 13);
     auto expected = input, played = input;
     play (fresh, expected);
     play (turned, played);

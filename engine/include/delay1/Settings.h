@@ -40,6 +40,8 @@ inline constexpr ParameterRange gateReleaseMs { 10.0, 1000.0 };
 inline constexpr ParameterRange feelMs { -20.0, 20.0 };
 // Spread, in ms, added to Left and taken from Right in Single.
 inline constexpr ParameterRange spreadMs { 0.0, 25.0 };
+// Pitch, in semitones, either way.
+inline constexpr ParameterRange pitchSemitones { -12.0, 12.0 };
 } // namespace parameterRanges
 
 // The longest delay the line holds, in seconds: a longer time (a long note at a slow tempo) is held at it.
@@ -129,6 +131,11 @@ struct Settings
     // Diffuse: how far each pass through the loop smears its echo, from crisp (0, the Diffuser skipped) to a wash
     // (plugkit's Diffuser before each channel's Loop Stage, inside the feedback).
     double diffuse = 0.0;
+    // Pitch: the repeats shifted by this many semitones (plugkit's PitchShifter); 0 skips it. In the loop (the default)
+    // each pass shifts again, so the repeats climb or fall (a shimmer); out of it only the echoes heard are shifted,
+    // once.
+    double pitchSemitones = 0.0;
+    bool pitchInLoop = true;
     // Low Cut and Tone (the High Cut) in the loop, in Hz; 0 is Off.
     double lowCutHz = 80.0;
     double toneHz = 6000.0;

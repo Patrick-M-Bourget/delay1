@@ -10,6 +10,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -452,6 +453,95 @@ TEST_CASE ("Pitch at 0 semitones is skipped once it has faded out: the loop play
     play (fresh, expected);
     play (turned, played);
     CHECK (played == expected);
+}
+
+TEST_CASE ("Taps play between the echoes at their fraction of Time, level and pan, and never feed back")
+{
+    // One tap at 25% of 100 ms, at half level, all the way left; no Feedback, so one echo and one tap.
+    auto settings = plain (100.0, 0.0);
+    settings.taps = true;
+    settings.tapCount = 1;
+    settings.tapList[0] = { 0.25, 0.5, -1.0 };
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+    Channels audio { std::vector<float> (24000), std::vector<float> (24000) };
+    audio[0][100] = audio[1][100] = 1.0f;
+    play (engine, audio);
+    // The tap 25 ms after the input, on the left only; the echo 100 ms after it on both.
+    const auto tap = loudestAt (audio[0], 0, 100 + 2400);
+    CHECK (tap == 100 + 1200);
+    CHECK_THAT (audio[0][tap], Catch::Matchers::WithinAbs (0.5, 0.02));
+    CHECK (std::abs (audio[1][tap]) < 1.0e-6f);
+    CHECK (loudestAt (audio[1]) == 100 + 4800);
+    // Nothing after the echo: the tap went nowhere back into the loop.
+    float after = 0.0f;
+    for (std::size_t i = 100 + 4800 + 100; i < audio[0].size(); ++i)
+        after = std::max ({ after, std::abs (audio[0][i]), std::abs (audio[1][i]) });
+    CHECK (after < 1.0e-6f);
+}
+
+TEST_CASE ("With Feedback the taps' pattern plays again between each pair of echoes, as the loop rings out")
+{
+    auto settings = plain (100.0, 0.5);
+    settings.taps = true;
+    settings.tapCount = 1;
+    settings.tapList[0] = { 0.5, 1.0, 0.0 };
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+    Channels audio { std::vector<float> (24000), std::vector<float> (24000) };
+    audio[0][100] = audio[1][100] = 1.0f;
+    play (engine, audio);
+    // Halfway to the first echo, then halfway between the first and the second, at the first echo's level.
+    CHECK (loudestAt (audio[0], 0, 100 + 4000) == 100 + 2400);
+    const auto second = loudestAt (audio[0], 100 + 4800 + 1200, 100 + 4800 + 3600);
+    CHECK (second == 100 + 4800 + 2400);
+    CHECK_THAT (audio[0][second], Catch::Matchers::WithinAbs (0.5, 0.02));
+}
+
+TEST_CASE ("Taps off are skipped once faded out: the delay plays bit for bit as without them")
+{
+    auto settings = plain (30.0, 0.7);
+    settings.style = delay1::Style::tape;
+    delay1::Engine fresh, turned;
+    fresh.setSettings (settings);
+    fresh.prepare (48000.0, 512, 2);
+    turned.setSettings (settings);
+    turned.prepare (48000.0, 512, 2);
+    // On, with a pattern, while nothing plays; then off, and a second for them to fade out and stop.
+    settings.taps = true;
+    settings.tapList = plugkit::tapPattern (plugkit::TapPattern::random, 6, 3);
+    settings.tapCount = 6;
+    turned.setSettings (settings);
+    Channels silence { std::vector<float> (24000), std::vector<float> (24000) };
+    play (turned, silence);
+    settings.taps = false;
+    turned.setSettings (settings);
+    silence = { std::vector<float> (48000), std::vector<float> (48000) };
+    play (turned, silence);
+
+    const auto input = plugkit::test::noise (2, 48000, 12);
+    auto expected = input, played = input;
+    play (fresh, expected);
+    play (turned, played);
+    CHECK (played == expected);
+
+    // On with Count 0 is the same as off.
+    settings.taps = true;
+    settings.tapCount = 0;
+    delay1::Engine none;
+    none.setSettings (settings);
+    none.prepare (48000.0, 512, 2);
+    delay1::Engine plainAgain;
+    settings.taps = false;
+    plainAgain.setSettings (settings);
+    plainAgain.prepare (48000.0, 512, 2);
+    auto again = input;
+    expected = input;
+    play (plainAgain, expected);
+    play (none, again);
+    CHECK (again == expected);
 }
 
 TEST_CASE ("Freeze repeats what is in the loop bit for bit, and lets no new input in")

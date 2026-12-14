@@ -17,6 +17,9 @@
 // - Pitch: plugkit's PitchShifter, in the loop chain before the Diffuser (each pass shifts again, a shimmer) or on
 //   the echoes heard (shifted once), on a read as early as its heads are late, so the repeats keep their time. At 0
 //   semitones it is skipped, once faded out.
+// - Taps: plugkit's TapSet reads the line at fractions of Left's delay time and adds what it reads to the echoes heard,
+//   never to what goes back, so its pattern plays between each pair of echoes as the loop rings out. Off, it is skipped
+//   once faded out.
 // - Diffuse: between the read and the Loop Stage, plugkit's Diffuser (four allpass stages a channel) smears what goes
 //   back, never the echo heard as it is read, so each repeat is more of a wash than the one before; the Loop Stage's
 //   soft limit still holds what it gives. Its stages delay by about 30 ms in all, so it reads that much earlier and
@@ -52,6 +55,7 @@
 #include "plugkit/MeasuredAutoGain.h"
 #include "plugkit/OutputStage.h"
 #include "plugkit/Smoother.h"
+#include "plugkit/TapSet.h"
 #include "plugkit/Transport.h"
 #include "plugkit/KeySource.h"
 #include "plugkit/WetGate.h"
@@ -159,6 +163,8 @@ private:
     bool pitchHeardWanted() const { return current.pitchSemitones != 0.0 && ! current.pitchInLoop; }
     bool loopChainWanted() const { return current.diffuse > 0.0 || pitchInLoopWanted(); }
     // The read of channel channel this sample, offset by wowSamples.
+    // The taps' sound for this sample (Taps, above), read before the write; counts down their run-out once turned off.
+    void readTaps (std::array<float, maxChannels>& tapped);
     float readEcho (int channel, double wowSamples) const;
 
     Settings current;
@@ -186,6 +192,8 @@ private:
     plugkit::PitchShifter loopPitch, heardPitch;            // Pitch, in the loop chain or on the echoes heard
     plugkit::Smoother loopPitchShare;                       // Pitch's share in the loop chain
     double pitchDelay = 0.0;                                // the shifter's delay, its heads' average, in samples
+    plugkit::TapSet tapSet;
+    int tapsRunout = 0; // samples the taps play on for, fading out once turned off
     InsertFade loopFade, heardFade;                         // the loop chain's, and Pitch on the echoes heard
     plugkit::DryWet dryWet;
     plugkit::OutputStage output;

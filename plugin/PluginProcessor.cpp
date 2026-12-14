@@ -79,9 +79,11 @@ const std::vector<FactoryPresetInfo>& factoryPresetInfo()
         { "Keys & Synths", "Ambient Wash", "Try: Diffuse, then Feedback." },
         { "Keys & Synths", "Freeze Pad", "Try: play a chord, then press Freeze." },
         { "Drums", "Gated Drums", "Try: send a kick to the sidechain, then drag the Gate line." },
+        { "Drums", "Tap Rhythm", "Try: drag the taps on Trail, or right-click them for a pattern." },
         { "Creative", "Lo-Fi Haze", "Try: Wow, then Freeze." },
         { "Creative", "Runaway", "Try: ride Feedback and turn Time for pitch swoops." },
         { "Creative", "Shimmer", "Try: Pitch under Advanced, up an octave or a fifth." },
+        { "Creative", "Scattered Taps", "Try: right-click the taps on Trail and pick Random." },
         { "Mix Tools", "Wide Double", "Try: Spread, under Advanced." },
     };
     return info;

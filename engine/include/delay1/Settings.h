@@ -5,6 +5,7 @@
 
 #include "plugkit/Lfo.h"
 #include "plugkit/NoteValue.h"
+#include "plugkit/TapSet.h"
 #include "plugkit/OutputStage.h"
 
 #include <array>
@@ -136,6 +137,12 @@ struct Settings
     // once.
     double pitchSemitones = 0.0;
     bool pitchInLoop = true;
+    // Taps: extra echoes between two main ones (plugkit's TapSet), each at its fraction of Left's delay time, with a
+    // level and a pan; heard once a pass, never fed back, so they repeat with the echoes as the loop rings out. Off
+    // (the default) or with no taps they are skipped. tapCount of tapList play; the rest wait for Count to grow.
+    bool taps = false;
+    int tapCount = 4;
+    std::array<plugkit::Tap, plugkit::maxTaps> tapList = plugkit::tapPattern (plugkit::TapPattern::even, 4);
     // Low Cut and Tone (the High Cut) in the loop, in Hz; 0 is Off.
     double lowCutHz = 80.0;
     double toneHz = 6000.0;

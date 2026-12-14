@@ -98,6 +98,17 @@ Visualizer::Visualizer (PluginProcessor& p)
           return juce::jlimit (static_cast<double> (range.start), static_cast<double> (range.end), loopFilter.draggedHz (from, pixels, fine));
       }))
 {
+    // Taps: the lane over Trail's first span, on every tap's parameters.
+    {
+        auto& state = p.parameterState();
+        std::array<plugkit::ui::TapLane::TapParameters, plugkit::maxTaps> tapParameters {};
+        for (int i = 0; i < plugkit::maxTaps; ++i)
+            tapParameters[static_cast<std::size_t> (i)] = { state.getParameter (parameters::tapTimeId (i)),
+                                                            state.getParameter (parameters::tapLevelId (i)),
+                                                            state.getParameter (parameters::tapPanId (i)) };
+        taps = std::make_unique<plugkit::ui::TapLane> (*this, tapParameters, *state.getParameter (ids::tapCountId));
+        addControl (*taps);
+    }
     // No State Light (Pat, 2026-12-13): the Freeze button, lit while Freeze holds, already says which it is.
     setFrozenCaption (frozenCaption);
     // The left arrow is the right one's twin: one Width for a screen reader and for Tab.
@@ -120,7 +131,10 @@ Visualizer::Visualizer (PluginProcessor& p)
     layOut();
 }
 
-Visualizer::~Visualizer() = default;
+Visualizer::~Visualizer()
+{
+    removeControl (*taps);
+}
 
 PluginProcessor::View Visualizer::view() const { return processor.view(); }
 
@@ -191,6 +205,7 @@ void Visualizer::layOut()
     const std::array times { std::max (0.001, baseDelaySeconds (settings, 0, bpm) + feel + spread),
                              std::max (0.001, baseDelaySeconds (settings, 1, bpm) + feel - spread) };
     const double longest = std::max (times[0], times[1]);
+    firstEchoAt = times[0];
     spanSeconds = heldSpan.value_or (beatSeconds * std::max (minimumBeats, std::ceil (longest * echoesShown / beatSeconds)));
     // Freeze holds what is in the line, every echo as loud as the first.
     const double fb = settings.freeze ? 1.0 : settings.feedback;
@@ -258,6 +273,18 @@ void Visualizer::placeHandles()
     timeHandle.place (firstEchoHandle());
     feedbackHandle.setVisible (! toneShown && stream.size() > 1);
     feedbackHandle.place (tailHandle());
+    // Taps: the lane from the input to the first echo, over the upper half (Left's echoes), under the first echo's
+    // handle.
+    const bool lane = settings.taps && ! field && ! toneShown;
+    taps->setVisible (lane);
+    if (lane)
+    {
+        const auto plot = plotArea();
+        const float from = trailX (0.0), to = trailX (firstEchoAt);
+        const float top = firstEchoHandle().y + hitRadius + 12.0f; // clear of the first echo's handle and its pill
+        taps->setBounds (juce::Rectangle<float>::leftTopRightBottom (from, top, std::max (from + 1.0f, to), plot.getCentreY())
+                             .getSmallestIntegerContainer());
+    }
     // Tone: the picture over the plot down to the slab's edge (its Frequency labels clear of the slab), a cutoff's
     // handle on its one-pass curve.
     const auto plot = tonePlot();
@@ -587,6 +614,12 @@ void Visualizer::paintTrail (juce::Graphics& g)
         paintEcho (g, bar, c, e.number, false);
     }
 
+    if (taps->isVisible())
+    {
+        taps->paintTaps (g);
+        paintLaterTaps (g);
+    }
+
     // The decay: a dashed curve over the tops of the echoes the handles stand on.
     const auto stream = streamOf (echoes, settings.delayMode);
     const auto tint = accent();
@@ -605,6 +638,26 @@ void Visualizer::paintTrail (juce::Graphics& g)
         g.fillPath (dashed);
     }
 
+}
+
+void Visualizer::paintLaterTaps (juce::Graphics& g)
+{
+    // After each of Left's echoes the taps play again at that echo's level: the same pattern in the next span, scaled
+    // as that echo's bar is, and fainter.
+    const auto lane = taps->getBounds().toFloat();
+    const auto plot = plotArea();
+    double level = settings.freeze ? 1.0 : settings.feedback;
+    for (int k = 1; k < 64 && levelDb (level) >= quietestDb; ++k)
+    {
+        const float from = trailX (firstEchoAt * k), to = trailX (firstEchoAt * (k + 1));
+        if (from >= plot.getRight())
+            break;
+        const auto span = lane.withX (from).withWidth (to - from);
+        // As tall, against the first span, as the echo before it stands against a full one (Trail's bars read in dB).
+        const float scale = barHeight (level) / std::max (1.0f, barHeight (1.0));
+        taps->paintTapsIn (g, span, scale, 0.6f);
+        level *= settings.freeze ? 1.0 : settings.feedback;
+    }
 }
 
 void Visualizer::paintField (juce::Graphics& g)
@@ -710,7 +763,11 @@ void Visualizer::paintOverFades (juce::Graphics& g)
     else if (view() == PluginProcessor::View::tone)
         paintToneHandles (g);
     else
+    {
         paintTrailHandles (g);
+        if (taps->isVisible())
+            taps->paintPill (g);
+    }
 }
 
 void Visualizer::paintTrailHandles (juce::Graphics& g)

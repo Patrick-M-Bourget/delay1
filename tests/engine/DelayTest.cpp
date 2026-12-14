@@ -1,5 +1,5 @@
 // The delay itself, from its settings to what it plays: echoes land where Time, Sync, Feel and Spread put them at
-// every sample rate, Ping-Pong bounces, Freeze holds the repeats, the loop stays bounded at any Feedback and Drive, and
+// every sample rate, Ping-Pong bounces, Diffuse smears them, Freeze holds the repeats, the loop stays bounded at any Feedback and Drive, and
 // changing any setting while it plays makes no click. Duck and the Gate are DuckGateTest.cpp's.
 
 #include "delay1/Engine.h"
@@ -203,9 +203,10 @@ TEST_CASE ("At any Feedback and Drive, every Style's repeats stay finite and bou
 {
     const auto style = GENERATE (delay1::Style::clean, delay1::Style::tape, delay1::Style::analog, delay1::Style::loFi);
     const auto mode = GENERATE (delay1::DelayMode::single, delay1::DelayMode::dual, delay1::DelayMode::pingPong);
+    const double diffuse = GENERATE (0.0, 1.0);
     delay1::Engine engine;
     engine.setSettings ({ .style = style, .delayMode = mode, .sync = false, .timeLeftMs = 30.0, .timeRightMs = 45.0,
-                          .feedback = 2.0, .mix = 1.0, .driveDb = 24.0, .wow = 1.0, .lowCutHz = 0.0, .toneHz = 0.0 });
+                          .feedback = 2.0, .mix = 1.0, .driveDb = 24.0, .wow = 1.0, .diffuse = diffuse, .lowCutHz = 0.0, .toneHz = 0.0 });
     engine.prepare (48000.0, 512, 2);
     auto audio = plugkit::test::noise (2, 4 * 48000, 3);
     play (engine, audio);
@@ -218,8 +219,86 @@ TEST_CASE ("At any Feedback and Drive, every Style's repeats stay finite and bou
         }
     // The loop's soft limit holds each repeat to 2, Feedback brings back at most twice that and the input adds 1; the
     // read between two samples can overshoot by a quarter at most (Hermite).
-    INFO (delay1::styleName (style) << ", mode " << static_cast<int> (mode));
+    INFO (delay1::styleName (style) << ", mode " << static_cast<int> (mode) << ", Diffuse " << diffuse << ", peak " << peak);
     CHECK (peak <= 1.25 * (2.0 * 2.0 + 1.0));
+}
+
+TEST_CASE ("Diffuse smears each repeat after the first into a wash, and leaves its level")
+{
+    constexpr std::size_t delay = 2400; // 50 ms at 48 kHz
+    const auto render = [] (double diffuse)
+    {
+        auto settings = plain (50.0, 0.5);
+        settings.diffuse = diffuse;
+        delay1::Engine engine;
+        engine.setSettings (settings);
+        engine.prepare (48000.0, 512, 2);
+        Channels audio { plugkit::test::impulse (4 * delay, 0), plugkit::test::impulse (4 * delay, 0) };
+        play (engine, audio);
+        return audio;
+    };
+    const auto crisp = render (0.0);
+    const auto washed = render (1.0);
+    const auto energy = [] (const std::vector<float>& samples, std::size_t from, std::size_t to)
+    {
+        double sum = 0.0;
+        for (auto i = from; i < to; ++i)
+            sum += static_cast<double> (samples[i]) * static_cast<double> (samples[i]);
+        return sum;
+    };
+    for (std::size_t ch = 0; ch < 2; ++ch)
+    {
+        CAPTURE (ch);
+        // The first repeat has not been round the loop yet: as crisp as ever.
+        CHECK (washed[ch][delay] == crisp[ch][delay]);
+        // The second comes back spread over many samples around its time (the Diffuser's stages delay by about 30 ms
+        // in all, and it reads that much early), its peak well down, with about the energy it had (its allpass stages
+        // pass every frequency at its level).
+        const auto from = 2 * delay - 1600, to = 3 * delay - 1600;
+        CHECK (std::abs (crisp[ch][2 * delay]) > 0.45f);
+        CHECK (std::abs (washed[ch][loudestAt (washed[ch], from, to)]) < 0.5f * std::abs (crisp[ch][2 * delay]));
+        const double ratio = energy (washed[ch], from, to) / energy (crisp[ch], from, to);
+        CHECK (ratio > 0.5);
+        CHECK (ratio < 1.5);
+    }
+    // Each side washes its own way, so the repeats come back decorrelated.
+    CHECK (washed[0] != washed[1]);
+    // A touch of Diffuse keeps each repeat on its time: the chain's delay is read early to make up for it.
+    const auto touched = render (0.05);
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        for (std::size_t repeat = 2; repeat <= 3; ++repeat)
+        {
+            CAPTURE (ch, repeat);
+            const auto peak = loudestAt (touched[ch], repeat * delay - 1600, repeat * delay + 800);
+            CHECK (std::max (peak, repeat * delay) - std::min (peak, repeat * delay) <= 2);
+        }
+}
+
+TEST_CASE ("Diffuse at 0% is skipped once it has faded out: the loop plays bit for bit as without it")
+{
+    auto settings = plain (30.0, 0.7);
+    settings.style = delay1::Style::tape;
+    settings.wow = 0.0;
+    delay1::Engine fresh, turned;
+    fresh.setSettings (settings);
+    fresh.prepare (48000.0, 512, 2);
+    turned.setSettings (settings);
+    turned.prepare (48000.0, 512, 2);
+    // Diffuse up and back down while nothing plays, then a second of silence for it to fade out and stop.
+    settings.diffuse = 0.8;
+    turned.setSettings (settings);
+    Channels silence { std::vector<float> (24000), std::vector<float> (24000) };
+    play (turned, silence);
+    settings.diffuse = 0.0;
+    turned.setSettings (settings);
+    silence = { std::vector<float> (48000), std::vector<float> (48000) };
+    play (turned, silence);
+
+    const auto input = plugkit::test::noise (2, 48000, 11);
+    auto expected = input, played = input;
+    play (fresh, expected);
+    play (turned, played);
+    CHECK (played == expected);
 }
 
 TEST_CASE ("Freeze repeats what is in the loop bit for bit, and lets no new input in")
@@ -354,7 +433,7 @@ TEST_CASE ("Moving any setting while a tone plays makes no click")
     for (std::size_t start = 0, block = 0; start + 256 <= tone.size(); start += 256, ++block)
     {
         const double step = static_cast<double> (block % 50) / 49.0;
-        switch (block / 50 % 8)
+        switch (block / 50 % 9)
         {
             case 0: settings.feedback = 0.9 * step; break;
             case 1: settings.mix = step; break;
@@ -363,6 +442,7 @@ TEST_CASE ("Moving any setting while a tone plays makes no click")
             case 4: settings.lowCutHz = 20.0 + 400.0 * step; break;
             case 5: settings.width = 1.0 - step; break;
             case 6: settings.output.gainDb = -12.0 * step; break;
+            case 7: settings.diffuse = step; break;
             default: settings.style = block % 2 == 0 ? delay1::Style::analog : delay1::Style::tape; break;
         }
         engine.setSettings (settings);

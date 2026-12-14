@@ -127,6 +127,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 floatParameter (mixId, "Mix", percentRange (ranges::share), defaults.mix * percent, withText (1, "%")),
                 floatParameter (driveId, "Drive", linearRange (ranges::driveDb), defaults.driveDb, withText (1, "dB")),
                 floatParameter (wowId, "Wow", percentRange (ranges::share), defaults.wow * percent, withText (1, "%")),
+                floatParameter (diffuseId, "Diffuse", percentRange (ranges::share), defaults.diffuse * percent, withText (1, "%")),
                 floatParameter (lowCutId, "Low Cut", logRange (ranges::lowCutHz), defaults.lowCutHz, cutText (static_cast<float> (ranges::lowCutHz.low))),
                 floatParameter (toneId, "Tone", logRange (ranges::toneHz), defaults.toneHz, cutText (static_cast<float> (ranges::toneHz.high))),
                 floatParameter (duckId, "Duck", percentRange (ranges::share), defaults.duck * percent, withText (1, "%")),
@@ -155,6 +156,7 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       mix (parameters.getRawParameterValue (mixId)),
       drive (parameters.getRawParameterValue (driveId)),
       wow (parameters.getRawParameterValue (wowId)),
+      diffuse (parameters.getRawParameterValue (diffuseId)),
       lowCut (parameters.getRawParameterValue (lowCutId)),
       tone (parameters.getRawParameterValue (toneId)),
       duck (parameters.getRawParameterValue (duckId)),
@@ -190,6 +192,7 @@ Settings SettingsReader::read() const
              .mix = shareOf (mix),
              .driveDb = static_cast<double> (drive->load()),
              .wow = shareOf (wow),
+             .diffuse = shareOf (diffuse),
              // Off at the bottom of Low Cut's range and the top of Tone's.
              .lowCutHz = lowCutHz <= ranges::lowCutHz.low ? 0.0 : lowCutHz,
              .toneHz = toneHz >= ranges::toneHz.high ? 0.0 : toneHz,

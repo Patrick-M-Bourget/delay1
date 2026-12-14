@@ -147,6 +147,7 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     CHECK (helpOf (body.labelledKnob (ids::toneId).knob()) == "Darker to brighter echoes.");
     CHECK (helpOf (body.labelledKnob (ids::driveId).knob()) == "Adds grit to the echoes.");
     CHECK (helpOf (body.labelledKnob (ids::wowId).knob()) == "Adds tape wobble to the echoes.");
+    CHECK (helpOf (body.labelledKnob (ids::diffuseId).knob()) == "Smears each repeat a little more, from crisp echoes to a wash.");
     auto& panel = body.duckGatePanel();
     CHECK (helpOf (panel.firstKnob()).endsWith ("Listens to the Key."));
     CHECK (helpOf (panel.threshold()).startsWith ("Stops the echoes when the key falls under this."));
@@ -254,7 +255,7 @@ TEST_CASE ("Every knob moves its own host parameter, the advanced row's too, and
         ring.setValue (ring.getMaximum(), juce::sendNotificationSync);
         CHECK_THAT (host.parameter (id).getValue(), WithinAbs (1.0, 1.0e-6));
     }
-    for (const auto* id : { ids::feedbackId, ids::mixId, ids::toneId, ids::driveId, ids::wowId, ids::duckId, ids::feelId,
+    for (const auto* id : { ids::feedbackId, ids::mixId, ids::toneId, ids::driveId, ids::wowId, ids::diffuseId, ids::duckId, ids::feelId,
                             ids::gateReleaseId, ids::noteLeftId })
     {
         CAPTURE (id);
@@ -444,9 +445,10 @@ TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in th
     CHECK (harness::findChild<juce::Button> (body, [] (juce::Button& b) { return b.getButtonText().containsIgnoreCase ("advanced"); }) == nullptr);
 
     // The main row sits centred on the slab, with no column of buttons at its right: as much room left of Time's column
-    // as right of Color's last knob.
+    // as right of Color's last knob, Diffuse, a column right of Wow.
     const auto slabArea = body.controlSlab().getBounds();
-    const auto& wow = body.labelledKnob (ids::wowId);
+    const auto& wow = body.labelledKnob (ids::diffuseId);
+    CHECK (wow.getX() - body.labelledKnob (ids::wowId).getX() == staple::tokens::layout::controlColumn);
     const auto time = body.getLocalArea (&body.timeControl(), body.timeControl().getLocalBounds());
     CHECK (std::abs ((time.getX() - slabArea.getX()) - (slabArea.getRight() - wow.getRight())) <= 2);
     // Its groups keep their knobs close: Color's three knobs in a row, a column apart.
@@ -1009,8 +1011,8 @@ TEST_CASE ("The main row has no group captions, as eq1's panel has none; the adv
     body.setExpanded (true);
     host.settle();
     CHECK (body.captions() == juce::StringArray { "Motion" });
-    // Tone, Drive and Wow still show, each with its hint, divided from the heroes by one hairline.
-    for (const auto* id : { ids::toneId, ids::driveId, ids::wowId })
+    // Tone, Drive, Wow and Diffuse still show, each with its hint, divided from the heroes by one hairline.
+    for (const auto* id : { ids::toneId, ids::driveId, ids::wowId, ids::diffuseId })
     {
         CAPTURE (id);
         CHECK (body.labelledKnob (id).isShowing());

@@ -6,7 +6,7 @@
 //
 // The main row, in two groups centred on the slab with the spare width shared equally between and around them
 // (staple::spreadEvenly), each group's knobs kept close: Time, Feedback and Mix as large knobs in plugkit's HeroRow;
-// and Color, with Tone (the High Cut), Drive and Wow. Duck & Gate is eq1's slide-out panel on Mix (plugkit's
+// and Color, with Tone (the High Cut), Drive, Wow and Diffuse. Duck & Gate is eq1's slide-out panel on Mix (plugkit's
 // SlideOutPanel), opened by the » beside Mix's name, which lights while Duck is up or the Gate is on: the Gate's
 // threshold fader over the key's level, the Gate's on switch at the top, the Key choice under it, and Duck and the
 // Gate's release as its two small knobs. Closed by default; the processor remembers whether it is open while the
@@ -77,7 +77,7 @@ public:
     staple::HeroRow& mainRow() { return heroRow; }
     staple::SlideOutPanel& duckGatePanel() { return duckGate; }
     staple::ChoiceChip& keyChoice() { return keyChip; }
-    // The small knob on the host parameter with this ID (Tone, Drive, Wow, Feel).
+    // The small knob on the host parameter with this ID (Tone, Drive, Wow, Diffuse, Feel).
     LabelledKnob& labelledKnob (const juce::String& parameterId);
     // The ring on a knob that sets the host parameter with this ID (Spread on Time, Width on Mix, Low Cut on Tone).
     staple::ParameterRing& ring (const juce::String& parameterId);
@@ -140,7 +140,7 @@ private:
     double keyDb = plugkit::levelFloorDb;
     SegmentedSwitch timeChange;
     std::vector<std::unique_ptr<LabelledKnob>> knobs;
-    LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr;
+    LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr, *diffuseKnob = nullptr;
     LabelledKnob* feelKnob = nullptr;
     std::unique_ptr<staple::ParameterRing> spreadRing, widthRing, lowCutRing;
 

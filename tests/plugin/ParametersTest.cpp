@@ -42,7 +42,7 @@ TEST_CASE ("The host parameters are the spec's, under IDs that never change")
     host::TemporaryProcessor processor;
     const std::set<juce::String> expected { "style",    "delay_mode", "sync",       "note_left",      "note_right",
                                             "time_left", "time_right", "feedback",   "mix",            "drive",
-                                            "wow",      "low_cut",    "tone",       "duck",           "gate",
+                                            "wow",      "diffuse",    "low_cut",    "tone",       "duck",           "gate",
                                             "gate_threshold", "gate_release", "key_source", "width",
                                             "feel",     "spread",     "time_change", "output_gain",   "global_bypass",
                                             // The Output section's, plugkit's and eq1's.
@@ -73,6 +73,7 @@ TEST_CASE ("A new instance holds the Engine's default Settings")
     CHECK (near (held.mix, defaults.mix));
     CHECK (near (held.driveDb, defaults.driveDb));
     CHECK (near (held.wow, defaults.wow));
+    CHECK (near (held.diffuse, defaults.diffuse));
     CHECK (near (held.lowCutHz, defaults.lowCutHz));
     CHECK (near (held.toneHz, defaults.toneHz));
     CHECK (near (held.duck, defaults.duck));

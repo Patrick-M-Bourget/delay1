@@ -155,7 +155,7 @@ private:
     SegmentedSwitch startSide;
     std::vector<std::unique_ptr<LabelledKnob>> knobs;
     LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr, *diffuseKnob = nullptr;
-    LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr;
+    LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr, *resonanceKnob = nullptr;
     std::unique_ptr<staple::ParameterRing> spreadRing, widthRing, lowCutRing, crossRing;
 
     // The words the body draws over the slab, each in its area: a group caption (Staple's caption font in curveMain),

@@ -65,7 +65,7 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
     // Every glide at plugkit's time constant, settled once within a millionth.
     const double timeConstant = plugkit::glideTimeConstantSeconds * sampleRate;
     for (auto* smoother : { &wowOffset[0], &wowOffset[1], &wowDepth, &feedback, &width, &crossAmount, &startRight,
-                            &lowCutOctaves, &toneOctaves, &driveDb })
+                            &lowCutOctaves, &toneOctaves, &toneResonance, &driveDb })
         smoother->configure (timeConstant, 1.0e-6);
     for (auto& offset : wowOffset)
         offset.reset (0.0);
@@ -124,9 +124,24 @@ void Engine::setTransport (const plugkit::Transport& newTransport)
     wowLfo.beginBlock (transport);
 }
 
+namespace
+{
+// The most a resonant Tone lifts any frequency by on a pass: a 2-pole low-pass's peak, Q / sqrt (1 - 1 / (4 Q^2)) for Q
+// over 1 / sqrt 2, else none (1). 1 while Tone is Off or Resonance is 0.
+double resonancePeak (const Settings& settings)
+{
+    if (settings.toneHz <= 0.0 || settings.toneResonance <= 0.0)
+        return 1.0;
+    const double q = plugkit::LoopStage::resonanceQ (settings.toneResonance);
+    return q * q > 0.5 ? q / std::sqrt (1.0 - 1.0 / (4.0 * q * q)) : 1.0;
+}
+} // namespace
+
 double Engine::tailSecondsFor (const Settings& settings, double bpm)
 {
-    if (settings.freeze || settings.feedback >= 1.0)
+    // A resonant Tone lifts its corner by its peak, so each pass there keeps Feedback times that.
+    const double feedbackAtPeak = settings.feedback * resonancePeak (settings);
+    if (settings.freeze || feedbackAtPeak >= 1.0)
         return longestTailSeconds;
     double longest = 0.0;
     for (int ch = 0; ch < maxChannels; ++ch)
@@ -135,7 +150,7 @@ double Engine::tailSecondsFor (const Settings& settings, double bpm)
                + diffuserTailSeconds (settings.diffuse);
     if (settings.feedback <= 0.0)
         return std::min (longest, longestTailSeconds);
-    return std::min (longest * 3.0 / std::log10 (1.0 / settings.feedback), longestTailSeconds);
+    return std::min (longest * 3.0 / std::log10 (1.0 / feedbackAtPeak), longestTailSeconds);
 }
 
 int Engine::latencySamplesFor (const Settings&, double) { return 0; }
@@ -150,12 +165,8 @@ double Engine::loopFilterGain (const Settings& settings, double hz, double rate)
     double gain = highPass (plugkit::DcBlocker::defaultCorner);
     if (settings.lowCutHz > 0.0)
         gain *= highPass (settings.lowCutHz);
-    if (settings.toneHz > 0.0)
-    {
-        const double r = w / warped (settings.toneHz);
-        gain *= 1.0 / std::sqrt (1.0 + r * r);
-    }
-    return gain;
+    // Tone, with its Resonance: plugkit's LoopStage says what its high cut does.
+    return gain * plugkit::LoopStage::highCutMagnitude (hz, settings.toneHz, settings.toneResonance, rate);
 }
 
 plugkit::FeedbackRouting Engine::routing() const
@@ -278,6 +289,7 @@ void Engine::apply (bool snap)
         glideTo (toneOctaves, octavesOf (current.toneHz));
     if (toneOn && (snap || ! toneWasOn))
         toneOctaves.reset (octavesOf (current.toneHz));
+    glideTo (toneResonance, std::clamp (current.toneResonance, 0.0, 1.0));
     saturationOn = style.saturatesAtZeroDrive || current.driveDb > 0.0;
     glideTo (driveDb, current.driveDb + style.driveOffsetDb);
 
@@ -480,6 +492,7 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         wetGate.startRun();
         lowCutOctaves.skip (plugkit::runSamples);
         toneOctaves.skip (plugkit::runSamples);
+        toneResonance.skip (plugkit::runSamples);
         driveDb.skip (plugkit::runSamples);
         const double lowCut = lowCutOn ? std::exp2 (lowCutOctaves.value()) : 0.0;
         const double tone = toneOn ? std::exp2 (toneOctaves.value()) : 0.0;
@@ -490,6 +503,8 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
                 stage.setLowCut (lowCut);
             if (stage.getHighCut() != tone)
                 stage.setHighCut (tone);
+            if (stage.getHighCutResonance() != toneResonance.value())
+                stage.setHighCutResonance (toneResonance.value());
             stage.setDrive (drive);
         }
     }

@@ -82,6 +82,15 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
         shot (host, "tone-hovered");
         view.toneControl().mouseExit (harness::mouseEvent (view.toneControl(), {}, {}, {}));
     }
+    // Resonance at 70%: the curve peaks at Tone's frequency, higher after each pass.
+    host.set (delay1::parameters::resonanceId, 70.0f);
+    playHits (host, 0.8);
+    shot (host, "tone-resonance");
+    body.setExpanded (true);
+    playHits (host, 0.2);
+    shot (host, "tone-resonance-advanced");
+    body.setExpanded (false);
+    host.set (delay1::parameters::resonanceId, 0.0f);
     host.set (delay1::parameters::toneId, 6000.0f);
     host.set (delay1::parameters::lowCutId, 80.0f);
     body.setView (delay1::PluginProcessor::View::trail);

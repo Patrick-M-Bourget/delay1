@@ -187,6 +187,7 @@ private:
     plugkit::Smoother crossAmount;                          // Cross, as a share
     plugkit::Smoother startRight;                           // Ping-Pong's input share into Right: 0 on Left, 1 on Right
     plugkit::Smoother lowCutOctaves, toneOctaves;           // Low Cut and Tone, in octaves above 1 Hz, while on
+    plugkit::Smoother toneResonance;                        // Resonance, 0 to 1
     plugkit::Smoother driveDb;                              // Drive plus the Style's offset
     bool lowCutOn = false, toneOn = false, saturationOn = false;
     plugkit::Diffuser diffuser;                             // Diffuse, in the loop chain

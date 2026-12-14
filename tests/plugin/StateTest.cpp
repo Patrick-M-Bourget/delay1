@@ -50,7 +50,7 @@ TEST_CASE ("A saved session restores every parameter in a new instance, with Fre
         { ids::spreadId, 12.0f },         { ids::timeChangeId, 2.0f }, { ids::outputGainId, -7.5f },
         { ids::outputPanId, -40.0f },     { ids::panModeId, 1.0f },    { ids::phaseInvertId, 1.0f },
         { ids::autoGainId, 1.0f },        { ids::globalBypassId, 1.0f }, { ids::pitchId, -7.0f },
-        { ids::pitchInLoopId, 0.0f },     { ids::pitchMirrorId, 1.0f },
+        { ids::pitchInLoopId, 0.0f },     { ids::pitchMirrorId, 1.0f },      { ids::resonanceId, 45.0f },
     };
     for (const auto& [id, plain] : values)
         set (saved, id, plain);

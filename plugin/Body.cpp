@@ -327,8 +327,8 @@ void Body::resized()
     const bool expanded = isExpanded();
     const int heroHeight = heroRow.idealHeight();
     const int smallRow = toneKnob->idealHeight(), advancedKnobRow = feelKnob->idealHeight();
-    // Every name sits under its control, on one line along the bottom; on the caption line above, the groups' captions,
-    // Tap and Sync over Time's knob (inside the HeroRow, which keeps the knobs' faces under them) and, in Dual, the
+    // Every name sits under its control, on one line along the bottom; on the line above (no group captions on the main
+    // row), Tap and Sync over Time's knob (inside the HeroRow, which keeps the knobs' faces under them) and, in Dual, the
     // channel switch right of Sync.
     const int iconRow = timeHero.knobTop();
     const int captionRow = std::max ({ layout::captionHeight, helperHeight, iconRow });
@@ -438,7 +438,8 @@ void Body::resized()
         channels.setBounds (syncArea.getRight() + 6, syncArea.getCentreY() - helperHeight / 2, channels.idealWidth(), helperHeight);
     }
     const int knobTop = y + (mainRow - smallRow);
-    caption (groups[1], "Color");
+    // No caption over Tone, Drive and Wow: the hairline between them and the heroes groups them, as eq1's panel does
+    // with no headers.
     for (auto* k : { toneKnob, driveKnob, wowKnob })
         k->setBounds (groups[1].removeFromLeft (w (layout::controlColumn)).withTop (knobTop).withHeight (smallRow));
     // Low Cut's ring over Tone's knob.

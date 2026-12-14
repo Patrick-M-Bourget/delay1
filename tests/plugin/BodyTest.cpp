@@ -999,3 +999,20 @@ TEST_CASE ("The editor's snapshots: Trail, advanced, Field, Field frozen on Lo-F
     CHECK (browser->getHintText() == "Try: Duck, then Mix.");
     writeShot (host, "7-preset-menu");
 }
+
+TEST_CASE ("The main row has no group captions, as eq1's panel has none; the advanced row keeps Motion")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    CHECK (body.captions().isEmpty());
+    body.setExpanded (true);
+    host.settle();
+    CHECK (body.captions() == juce::StringArray { "Motion" });
+    // Tone, Drive and Wow still show, each with its hint, divided from the heroes by one hairline.
+    for (const auto* id : { ids::toneId, ids::driveId, ids::wowId })
+    {
+        CAPTURE (id);
+        CHECK (body.labelledKnob (id).isShowing());
+    }
+}

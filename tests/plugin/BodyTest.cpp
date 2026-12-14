@@ -211,6 +211,33 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     }
 }
 
+TEST_CASE ("Tone's ring lights the band of the echoes you hear, from Low Cut up to Tone, open where a cut is Off")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    auto& ring = body.ring (ids::lowCutId);
+    CHECK (ring.getFill() == staple::ParameterRing::Fill::band);
+    // On one 20 Hz to 20 kHz log scale, each corner sits at log10 (Hz / 20) / 3 of the sweep.
+    const auto at = [] (double hz) { return std::log10 (hz / 20.0) / 3.0; };
+    host.set (ids::lowCutId, 200.0f);
+    host.set (ids::toneId, 2000.0f);
+    host.settle();
+    CHECK_THAT (ring.filled().getStart(), WithinAbs (at (200.0), 1.0e-3));
+    CHECK_THAT (ring.filled().getEnd(), WithinAbs (at (2000.0), 1.0e-3));
+    // Low Cut Off opens the bottom, Tone Off the top.
+    host.set (ids::lowCutId, 20.0f);
+    host.settle();
+    CHECK_THAT (ring.filled().getStart(), WithinAbs (0.0, 1.0e-3));
+    host.set (ids::toneId, 20000.0f);
+    host.settle();
+    CHECK_THAT (ring.filled().getEnd(), WithinAbs (1.0, 1.0e-3));
+    // The ring sets Low Cut, not Tone.
+    ring.setValue (500.0, juce::sendNotificationSync);
+    CHECK_THAT (host.parameter (ids::lowCutId).convertFrom0to1 (host.parameter (ids::lowCutId).getValue()), WithinAbs (500.0, 0.5));
+    CHECK (host.parameter (ids::toneId).getCurrentValueAsText() == "Off");
+}
+
 TEST_CASE ("Every knob moves its own host parameter, the advanced row's too, and the buttons and Time Change theirs")
 {
     Editor host;

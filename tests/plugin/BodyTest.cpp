@@ -167,7 +167,7 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     CHECK (body.mixControl().valueText() == "30%");
     CHECK (body.labelledKnob (ids::toneId).valueText() == "6.00 kHz");
     // Spread, Width and Low Cut on Time's, Mix's and Tone's rings, titled as their parameters, each with its help.
-    for (const auto* id : { ids::spreadId, ids::widthId, ids::lowCutId })
+    for (const auto* id : { ids::spreadId, ids::crossId, ids::widthId, ids::lowCutId })
     {
         CAPTURE (id);
         CHECK (body.ring (id).isShowing());
@@ -246,7 +246,7 @@ TEST_CASE ("Every knob moves its own host parameter, the advanced row's too, and
     body.setExpanded (true);
     body.mainRow().showPanel (body.mixControl(), true, false);
     host.settle();
-    for (const auto* id : { ids::spreadId, ids::widthId, ids::lowCutId })
+    for (const auto* id : { ids::spreadId, ids::crossId, ids::widthId, ids::lowCutId })
     {
         CAPTURE (id);
         auto& ring = body.ring (id);
@@ -581,6 +581,72 @@ TEST_CASE ("Spread is greyed outside Single, and its help says where it works")
     host.settleUntil ([&] { return spread.isEnabled(); });
     CHECK (spread.isEnabled());
     CHECK (spread.ringValue() == "10 ms");
+}
+
+TEST_CASE ("Cross on Feedback's ring and Start Side in the advanced row work in Ping-Pong, greyed otherwise")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    body.setExpanded (true);
+    host.settle();
+    auto& cross = body.ring (ids::crossId);
+    auto& start = body.startSideSwitch();
+    CHECK (staple::helpAt (&cross, &body).text.endsWith ("Works when Stereo is Ping-Pong."));
+    CHECK (staple::helpAt (&start, &body).text.startsWith ("Which side Ping-Pong's first echo plays on."));
+    // Single, the default: greyed.
+    CHECK_FALSE (cross.isEnabled());
+    CHECK_FALSE (start.isEnabled());
+    // Right of Time Change, level with it, inside the slab.
+    const auto at = body.getLocalArea (&start, start.getLocalBounds());
+    const auto timeChange = body.getLocalArea (&body.timeChangeSwitch(), body.timeChangeSwitch().getLocalBounds());
+    CHECK (at.getX() > timeChange.getRight());
+    CHECK (at.getCentreY() == timeChange.getCentreY());
+    CHECK (body.controlSlab().getBounds().contains (at));
+
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
+    host.settleUntil ([&] { return cross.isEnabled(); });
+    CHECK (start.isEnabled());
+    CHECK (cross.ringValue() == "100%");
+
+    // Right starts on the right, as one undo step.
+    const int steps = host.processor.session().editHistory().undoSteps();
+    click (start.segment (1));
+    CHECK (juce::roundToInt (host.value (ids::startSideId)) == 1);
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::dual));
+    host.settleUntil ([&] { return ! cross.isEnabled(); });
+    CHECK_FALSE (start.isEnabled());
+}
+
+TEST_CASE ("Trail draws Ping-Pong from Start's side, and a Cross under 100% as an echo on each side")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
+    host.set (ids::feedbackId, 50.0f);
+    host.set (ids::startSideId, 1.0f);
+    host.settle();
+    const auto& bounced = body.visualizer().drawnEchoes();
+    REQUIRE (bounced.size() >= 3);
+    // All of each repeat bounces: one echo a repeat, the first on the right.
+    CHECK (bounced[0].channel == 1);
+    CHECK (bounced[1].channel == 0);
+    CHECK (bounced[1].number == 2);
+    CHECK (bounced[2].channel == 1);
+
+    host.set (ids::crossId, 25.0f);
+    host.settle();
+    const auto& split = body.visualizer().drawnEchoes();
+    REQUIRE (split.size() >= 3);
+    // The second repeat: 75% of it stays on the right, the louder, listed first; 25% crosses to the left beside it.
+    CHECK (split[0].channel == 1);
+    CHECK (split[1].number == 2);
+    CHECK (split[1].channel == 1);
+    CHECK (std::abs (split[1].level - 0.5 * 0.75) < 1.0e-9);
+    CHECK (split[2].number == 2);
+    CHECK (split[2].channel == 0);
+    CHECK (std::abs (split[2].level - 0.5 * 0.25) < 1.0e-9);
 }
 
 TEST_CASE ("Duck & Gate slides out beside Mix: the Gate's fader over the key's level, its switch, Key, Duck and Release; the opener lights while it is at work")

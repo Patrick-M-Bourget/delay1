@@ -91,6 +91,17 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::dual));
     playHits (host, 0.8);
     shot (host, "rings-dual");
+    // Ping-Pong: Cross on Feedback's ring at 60%, starting on the right; then the advanced row, with Start beside Time
+    // Change.
+    host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
+    host.set (delay1::parameters::crossId, 60.0f);
+    host.set (delay1::parameters::startSideId, 1.0f);
+    playHits (host, 0.8);
+    shot (host, "ping-pong-cross");
+    body.setExpanded (true);
+    playHits (host, 0.8);
+    shot (host, "ping-pong-cross-advanced");
+    body.setExpanded (false);
     host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::single));
     // Tone's band ring with Tone down as well, then Low Cut Off, then both Off.
     host.set (delay1::parameters::toneId, 3000.0f);

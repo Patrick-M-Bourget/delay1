@@ -61,7 +61,7 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
 
     // Every glide at plugkit's time constant, settled once within a millionth.
     const double timeConstant = plugkit::glideTimeConstantSeconds * sampleRate;
-    for (auto* smoother : { &wowOffset[0], &wowOffset[1], &wowDepth, &feedback, &width,
+    for (auto* smoother : { &wowOffset[0], &wowOffset[1], &wowDepth, &feedback, &width, &crossAmount, &startRight,
                             &lowCutOctaves, &toneOctaves, &driveDb })
         smoother->configure (timeConstant, 1.0e-6);
     for (auto& offset : wowOffset)
@@ -131,6 +131,15 @@ plugkit::FeedbackRouting Engine::routing() const
                                                                       : plugkit::FeedbackRouting::straight;
 }
 
+plugkit::FeedbackMatrix Engine::matrix (plugkit::FeedbackRouting route, double level, double crossing)
+{
+    // Cross 100% is plugkit's Ping-Pong matrix as it is; less keeps part of each echo on its own side.
+    if (route != plugkit::FeedbackRouting::pingPong || crossing >= 1.0)
+        return plugkit::feedbackMatrix (route, level);
+    const double share = std::max (crossing, 0.0);
+    return { .same = level * (1.0 - share), .other = level * share };
+}
+
 double Engine::targetSamples (int channel) const
 {
     double seconds = baseDelaySeconds (current, channel, transport.tempo()) + current.feelMs / 1000.0;
@@ -179,6 +188,8 @@ void Engine::apply (bool snap)
     if (snap)
         freeze.snap();
     glideTo (width, current.width);
+    glideTo (crossAmount, std::clamp (current.cross, 0.0, 1.0));
+    glideTo (startRight, current.startSide == StartSide::right ? 1.0 : 0.0);
     applyOutput (snap);
 
     // Diffuse: the Diffuser's coefficient glides in it; the loop crossfades to what it gives once its chain has filled
@@ -378,6 +389,8 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         const auto share = freeze.next();
         const double depth = wowDepth.next();
         const double wide = width.next();
+        const double crossing = crossAmount.next();
+        const double toRight = startRight.next();
 
         std::array<float, maxChannels> echoes {};
         std::array<double, maxChannels> staged {}, wows {};
@@ -410,7 +423,7 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
             if (channels == 1)
                 to[0] = level * echo[0];
             else
-                plugkit::feedbackMatrix (route, level).apply (echo[0], echo[1], to[0], to[1]);
+                matrix (route, level, crossing).apply (echo[0], echo[1], to[0], to[1]);
         };
         if (share.hold == 0.0)
             feedBack (staged, fb, back);
@@ -434,7 +447,11 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         for (int ch = 0; ch < channels; ++ch)
             into[static_cast<std::size_t> (ch)] = static_cast<double> (main.channels[ch][i]);
         if (route == plugkit::FeedbackRouting::pingPong)
-            into = { 0.5 * (into[0] + into[1]), 0.0 };
+        {
+            // Into Start's side, gliding across when Start changes.
+            const double mono = 0.5 * (into[0] + into[1]);
+            into = { (1.0 - toRight) * mono, toRight * mono };
+        }
         for (int ch = 0; ch < channels; ++ch)
         {
             const auto c = static_cast<std::size_t> (ch);

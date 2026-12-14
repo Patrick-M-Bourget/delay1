@@ -81,6 +81,9 @@ public:
         double level = 1.0;
         int number = 1; // 1 for each channel's first
     };
+    // The echoes as drawn, in the order laid out. In Ping-Pong each repeat lists its louder side first and its quieter
+    // one beside it while Cross is under 100%.
+    const std::vector<Echo>& drawnEchoes() const { return echoes; }
 
 private:
     void paintView (juce::Graphics& g) override;

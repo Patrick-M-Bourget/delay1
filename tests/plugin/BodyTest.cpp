@@ -165,12 +165,18 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     CHECK (body.feedbackControl().valueText() == "40%");
     CHECK (body.mixControl().valueText() == "30%");
     CHECK (body.labelledKnob (ids::toneId).valueText() == "6.00 kHz");
-    // The advanced row waits for the footer's Advanced, and Dual's Left and Right switch for Dual.
-    for (const auto* id : { ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId })
+    // Spread, Width and Low Cut on Time's, Mix's and Tone's rings, titled as their parameters, each with its help.
+    for (const auto* id : { ids::spreadId, ids::widthId, ids::lowCutId })
     {
         CAPTURE (id);
-        CHECK_FALSE (body.labelledKnob (id).isShowing());
+        CHECK (body.ring (id).isShowing());
+        CHECK (body.ring (id).getTitle() == host.parameter (id).getName (64));
     }
+    CHECK (helpOf (body.ring (ids::spreadId)).endsWith ("Works when Stereo is Single."));
+    CHECK (helpOf (body.ring (ids::widthId)).contains ("0% folds them to the middle."));
+    CHECK (helpOf (body.ring (ids::lowCutId)).contains ("thins the low end of the echoes."));
+    // The advanced row waits for the footer's Advanced, and Dual's Left and Right switch for Dual.
+    CHECK_FALSE (body.labelledKnob (ids::feelId).isShowing());
     // Duck & Gate waits, closed, behind the » beside Mix.
     CHECK_FALSE (panel.isShowing());
     CHECK_FALSE (body.timeChangeSwitch().isShowing());
@@ -212,8 +218,17 @@ TEST_CASE ("Every knob moves its own host parameter, the advanced row's too, and
     body.setExpanded (true);
     body.mainRow().showPanel (body.mixControl(), true, false);
     host.settle();
-    for (const auto* id : { ids::feedbackId, ids::mixId, ids::toneId, ids::driveId, ids::wowId, ids::duckId,
-                            ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId, ids::gateReleaseId, ids::noteLeftId })
+    for (const auto* id : { ids::spreadId, ids::widthId, ids::lowCutId })
+    {
+        CAPTURE (id);
+        auto& ring = body.ring (id);
+        ring.setValue (ring.getMinimum(), juce::sendNotificationSync);
+        CHECK_THAT (host.parameter (id).getValue(), WithinAbs (0.0, 1.0e-6));
+        ring.setValue (ring.getMaximum(), juce::sendNotificationSync);
+        CHECK_THAT (host.parameter (id).getValue(), WithinAbs (1.0, 1.0e-6));
+    }
+    for (const auto* id : { ids::feedbackId, ids::mixId, ids::toneId, ids::driveId, ids::wowId, ids::duckId, ids::feelId,
+                            ids::gateReleaseId, ids::noteLeftId })
     {
         CAPTURE (id);
         auto& knob = host.showing<staple::Knob> (host.parameter (id).getName (64));
@@ -346,16 +361,10 @@ TEST_CASE ("The footer's Advanced opens the advanced row above the main row; it 
     CHECK (advanced.isOpen());
     CHECK (advanced.getTooltip() == "Hide the fine-tuning controls");
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
-    for (const auto* id : { ids::lowCutId, ids::feelId, ids::spreadId, ids::widthId })
-    {
-        CAPTURE (id);
-        auto& k = body.labelledKnob (id);
-        CHECK (k.isShowing());
-        CHECK (k.getBottom() <= mainRowTop());
-    }
-    CHECK (body.labelledKnob (ids::lowCutId).hintText() == "Thins the low end of the echoes.");
-    CHECK (body.labelledKnob (ids::feelId).hintText() == "Pushes the echoes ahead of the beat or drags them behind.");
-    CHECK (body.labelledKnob (ids::widthId).hintText() == "How wide the echoes sit. 0% folds them to the middle.");
+    auto& feel = body.labelledKnob (ids::feelId);
+    CHECK (feel.isShowing());
+    CHECK (feel.getBottom() <= mainRowTop());
+    CHECK (feel.hintText() == "Pushes the echoes ahead of the beat or drags them behind.");
     CHECK (staple::helpAt (&body.timeChangeSwitch().segment (1), &body).text.startsWith ("How Time moves when you turn it"));
     CHECK (body.timeChangeSwitch().isShowing());
     // The slab grows up into the visualizer; the main row stays where it was.
@@ -364,7 +373,7 @@ TEST_CASE ("The footer's Advanced opens the advanced row above the main row; it 
 
     reopen (host);
     CHECK (bodyOf (host).isExpanded());
-    CHECK (bodyOf (host).labelledKnob (ids::widthId).isShowing());
+    CHECK (bodyOf (host).labelledKnob (ids::feelId).isShowing());
     // The new editor's footer shows it open.
     CHECK (editorOf (host).footer().advancedToggle().isOpen());
 
@@ -407,25 +416,27 @@ TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in th
     // No "Show advanced" button is left in the body.
     CHECK (harness::findChild<juce::Button> (body, [] (juce::Button& b) { return b.getButtonText().containsIgnoreCase ("advanced"); }) == nullptr);
 
-    // The main row sits centred on the slab, with no column of buttons at its right: as much room left of Tap as right
-    // of Color's last knob.
+    // The main row sits centred on the slab, with no column of buttons at its right: as much room left of Time's column
+    // as right of Color's last knob.
     const auto slabArea = body.controlSlab().getBounds();
     const auto& wow = body.labelledKnob (ids::wowId);
-    CHECK (std::abs ((body.tapButton().getX() - slabArea.getX()) - (slabArea.getRight() - wow.getRight())) <= 2);
+    const auto time = body.getLocalArea (&body.timeControl(), body.timeControl().getLocalBounds());
+    CHECK (std::abs ((time.getX() - slabArea.getX()) - (slabArea.getRight() - wow.getRight())) <= 2);
     // Its groups keep their knobs close: Color's three knobs in a row, a column apart.
     CHECK (body.labelledKnob (ids::driveId).getX() - body.labelledKnob (ids::toneId).getX() == staple::tokens::layout::controlColumn);
 
-    // Tap left of Time's centre and Sync right of it, on the caption line over it, level with the groups' captions;
-    // Time's name under its knob, on the row's name line with the small knobs'.
-    const auto time = body.getLocalArea (&body.timeControl(), body.timeControl().getLocalBounds());
+    // Tap and Sync as icons above Time's knob, Tap left of its centre and Sync right of it; Time's name under its knob,
+    // on the row's name line with the small knobs'.
+    const auto knob = body.getLocalArea (&body.timeControl().knob(), body.timeControl().knob().getLocalBounds());
     for (auto* helper : { &body.tapButton(), &body.syncButton() })
     {
-        CHECK (helper->getBottom() <= time.getY());
-        CHECK (slabArea.contains (helper->getBounds()));
+        const auto at = body.getLocalArea (helper, helper->getLocalBounds());
+        CHECK (at.getBottom() <= knob.getY());
+        CHECK (slabArea.contains (at));
     }
     CHECK (time.getBottom() == wow.getBottom());
-    CHECK (body.tapButton().getRight() < time.getCentreX());
-    CHECK (body.syncButton().getX() > time.getCentreX());
+    CHECK (body.getLocalArea (&body.tapButton(), body.tapButton().getLocalBounds()).getRight() < knob.getCentreX());
+    CHECK (body.getLocalArea (&body.syncButton(), body.syncButton().getLocalBounds()).getX() > knob.getCentreX());
 
     // Freeze: a compact pill on the visualizer's top bar, level with the view switch and right after it: no State Light
     // (Pat, 2026-12-13); it stays put as Freeze holds and lets go.
@@ -466,7 +477,7 @@ TEST_CASE ("The footer's Advanced closes the advanced row it opened, and follows
     host.settle();
     CHECK_FALSE (body.isExpanded());
     CHECK_FALSE (host.processor.expandedView());
-    CHECK_FALSE (body.labelledKnob (ids::lowCutId).isShowing());
+    CHECK_FALSE (body.labelledKnob (ids::feelId).isShowing());
     CHECK_FALSE (body.timeChangeSwitch().isShowing());
 
     // Opened or closed by the body, the toggle shows it at once, with no tick in between.
@@ -476,10 +487,10 @@ TEST_CASE ("The footer's Advanced closes the advanced row it opened, and follows
     CHECK_FALSE (advanced.isOpen());
     // A restored session opens it: the body follows on its tick, and the toggle with it.
     host.processor.setExpandedView (true);
-    host.settleUntil ([&] { return body.labelledKnob (ids::lowCutId).isShowing(); });
+    host.settleUntil ([&] { return body.labelledKnob (ids::feelId).isShowing(); });
     CHECK (advanced.isOpen());
     host.processor.setExpandedView (false);
-    host.settleUntil ([&] { return ! body.labelledKnob (ids::lowCutId).isShowing(); });
+    host.settleUntil ([&] { return ! body.labelledKnob (ids::feelId).isShowing(); });
     CHECK_FALSE (advanced.isOpen());
 }
 
@@ -524,25 +535,23 @@ TEST_CASE ("Spread is greyed outside Single, and its help says where it works")
 {
     Editor host;
     auto& body = bodyOf (host);
-    body.setExpanded (true);
     host.set (ids::spreadId, 10.0f);
     host.settle();
-    auto& spread = body.labelledKnob (ids::spreadId);
-    CHECK (spread.knob().isEnabled());
-    CHECK (spread.valueText() == "10 ms");
+    auto& spread = body.ring (ids::spreadId);
+    CHECK (spread.isEnabled());
+    CHECK (spread.ringValue() == "10 ms");
     for (const auto mode : { delay1::DelayMode::dual, delay1::DelayMode::pingPong })
     {
         CAPTURE (delay1::delayModeName (mode));
         host.set (ids::delayModeId, static_cast<float> (mode));
-        host.settleUntil ([&] { return ! spread.knob().isEnabled(); });
-        CHECK_FALSE (spread.knob().isEnabled());
-        CHECK (spread.hintText().endsWith ("Works when Stereo is Single."));
-        CHECK (spread.valueText() == "Off");
+        host.settleUntil ([&] { return ! spread.isEnabled(); });
+        CHECK_FALSE (spread.isEnabled());
+        CHECK (staple::helpAt (&spread, &body).text.endsWith ("Works when Stereo is Single."));
     }
     host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::single));
-    host.settleUntil ([&] { return spread.knob().isEnabled(); });
-    CHECK (spread.knob().isEnabled());
-    CHECK (spread.valueText() == "10 ms");
+    host.settleUntil ([&] { return spread.isEnabled(); });
+    CHECK (spread.isEnabled());
+    CHECK (spread.ringValue() == "10 ms");
 }
 
 TEST_CASE ("Duck & Gate slides out beside Mix: the Gate's fader over the key's level, its switch, Key, Duck and Release; the opener lights while it is at work")

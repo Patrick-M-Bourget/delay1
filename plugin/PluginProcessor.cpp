@@ -117,6 +117,8 @@ plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::F
     // file keeps both.
     config.presetFileExtension = ".delay1preset";
     config.factoryPresets = factoryPresets (config.presetFileExtension);
+    // Mix is the session's Mix, so the Preset Bar offers Lock Mix: browsing Presets on an aux keeps the blend.
+    config.mixParameterId = parameters::mixId;
     config.stateVersion = PluginProcessor::stateVersion;
     config.migrate = [freezeOff = std::move (freezeOff)] (juce::ValueTree& state) {
         migrate (state);

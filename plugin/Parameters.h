@@ -39,6 +39,8 @@ inline constexpr const char* startSideId = "start_side";
 inline constexpr const char* feelId = "feel";
 inline constexpr const char* spreadId = "spread";
 inline constexpr const char* timeChangeId = "time_change";
+inline constexpr const char* pitchId = "pitch";
+inline constexpr const char* pitchInLoopId = "pitch_in_loop";
 // The Output section's, plugkit's and eq1's (plugkit/ui/OutputParameters.h): Auto Gain, Output Gain, Output Pan, Pan
 // Mode and Phase Invert. Output Gain keeps the ID it shipped with, now -inf to +36 dB.
 inline constexpr const char* autoGainId = "auto_gain";
@@ -99,6 +101,8 @@ private:
     std::atomic<float>* feel;
     std::atomic<float>* spread;
     std::atomic<float>* timeChange;
+    std::atomic<float>* pitch;
+    std::atomic<float>* pitchInLoop;
     plugkit::ui::OutputParameterReader output;
     std::atomic<float>* globalBypass;
     std::atomic<bool> freeze { false };

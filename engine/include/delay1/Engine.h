@@ -14,6 +14,9 @@
 //   the Style's offset, the DC blocker and the soft limit) and back through the feedback matrix at Feedback, into its
 //   own channel or, in Ping-Pong, the other (Cross of it; the rest stays on its own side), the first echo on Start's
 //   side. While Freeze holds, the echo goes back as it is, at 100%.
+// - Pitch: plugkit's PitchShifter, in the loop chain before the Diffuser (each pass shifts again, a shimmer) or on
+//   the echoes heard (shifted once), on a read as early as its heads are late, so the repeats keep their time. At 0
+//   semitones it is skipped, once faded out.
 // - Diffuse: between the read and the Loop Stage, plugkit's Diffuser (four allpass stages a channel) smears what goes
 //   back, never the echo heard as it is read, so each repeat is more of a wash than the one before; the Loop Stage's
 //   soft limit still holds what it gives. Its stages delay by about 30 ms in all, so it reads that much earlier and
@@ -45,6 +48,7 @@
 #include "plugkit/FeedbackLoop.h"
 #include "plugkit/Freeze.h"
 #include "plugkit/Lfo.h"
+#include "plugkit/PitchShifter.h"
 #include "plugkit/MeasuredAutoGain.h"
 #include "plugkit/OutputStage.h"
 #include "plugkit/Smoother.h"
@@ -128,10 +132,32 @@ private:
     plugkit::FeedbackRouting routing() const;
     // The feedback matrix at level for route: Ping-Pong's crosses by crossing (Cross, as it glides).
     static plugkit::FeedbackMatrix matrix (plugkit::FeedbackRouting route, double level, double crossing);
-    // Moves each channel's echo on its way to the Loop Stage toward the Diffuser's, by diffuserShare: the Diffuser takes
-    // a read earlier by its chain's delay, so what it gives lands in time. Counts down its warm-up, and its run-out at
-    // Diffuse 0.
-    void diffuse (std::array<double, maxChannels>& toStage, const std::array<double, maxChannels>& wowSamples);
+    // An insert that runs only while it is wanted, and for a run-out after: it fades in once its own delay has filled
+    // (its warm-up) and out to nothing, then stops, so a stopped insert leaves the Engine bit for bit as without it.
+    struct InsertFade
+    {
+        plugkit::Smoother share; // how much of the insert is heard, 0 to 1
+        bool wanted = false;
+        int runout = 0, warmup = 0;
+
+        bool running() const { return runout > 0; }
+        // Wanted or not with the settings now; fill is its warm-up, in samples; snap puts it there at once.
+        void want (bool on, int fill, int runoutSamples, bool snap);
+        // A sample on: the share now. stopped turns true on the sample it stops.
+        double next (bool& stopped);
+    };
+    // The loop chain, between the read and the Loop Stage: Pitch in the loop, then the Diffuser, on a read earlier by
+    // the chain's delay, so what it gives lands in time. Moves each channel's echo on its way to the Loop Stage toward
+    // it by the chain's share.
+    void loopChain (std::array<double, maxChannels>& toStage, const std::array<double, maxChannels>& wowSamples);
+    // Stops the loop chain: clears it and puts its Diffuser and Pitch where they start next time.
+    void stopLoopChain();
+    // Pitch out of the loop: the echoes heard moved toward a shifted read, as early as the shifter is late.
+    void pitchHeard (std::array<float, maxChannels>& echoes, const std::array<double, maxChannels>& wowSamples);
+    // Whether the settings want the loop chain, and Pitch in it or on the echoes heard.
+    bool pitchInLoopWanted() const { return current.pitchSemitones != 0.0 && current.pitchInLoop; }
+    bool pitchHeardWanted() const { return current.pitchSemitones != 0.0 && ! current.pitchInLoop; }
+    bool loopChainWanted() const { return current.diffuse > 0.0 || pitchInLoopWanted(); }
     // The read of channel channel this sample, offset by wowSamples.
     float readEcho (int channel, double wowSamples) const;
 
@@ -155,11 +181,12 @@ private:
     plugkit::Smoother lowCutOctaves, toneOctaves;           // Low Cut and Tone, in octaves above 1 Hz, while on
     plugkit::Smoother driveDb;                              // Drive plus the Style's offset
     bool lowCutOn = false, toneOn = false, saturationOn = false;
-    plugkit::Diffuser diffuser;                             // Diffuse, inside the feedback
-    plugkit::Smoother diffuserShare;                        // the Diffuser's share of what goes to the Loop Stage
-    std::array<double, maxChannels> diffuserDelay {};       // each channel's chain delay, in samples
-    int diffuserRunout = 0;                                 // samples it keeps running after Diffuse reaches 0
-    int diffuserWarmup = 0;                                 // samples until its chain has filled, from a stop
+    plugkit::Diffuser diffuser;                             // Diffuse, in the loop chain
+    std::array<double, maxChannels> diffuserDelay {};       // each channel's Diffuser delay, in samples
+    plugkit::PitchShifter loopPitch, heardPitch;            // Pitch, in the loop chain or on the echoes heard
+    plugkit::Smoother loopPitchShare;                       // Pitch's share in the loop chain
+    double pitchDelay = 0.0;                                // the shifter's delay, its heads' average, in samples
+    InsertFade loopFade, heardFade;                         // the loop chain's, and Pitch on the echoes heard
     plugkit::DryWet dryWet;
     plugkit::OutputStage output;
     plugkit::MeasuredAutoGain autoGain;

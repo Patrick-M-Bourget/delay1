@@ -78,6 +78,16 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     playHits (host, 0.8);
     shot (host, "rings-dual");
     host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::single));
+    // Tone's band ring with Tone down as well, then Low Cut Off, then both Off.
+    host.set (delay1::parameters::toneId, 3000.0f);
+    playHits (host, 0.8);
+    shot (host, "tone-band-both");
+    host.set (delay1::parameters::lowCutId, 20.0f);
+    playHits (host, 0.8);
+    shot (host, "tone-band-low-off");
+    host.set (delay1::parameters::toneId, 20000.0f);
+    playHits (host, 0.8);
+    shot (host, "tone-band-both-off");
 
     // Duck & Gate open beside Mix, Duck up and the Gate on, in Trail and in Field.
     host.set (delay1::parameters::duckId, 40.0f);

@@ -1,6 +1,7 @@
 #include "delay1/Engine.h"
 
 #include "plugkit/NonFinite.h"
+#include "plugkit/OnePole.h"
 #include "plugkit/RunGrid.h"
 #include "plugkit/Units.h"
 
@@ -133,6 +134,24 @@ double Engine::tailSecondsFor (const Settings& settings, double bpm)
 }
 
 int Engine::latencySamplesFor (const Settings&, double) { return 0; }
+
+double Engine::loopFilterGain (const Settings& settings, double hz, double rate)
+{
+    // A trapezoidal one-pole's response is the analogue one's at the frequency warped by tan (pi f / fs) (plugkit's
+    // OnePole.h), so each cut's gain at hz is the prototype's at the warped ratio.
+    const auto warped = [rate] (double f) { return plugkit::prewarpedGain (f, rate); };
+    const double w = warped (hz);
+    const auto highPass = [&] (double corner) { const double r = w / warped (corner); return r / std::sqrt (1.0 + r * r); };
+    double gain = highPass (plugkit::DcBlocker::defaultCorner);
+    if (settings.lowCutHz > 0.0)
+        gain *= highPass (settings.lowCutHz);
+    if (settings.toneHz > 0.0)
+    {
+        const double r = w / warped (settings.toneHz);
+        gain *= 1.0 / std::sqrt (1.0 + r * r);
+    }
+    return gain;
+}
 
 plugkit::FeedbackRouting Engine::routing() const
 {

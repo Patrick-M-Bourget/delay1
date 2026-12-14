@@ -133,7 +133,7 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
         CAPTURE (title);
         host.showing<staple::Knob> (title);
     }
-    for (const auto* title : { "Sync", "Tap", "Freeze", "Advanced controls", "Global Bypass", "Duck & Gate", "View", "Trail", "Field",
+    for (const auto* title : { "Sync", "Tap", "Freeze", "Advanced controls", "Global Bypass", "Duck & Gate", "View", "Trail", "Field", "Tone",
                                "Style", "Delay Mode" })
     {
         CAPTURE (title);
@@ -887,6 +887,66 @@ TEST_CASE ("The visualizer draws more echoes with more Feedback, and holds every
     host.processor.setFreeze (false);
     host.settleUntil ([&] { return ! body.freezeButton().getToggleState(); });
     CHECK_FALSE (body.freezeButton().getToggleState());
+}
+
+TEST_CASE ("Tone draws Low Cut and Tone's curve after each of four passes, and its handles drag both cutoffs, one undo step each")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    const int viewSteps = host.processor.session().editHistory().undoSteps();
+    click (body.viewSwitch().segment (2));
+    host.settle();
+    auto& picture = body.visualizer();
+    REQUIRE (picture.view() == View::tone);
+    CHECK (host.processor.session().editHistory().undoSteps() == viewSteps);
+    // Only Tone's handles show here.
+    CHECK (picture.lowCutControl().isVisible());
+    CHECK (picture.toneControl().isVisible());
+    const auto& curves = picture.toneCurves();
+    CHECK (curves.passes() == 4);
+    // The curve is the Engine's filters: at 1 kHz with Low Cut 80 Hz and Tone 6 kHz (the defaults), each pass a little
+    // lower, the fourth four times the first in dB.
+    const double one = curves.passDb (1000.0, 1), four = curves.passDb (1000.0, 4);
+    CHECK (one < 0.0);
+    CHECK (one > -1.0);
+    CHECK_THAT (four, WithinAbs (4.0 * one, 1.0e-9));
+    CHECK_THAT (std::pow (10.0, one / 20.0), Catch::Matchers::WithinRel (delay1::Engine::loopFilterGain (host.processor.heldSettings(), 1000.0, 48000.0), 0.02));
+
+    // Tone's handle a tenth of the plot to the left: an octave or so down, as one undo step.
+    const auto plot = picture.tonePlot();
+    const int steps = host.processor.session().editHistory().undoSteps();
+    const auto toneAt = picture.toneControl().centre();
+    CHECK (picture.hitTest (juce::roundToInt (toneAt.x), juce::roundToInt (toneAt.y)));
+    const float dx = -plot.getWidth() / 10.0f;
+    drag (picture, toneAt, toneAt.translated (dx, 0.0f));
+    const double expectedTone = curves.draggedHz (6000.0, dx, false);
+    CHECK_THAT (host.value (ids::toneId), Catch::Matchers::WithinRel (expectedTone, 0.02));
+    CHECK (host.value (ids::toneId) < 4000.0f);
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+
+    // Low Cut's to the right, kept to its range (2 kHz at most).
+    host.settle();
+    const auto lowAt = picture.lowCutControl().centre();
+    drag (picture, lowAt, lowAt.translated (plot.getWidth(), 0.0f));
+    CHECK_THAT (host.value (ids::lowCutId), WithinAbs (2000.0, 1.0e-3));
+
+    // Trail's handles are back on Trail.
+    click (body.viewSwitch().segment (0));
+    host.settle();
+    CHECK_FALSE (picture.lowCutControl().isVisible());
+    CHECK_FALSE (picture.toneControl().isVisible());
+}
+
+TEST_CASE ("Tone is saved with the session as the other views are")
+{
+    Editor host;
+    bodyOf (host).setView (View::tone);
+    host.settle();
+    const auto session = savedSession (host.processor);
+    host::TemporaryProcessor other;
+    other.setStateInformation (session.getData(), static_cast<int> (session.getSize()));
+    CHECK (other.view() == View::tone);
 }
 
 TEST_CASE ("In Field, dragging the first echo farther sets a longer Time, the farthest echo sets Feedback, and the edge arrows set Width")

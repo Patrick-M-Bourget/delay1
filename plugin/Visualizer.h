@@ -32,6 +32,7 @@
 #include "plugkit/ui/FieldFloor.h"
 #include "plugkit/ui/InputHistory.h"
 #include "plugkit/ui/LevelBallistics.h"
+#include "plugkit/ui/LoopFilterResponse.h"
 #include "plugkit/ui/TimeEffectView.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -84,6 +85,12 @@ public:
     // The echoes as drawn, in the order laid out. In Ping-Pong each repeat lists its louder side first and its quieter
     // one beside it while Cross is under 100%.
     const std::vector<Echo>& drawnEchoes() const { return echoes; }
+    // Tone's picture and its cutoffs' handles.
+    const plugkit::ui::LoopFilterResponse& toneCurves() const { return loopFilter; }
+    Handle& lowCutControl() { return lowCutHandle; }
+    Handle& toneControl() { return toneHandle; }
+    // Where Tone's picture stands: the plot, down to the top of the slab floating over the view.
+    juce::Rectangle<float> tonePlot() const;
 
 private:
     void paintView (juce::Graphics& g) override;
@@ -101,6 +108,13 @@ private:
     double panOf (const Echo& echo) const;
     juce::Point<float> echoPoint (const Echo& echo) const;
 
+    // Tone's picture: Low Cut and Tone's curve after each of the first four passes (plugkit's Loop-filter Response),
+    // over the plot, the cutoffs its handles.
+    void paintTone (juce::Graphics& g);
+    void paintToneHandles (juce::Graphics& g);
+    // A cutoff's frequency as its handle stands: Low Cut at 20 Hz and Tone at 20 kHz when off.
+    double lowCutHzShown() const;
+    double toneHzShown() const;
     void paintTrail (juce::Graphics& g);
     void paintField (juce::Graphics& g);
     void paintTrailHandles (juce::Graphics& g);
@@ -116,7 +130,7 @@ private:
     double timeValueFor (double seconds) const;
 
     PluginProcessor& processor;
-    juce::RangedAudioParameter &noteLeft, &timeLeft, &feedback, &width;
+    juce::RangedAudioParameter &noteLeft, &timeLeft, &feedback, &width, &lowCut, &tone;
     Settings settings;
     double bpm = plugkit::fallbackBpm;
 
@@ -126,6 +140,7 @@ private:
     double echoDb = plugkit::levelFloorDb;
     double wobblePhase = 0.0;
     plugkit::ui::FieldFloor floor;
+    plugkit::ui::LoopFilterResponse loopFilter;
 
     std::vector<Echo> echoes;
     double spanSeconds = 3.0;  // Trail's width in seconds after the input, and Field's depth scale
@@ -133,7 +148,7 @@ private:
     std::optional<double> heldSpan; // the span a drag started with, held until it ends
     bool layingOut = false;
 
-    Handle &feedbackHandle, &timeHandle, &widthLeft, &widthRight;
+    Handle &feedbackHandle, &timeHandle, &widthLeft, &widthRight, &lowCutHandle, &toneHandle;
 };
 
 } // namespace delay1

@@ -187,7 +187,7 @@ Body::Body (PluginProcessor& p)
                                 static_cast<juce::Component*> (pitchKnob) })
         c->setExplicitFocusOrder (++order);
 
-    picture.onViewPicked = [this] (int choice) { setView (choice == 1 ? PluginProcessor::View::field : PluginProcessor::View::trail); };
+    picture.onViewPicked = [this] (int choice) { setView (static_cast<PluginProcessor::View> (juce::jlimit (0, 2, choice))); };
     attachTime (processor.heldSettings());
     setView (processor.view());
     setExpanded (processor.expandedView());
@@ -280,7 +280,7 @@ void Body::tick (double seconds)
     // A restored session can change the view and open or close the advanced row.
     if (shownExpanded != processor.expandedView())
         setExpanded (processor.expandedView());
-    if (picture.viewSwitch().chosen() != (processor.view() == PluginProcessor::View::field ? 1 : 0))
+    if (picture.viewSwitch().chosen() != static_cast<int> (processor.view()))
         setView (processor.view());
 
     const auto levels = processor.readLevels();

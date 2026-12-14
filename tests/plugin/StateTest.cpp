@@ -45,7 +45,8 @@ TEST_CASE ("A saved session restores every parameter in a new instance, with Fre
         { ids::driveId, 9.5f },           { ids::wowId, 40.0f },       { ids::lowCutId, 300.0f },
         { ids::toneId, 2500.0f },         { ids::duckId, 35.0f },      { ids::gateId, 1.0f },
         { ids::gateThresholdId, -22.5f }, { ids::gateReleaseId, 400.0f }, { ids::keySourceId, 1.0f },
-        { ids::widthId, 55.0f },          { ids::feelId, -7.5f },
+        { ids::widthId, 55.0f },          { ids::feelId, -7.5f },      { ids::crossId, 40.0f },
+        { ids::startSideId, 1.0f },
         { ids::spreadId, 12.0f },         { ids::timeChangeId, 2.0f }, { ids::outputGainId, -7.5f },
         { ids::outputPanId, -40.0f },     { ids::panModeId, 1.0f },    { ids::phaseInvertId, 1.0f },
         { ids::autoGainId, 1.0f },        { ids::globalBypassId, 1.0f }, { ids::pitchId, -7.0f },
@@ -99,6 +100,35 @@ TEST_CASE ("Freeze is no host parameter, so a host's saved state reloads exactly
     juce::MemoryBlock resaved;
     processor.getStateInformation (resaved);
     CHECK_FALSE (harness::savedNames (harness::savedState (resaved)).contains (ids::formerFreezeId));
+}
+
+TEST_CASE ("A session saved before Cross and Start Side loads with Ping-Pong as it was: Cross 100%, starting left")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    namespace ids = delay1::parameters;
+    host::TemporaryProcessor saved;
+    set (saved, ids::delayModeId, 2.0f);
+    set (saved, ids::crossId, 30.0f);
+    set (saved, ids::startSideId, 1.0f);
+    juce::MemoryBlock state;
+    saved.getStateInformation (state);
+    // Take the two out, as a session from before them has neither.
+    auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
+    REQUIRE (xml != nullptr);
+    for (const auto* id : { ids::crossId, ids::startSideId })
+        while (auto* p = xml->getChildByAttribute ("id", id))
+            xml->removeChildElement (p, true);
+    juce::MemoryBlock older;
+    juce::AudioProcessor::copyXmlToBinary (*xml, older);
+
+    host::TemporaryProcessor restored;
+    set (restored, ids::crossId, 10.0f);
+    set (restored, ids::startSideId, 1.0f);
+    restored.setStateInformation (older.getData(), static_cast<int> (older.getSize()));
+    const auto held = restored.heldSettings();
+    CHECK (held.delayMode == delay1::DelayMode::pingPong);
+    CHECK (held.cross == 1.0);
+    CHECK (held.startSide == delay1::StartSide::left);
 }
 
 TEST_CASE ("A state of another plugin's type changes nothing")

@@ -34,6 +34,8 @@ inline constexpr const char* gateThresholdId = "gate_threshold";
 inline constexpr const char* gateReleaseId = "gate_release";
 inline constexpr const char* keySourceId = "key_source";
 inline constexpr const char* widthId = "width";
+inline constexpr const char* crossId = "cross";
+inline constexpr const char* startSideId = "start_side";
 inline constexpr const char* feelId = "feel";
 inline constexpr const char* spreadId = "spread";
 inline constexpr const char* timeChangeId = "time_change";
@@ -52,7 +54,8 @@ inline constexpr const char* globalBypassId = "global_bypass";
 // it plays now and is never saved (SettingsReader::setFreeze), so clap-validator's reload checks hold.
 inline constexpr const char* formerFreezeId = "freeze";
 
-// Feedback, Mix, Wow, Diffuse, Duck and Width read in percent: the host parameter holds the percent, Settings the share.
+// Feedback, Mix, Wow, Diffuse, Duck, Width and Cross read in percent: the host parameter holds the percent, Settings the
+// share.
 inline constexpr double percent = 100.0;
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -93,6 +96,8 @@ private:
     std::atomic<float>* gateRelease;
     std::atomic<float>* keySource;
     std::atomic<float>* width;
+    std::atomic<float>* cross;
+    std::atomic<float>* startSide;
     std::atomic<float>* feel;
     std::atomic<float>* spread;
     std::atomic<float>* timeChange;

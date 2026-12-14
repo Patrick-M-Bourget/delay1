@@ -186,6 +186,56 @@ TEST_CASE ("Ping-Pong sends the input to the left first, then bounces each repea
     CHECK (loudestAt (left, 2 * delay + delay / 2, 3 * delay + delay / 2) == 3 * delay);
 }
 
+TEST_CASE ("Start Side puts Ping-Pong's first echo on the right, and the bounce goes on from there")
+{
+    delay1::Settings settings = plain (100.0, 0.5);
+    settings.delayMode = delay1::DelayMode::pingPong;
+    settings.startSide = delay1::StartSide::right;
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+
+    constexpr std::size_t delay = 4800;
+    Channels audio { plugkit::test::impulse (16000, 0), plugkit::test::impulse (16000, 0) };
+    play (engine, audio);
+    CHECK (std::abs (audio[1][delay] - 1.0f) < 0.02f);
+    CHECK (std::abs (audio[0][delay]) < 1.0e-6f);
+    CHECK (std::abs (audio[0][2 * delay] - 0.5f) < 0.02f);
+    CHECK (std::abs (audio[1][2 * delay]) < 1.0e-6f);
+    CHECK (std::abs (audio[1][3 * delay] - 0.25f) < 0.02f);
+}
+
+TEST_CASE ("Cross sets how much of each Ping-Pong echo bounces: all of it at 100%, half at 50%, none at 0%")
+{
+    const double cross = GENERATE (0.0, 0.5, 1.0);
+    delay1::Settings settings = plain (100.0, 0.5);
+    settings.delayMode = delay1::DelayMode::pingPong;
+    settings.cross = cross;
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 512, 2);
+
+    constexpr std::size_t delay = 4800;
+    Channels audio { plugkit::test::impulse (16000, 0), plugkit::test::impulse (16000, 0) };
+    play (engine, audio);
+    CAPTURE (cross);
+    // The first echo on the left; the second, Feedback of it, split between the sides by Cross.
+    CHECK (std::abs (audio[0][delay] - 1.0f) < 0.02f);
+    CHECK (std::abs (audio[1][2 * delay] - static_cast<float> (0.5 * cross)) < 0.02f);
+    CHECK (std::abs (audio[0][2 * delay] - static_cast<float> (0.5 * (1.0 - cross))) < 0.02f);
+    // Single and Dual never cross, whatever Cross is.
+    for (const auto mode : { delay1::DelayMode::single, delay1::DelayMode::dual })
+    {
+        settings.delayMode = mode;
+        delay1::Engine straight;
+        straight.setSettings (settings);
+        straight.prepare (48000.0, 512, 2);
+        Channels left { plugkit::test::impulse (16000, 0), std::vector<float> (16000) };
+        play (straight, left);
+        CHECK (std::abs (left[1][2 * delay]) < 1.0e-6f);
+    }
+}
+
 TEST_CASE ("Feedback sets how much of each repeat comes back")
 {
     const double feedback = GENERATE (0.25, 0.5, 0.9);

@@ -42,12 +42,13 @@ double share60 (double db) { return std::clamp ((db + 60.0) / 60.0, 0.0, 1.0); }
 
 const juce::String middleDot = juce::String::fromUTF8 (" \xc2\xb7 ");
 
-// The echoes a handle stands on: Left's, or every echo in Ping-Pong, in time order.
+// The echoes a handle stands on: Left's, or in Ping-Pong each repeat's louder side (the first listed of each), in time
+// order.
 std::vector<Visualizer::Echo> streamOf (const std::vector<Visualizer::Echo>& echoes, DelayMode mode)
 {
     std::vector<Visualizer::Echo> stream;
     for (const auto& e : echoes)
-        if (mode == DelayMode::pingPong || e.channel == 0)
+        if (mode == DelayMode::pingPong ? stream.empty() || stream.back().number != e.number : e.channel == 0)
             stream.push_back (e);
     return stream;
 }
@@ -193,7 +194,27 @@ void Visualizer::layOut()
         }
     };
     if (settings.delayMode == DelayMode::pingPong)
-        stream (times[0], 0, true);
+    {
+        // Each echo's level on either side: the first on Start's side, then each Feedback of the last, Cross of it
+        // crossing over. The louder side is the echo the handles stand on; the quieter shows beside it, if heard.
+        const double cross = std::clamp (settings.cross, 0.0, 1.0);
+        const int first = settings.startSide == StartSide::right ? 1 : 0;
+        std::array<double, 2> side {};
+        side[static_cast<std::size_t> (first)] = 1.0;
+        for (int k = 1; k <= 64; ++k)
+        {
+            const double at = times[0] * k;
+            const int loud = side[1] > side[0] ? 1 : 0;
+            const double level = side[static_cast<std::size_t> (loud)];
+            if (k > 2 && (at > spanSeconds * 1.02 || levelDb (level) < quietestDb))
+                break;
+            echoes.push_back ({ at, loud, level, k });
+            const double quiet = side[static_cast<std::size_t> (1 - loud)];
+            if (levelDb (quiet) >= quietestDb)
+                echoes.push_back ({ at, 1 - loud, quiet, k });
+            side = { fb * ((1.0 - cross) * side[0] + cross * side[1]), fb * ((1.0 - cross) * side[1] + cross * side[0]) };
+        }
+    }
     else
     {
         stream (times[0], 0, false);

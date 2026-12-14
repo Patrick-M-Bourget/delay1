@@ -79,7 +79,8 @@ public:
     staple::ChoiceChip& keyChoice() { return keyChip; }
     // The small knob on the host parameter with this ID (Tone, Drive, Wow, Diffuse, Feel).
     LabelledKnob& labelledKnob (const juce::String& parameterId);
-    // The ring on a knob that sets the host parameter with this ID (Spread on Time, Width on Mix, Low Cut on Tone).
+    // The ring on a knob that sets the host parameter with this ID (Spread on Time, Cross on Feedback, Width on Mix, Low
+    // Cut on Tone).
     staple::ParameterRing& ring (const juce::String& parameterId);
     // The group captions the body draws, as laid out (the advanced row's only: the main row has none).
     juce::StringArray captions() const
@@ -98,11 +99,12 @@ public:
     PillButton& freezeButton() { return freeze; }
     staple::IconButton& gateButton() { return gateOn; }
     staple::IconButton& pitchLoopButton() { return pitchLoop; }
+    SegmentedSwitch& startSideSwitch() { return startSide; }
 
     // delay1's own columns, beside Staple's layout tokens (tokens::layout's controlColumn, groupGap, advancedGap and
     // captionHeight): an advanced knob's and Time Change's; the height of the channel switch on the caption line over
     // Time.
-    static constexpr int advancedColumn = 100, timeChangeWidth = 210;
+    static constexpr int advancedColumn = 100, timeChangeWidth = 210, startSideWidth = 150;
     static constexpr int helperHeight = 22;
 
 private:
@@ -142,10 +144,12 @@ private:
     // The key's level as last read, for the Gate's fader.
     double keyDb = plugkit::levelFloorDb;
     SegmentedSwitch timeChange;
+    // Ping-Pong's Start Side, Left or Right, beside Time Change in the advanced row.
+    SegmentedSwitch startSide;
     std::vector<std::unique_ptr<LabelledKnob>> knobs;
     LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr, *diffuseKnob = nullptr;
     LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr;
-    std::unique_ptr<staple::ParameterRing> spreadRing, widthRing, lowCutRing;
+    std::unique_ptr<staple::ParameterRing> spreadRing, widthRing, lowCutRing, crossRing;
 
     // The words the body draws over the slab, each in its area: a group caption (Staple's caption font in curveMain),
     // or a control's name (as a knob's, paintKnobName).

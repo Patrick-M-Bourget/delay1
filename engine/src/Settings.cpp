@@ -39,6 +39,16 @@ const char* timeChangeName (TimeChange change)
     return "";
 }
 
+const char* startSideName (StartSide side)
+{
+    switch (side)
+    {
+        case StartSide::left: return "Left";
+        case StartSide::right: return "Right";
+    }
+    return "";
+}
+
 const char* keySourceName (KeySource source)
 {
     switch (source)

@@ -426,6 +426,41 @@ TEST_CASE ("The footer's Advanced opens the advanced row above the main row; it 
     CHECK (bodyOf (host).isExpanded());
 }
 
+TEST_CASE ("Typing into Time: a note while Sync is on, dotted or triplet; a time in ms or s while off; k and % on the small knobs")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& knob = body.timeControl().knob();
+    const auto noteOf = [&] { return plugkit::noteValueAt (juce::roundToInt (host.value (ids::noteLeftId)), delay1::noteValueCount); };
+
+    CHECK (knob.commitTypedText ("1/8"));
+    CHECK (noteOf() == plugkit::NoteValue { plugkit::NoteLength::eighth, plugkit::NoteFeel::straight });
+    CHECK (knob.commitTypedText ("d"));
+    CHECK (noteOf() == plugkit::NoteValue { plugkit::NoteLength::eighth, plugkit::NoteFeel::dotted });
+    CHECK (knob.commitTypedText ("1/4t"));
+    CHECK (noteOf() == plugkit::NoteValue { plugkit::NoteLength::quarter, plugkit::NoteFeel::triplet });
+    CHECK (knob.commitTypedText ("2 bars"));
+    CHECK (noteOf().length == plugkit::NoteLength::twoBars);
+    // The parameter's own text still reads.
+    CHECK (knob.commitTypedText ("1/16"));
+    CHECK (noteOf() == plugkit::NoteValue { plugkit::NoteLength::sixteenth, plugkit::NoteFeel::straight });
+
+    host.set (ids::syncId, 0.0f);
+    host.settleUntil ([&] { return body.timeParameterId() == ids::timeLeftId; });
+    CHECK (knob.commitTypedText ("250"));
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (250.0, 0.01));
+    CHECK (knob.commitTypedText ("1.5 s"));
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (1500.0, 0.01));
+    CHECK (knob.commitTypedText ("375 ms"));
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (375.0, 0.01));
+
+    // Tone reads "2k" as 2000 Hz, Wow "40%" as 40%.
+    CHECK (body.labelledKnob (ids::toneId).knob().commitTypedText ("2k"));
+    CHECK_THAT (host.value (ids::toneId), WithinAbs (2000.0, 0.5));
+    CHECK (body.labelledKnob (ids::wowId).knob().commitTypedText ("40%"));
+    CHECK_THAT (host.value (ids::wowId), WithinAbs (40.0, 0.01));
+}
+
 TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in the footer, no side column, Tap and Sync on Time's caption line, Freeze compact on the view's top bar")
 {
     namespace footerTokens = staple::tokens::footer;

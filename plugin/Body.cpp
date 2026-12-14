@@ -51,8 +51,8 @@ Body::Body (PluginProcessor& p)
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&output),
                                 static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&slab),
                                 static_cast<juce::Component*> (&heroRow),
-                                static_cast<juce::Component*> (&freeze), static_cast<juce::Component*> (&timeChange),
-                                static_cast<juce::Component*> (&startSide) })
+                                static_cast<juce::Component*> (&freeze), static_cast<juce::Component*> (&tapsButton),
+                                static_cast<juce::Component*> (&timeChange), static_cast<juce::Component*> (&startSide) })
         addAndMakeVisible (*c);
     addChildComponent (channels);
 
@@ -118,6 +118,11 @@ Body::Body (PluginProcessor& p)
     // load.
     freeze.setToggleState (processor.freezeOn(), juce::dontSendNotification);
     freeze.onClick = [this] { processor.setFreeze (freeze.getToggleState()); };
+    tapsButton.setClickingTogglesState (true);
+    tapsButton.setCompact (std::nullopt);
+    staple::setHelp (tapsButton, "Adds taps between the echoes, for a rhythm. On Trail, drag a tap for its time and level, "
+                                 "double-click to add or remove one, right-click for patterns.", "Taps");
+    tapsAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::tapsId), tapsButton);
     gateOn.setClickingTogglesState (true);
     gateOn.setTitle ("Gate");
     staple::setHelp (gateOn, "Turns the Gate on or off.", "Gate");
@@ -179,6 +184,7 @@ Body::Body (PluginProcessor& p)
     // knobs, Time's and Feedback's icons and rings, Mix's ring, » and the open panel inside it), then the advanced row.
     int order = 0;
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&freeze),
+                                static_cast<juce::Component*> (&tapsButton),
                                 static_cast<juce::Component*> (&channels), static_cast<juce::Component*> (&heroRow),
                                 static_cast<juce::Component*> (toneKnob), static_cast<juce::Component*> (lowCutRing.get()),
                                 static_cast<juce::Component*> (driveKnob), static_cast<juce::Component*> (wowKnob),
@@ -416,6 +422,8 @@ void Body::resized()
         const int x = picture.getX() + plugkit::ui::TimeEffectView::afterSwitch (views.getRight());
         freeze.setBounds (x, picture.getY() + views.getY() + (views.getHeight() - PillButton::compactHeight) / 2, freeze.idealWidth(),
                           PillButton::compactHeight);
+        // Taps right after it, half the gap after the switch between them.
+        tapsButton.setBounds (freeze.getRight() + plugkit::ui::TimeEffectView::lightGap / 2, freeze.getY(), tapsButton.idealWidth(), PillButton::compactHeight);
     }
 
     auto content = ControlSlab::contentArea (slabBounds);

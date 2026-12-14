@@ -33,6 +33,7 @@
 #include "plugkit/ui/InputHistory.h"
 #include "plugkit/ui/LevelBallistics.h"
 #include "plugkit/ui/LoopFilterResponse.h"
+#include "plugkit/ui/TapLane.h"
 #include "plugkit/ui/TimeEffectView.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -91,6 +92,8 @@ public:
     Handle& timeControl() { return timeHandle; }
     Handle& feedbackControl() { return feedbackHandle; }
     Handle& lowCutControl() { return lowCutHandle; }
+    // Taps on Trail: plugkit's Tap Lane over the span from the input to the first echo (Left's), shown while Taps is on.
+    plugkit::ui::TapLane& tapLane() { return *taps; }
     Handle& toneControl() { return toneHandle; }
     // Where Tone's picture stands: the plot, down to the top of the slab floating over the view.
     juce::Rectangle<float> tonePlot() const;
@@ -152,6 +155,10 @@ private:
     bool layingOut = false;
 
     Handle &feedbackHandle, &timeHandle, &widthLeft, &widthRight, &lowCutHandle, &toneHandle;
+    std::unique_ptr<plugkit::ui::TapLane> taps;
+    double firstEchoAt = 0.375; // Left's echo time, in seconds: the span the taps divide
+    // The taps between later echoes, faded with them (Taps on Trail).
+    void paintLaterTaps (juce::Graphics& g);
 };
 
 } // namespace delay1

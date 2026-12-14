@@ -97,6 +97,7 @@ public:
     staple::IconButton& syncButton() { return sync; }
     staple::IconButton& tapButton() { return tap; }
     PillButton& freezeButton() { return freeze; }
+    PillButton& tapsPill() { return tapsButton; }
     staple::IconButton& gateButton() { return gateOn; }
     staple::IconButton& pitchLoopButton() { return pitchLoop; }
     SegmentedSwitch& startSideSwitch() { return startSide; }
@@ -132,6 +133,9 @@ private:
     int timeChannel = 0;
     staple::IconButton tap { "Tap", staple::Icon::tap };
     PillButton freeze { "Freeze", staple::tokens::colour::freeze };
+    // Taps, compact beside Freeze: turns on the extra taps between the echoes, drawn on Trail (Tap Lane).
+    PillButton tapsButton { "Taps", staple::tokens::colour::anSc };
+    std::unique_ptr<juce::ButtonParameterAttachment> tapsAttachment;
     staple::IconButton gateOn { "Gate", staple::Icon::power };
     // Pitch In Loop, an icon above the Pitch knob: lit, each pass shifts again; off, only the echoes heard.
     staple::IconButton pitchLoop { "Pitch In Loop", staple::Icon::restart };

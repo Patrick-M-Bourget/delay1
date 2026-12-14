@@ -9,6 +9,7 @@
 #include <cassert>
 #include <cmath>
 #include <limits>
+#include <numbers>
 
 namespace delay1
 {
@@ -91,6 +92,8 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
     }
     stopLoopChain();
     heardPitch.reset();
+    tapSet.prepare (sampleRate);
+    tapsRunout = 0;
     freeze.prepare (sampleRate);
     // Pieces of at most a run, so the Dry path never holds more.
     dryWet.prepare (sampleRate, channels, plugkit::runSamples, 0);
@@ -243,6 +246,21 @@ void Engine::apply (bool snap)
             heardPitch.reset();
     }
 
+    // Taps: set each block, their glides taking them there; turned off, they fade out (TapSet's level glide) over the
+    // run-out and stop, so the Engine is bit for bit as without them.
+    const bool tapsWanted = current.taps && current.tapCount > 0;
+    for (int i = 0; i < plugkit::maxTaps; ++i)
+        tapSet.setTap (i, current.tapList[static_cast<std::size_t> (i)]);
+    tapSet.setCount (tapsWanted ? current.tapCount : 0);
+    if (tapsWanted)
+        tapsRunout = runoutSamples;
+    if (snap)
+    {
+        tapSet.reset();
+        if (! tapsWanted)
+            tapsRunout = 0;
+    }
+
     // A cut switched on or off jumps; one that moves while on glides, in octaves.
     const bool lowCutWasOn = lowCutOn, toneWasOn = toneOn;
     lowCutOn = current.lowCutHz > 0.0;
@@ -371,6 +389,19 @@ void Engine::pitchHeard (std::array<float, maxChannels>& echoes, const std::arra
         heardPitch.reset();
 }
 
+void Engine::readTaps (std::array<float, maxChannels>& tapped)
+{
+    float left = 0.0f, right = 0.0f;
+    tapSet.addTo (line, times[0].delay(), left, right);
+    if (channels == 1)
+        tapped[0] = static_cast<float> (std::numbers::sqrt2 / 2.0) * (left + right);
+    else
+        tapped = { left, right };
+    if (! current.taps || current.tapCount == 0)
+        if (--tapsRunout == 0)
+            tapSet.reset();
+}
+
 float Engine::readEcho (int channel, double wowSamples) const
 {
     const auto& time = times[static_cast<std::size_t> (channel)];
@@ -490,6 +521,11 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
             staged[c] = static_cast<double> (echoes[c]);
         }
         wowLfo.advance();
+        // The taps, read before this sample's write as the echoes are; heard with them below, never fed back.
+        std::array<float, maxChannels> tapped {};
+        const bool tapping = tapsRunout > 0;
+        if (tapping)
+            readTaps (tapped);
         // Diffuse before the Loop Stage, so its soft limit still holds what goes back, however the allpass stages peak.
         if (loopFade.running())
             loopChain (staged, wows);
@@ -548,6 +584,9 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         // Pitch out of the loop shifts the echoes heard, not what went back.
         if (heardFade.running())
             pitchHeard (echoes, wows);
+        if (tapping)
+            for (int ch = 0; ch < channels; ++ch)
+                echoes[static_cast<std::size_t> (ch)] += tapped[static_cast<std::size_t> (ch)];
 
         // The wet signal: the echoes, at Width.
         if (channels == 2 && wide != 1.0)

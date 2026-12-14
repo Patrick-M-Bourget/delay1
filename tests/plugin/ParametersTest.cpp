@@ -40,13 +40,18 @@ TEST_CASE ("The host parameters are the spec's, under IDs that never change")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
-    const std::set<juce::String> expected { "style",    "delay_mode", "sync",       "note_left",      "note_right",
+    std::set<juce::String> expected { "style",    "delay_mode", "sync",       "note_left",      "note_right",
                                             "time_left", "time_right", "feedback",   "mix",            "drive",
                                             "wow",      "diffuse",    "low_cut",    "tone",       "duck",           "gate",
                                             "gate_threshold", "gate_release", "key_source", "width",      "cross",      "start_side",
                                             "feel",     "spread",     "time_change", "pitch", "pitch_in_loop", "output_gain",   "global_bypass",
                                             // The Output section's, plugkit's and eq1's.
-                                            "auto_gain", "output_pan", "pan_mode", "phase_invert" };
+                                            "auto_gain", "output_pan", "pan_mode", "phase_invert",
+                                            // Taps: on, Count, and each tap's Time, Level and Pan.
+                                            "taps", "tap_count" };
+    for (const auto* tap : { "1", "2", "3", "4", "5", "6", "7", "8" })
+        for (const auto* part : { "_time", "_level", "_pan" })
+            expected.insert (juce::String ("tap") + tap + part);
     std::set<juce::String> ids;
     for (auto* p : processor.getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
@@ -90,6 +95,14 @@ TEST_CASE ("A new instance holds the Engine's default Settings")
     CHECK (held.timeChange == defaults.timeChange);
     CHECK (near (held.pitchSemitones, defaults.pitchSemitones));
     CHECK (held.pitchInLoop == defaults.pitchInLoop);
+    CHECK (held.taps == defaults.taps);
+    CHECK (held.tapCount == defaults.tapCount);
+    for (std::size_t i = 0; i < defaults.tapList.size(); ++i)
+    {
+        CHECK (near (held.tapList[i].fraction, defaults.tapList[i].fraction));
+        CHECK (near (held.tapList[i].level, defaults.tapList[i].level));
+        CHECK (near (held.tapList[i].pan, defaults.tapList[i].pan));
+    }
     CHECK (held.output == defaults.output);
     CHECK (held.autoGain == defaults.autoGain);
     CHECK (held.globalBypass == defaults.globalBypass);

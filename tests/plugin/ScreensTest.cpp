@@ -97,6 +97,23 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     shot (host, "frozen");
     host.processor.setFreeze (false);
 
+    // Taps on: their lane between the input and the first echo, the pattern again after each echo; then one hovered,
+    // with its pill.
+    host.set (delay1::parameters::tapsId, 1.0f);
+    host.set (delay1::parameters::tapLevelId (0), 0.5f);
+    host.set (delay1::parameters::tapLevelId (2), 0.7f);
+    playHits (host, 0.8);
+    shot (host, "taps");
+    {
+        auto& lane = view.tapLane();
+        const auto top = lane.topOf (1) - lane.getPosition().toFloat();
+        lane.mouseMove (harness::mouseEvent (lane, top, {}, top));
+        playHits (host, 0.2);
+        shot (host, "taps-hovered");
+        lane.mouseExit (harness::mouseEvent (lane, top, {}, top));
+    }
+    host.set (delay1::parameters::tapsId, 0.0f);
+
     // The rings set: Spread on Time, Width on Mix and Low Cut on Tone; then Dual, with its channel switch right of Sync.
     host.set (delay1::parameters::spreadId, 12.0f);
     host.set (delay1::parameters::widthId, 60.0f);

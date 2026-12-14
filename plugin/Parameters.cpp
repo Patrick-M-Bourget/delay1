@@ -60,7 +60,7 @@ juce::AudioParameterFloatAttributes cutText (float offAt)
         });
 }
 
-std::unique_ptr<juce::AudioParameterFloat> floatParameter (const char* id,
+std::unique_ptr<juce::AudioParameterFloat> floatParameter (const juce::String& id,
                                                            const juce::String& name,
                                                            juce::NormalisableRange<float> range,
                                                            double defaultValue,
@@ -109,6 +109,10 @@ juce::StringArray noteValueNames()
     return names;
 }
 
+juce::String tapTimeId (int index) { return "tap" + juce::String (index + 1) + "_time"; }
+juce::String tapLevelId (int index) { return "tap" + juce::String (index + 1) + "_level"; }
+juce::String tapPanId (int index) { return "tap" + juce::String (index + 1) + "_pan"; }
+
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 {
     namespace ranges = parameterRanges;
@@ -146,6 +150,37 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                                                                  static_cast<float> (ranges::pitchSemitones.high), 1.0f),
                                 defaults.pitchSemitones, withText (0, "st")),
                 onOff (pitchInLoopId, "Pitch In Loop", defaults.pitchInLoop));
+    // Taps: as plugkit's TapLane reads them, Time in percent of Time, Level in dB, Pan as L, C or R.
+    layout.add (onOff (tapsId, "Taps", defaults.taps),
+                std::make_unique<juce::AudioParameterInt> (juce::ParameterID { tapCountId, 1 }, "Tap Count", 0, plugkit::maxTaps, defaults.tapCount));
+    for (int i = 0; i < plugkit::maxTaps; ++i)
+    {
+        const juce::String n (i + 1);
+        const auto& tap = defaults.tapList[static_cast<std::size_t> (i)];
+        layout.add (floatParameter (tapTimeId (i), "Tap " + n + " Time", juce::NormalisableRange<float> (0.0f, 1.0f), tap.fraction,
+                                    juce::AudioParameterFloatAttributes()
+                                        .withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v * 100.0f)) + "%"; })
+                                        .withValueFromStringFunction ([] (const juce::String& text) { return text.getFloatValue() / 100.0f; })),
+                    floatParameter (tapLevelId (i), "Tap " + n + " Level", juce::NormalisableRange<float> (0.0f, 1.0f), tap.level,
+                                    juce::AudioParameterFloatAttributes()
+                                        .withStringFromValueFunction ([] (float v, int) {
+                                            return v <= 0.0f ? juce::String ("-inf dB") : juce::String (juce::Decibels::gainToDecibels (v), 1) + " dB";
+                                        })
+                                        .withValueFromStringFunction ([] (const juce::String& text) {
+                                            return juce::Decibels::decibelsToGain (text.getFloatValue(), -100.0f);
+                                        })),
+                    floatParameter (tapPanId (i), "Tap " + n + " Pan", juce::NormalisableRange<float> (-1.0f, 1.0f), tap.pan,
+                                    juce::AudioParameterFloatAttributes()
+                                        .withStringFromValueFunction ([] (float v, int) {
+                                            const int p = juce::roundToInt (v * 100.0f);
+                                            return p == 0 ? juce::String ("C") : (p < 0 ? "L" : "R") + juce::String (std::abs (p));
+                                        })
+                                        .withValueFromStringFunction ([] (const juce::String& text) {
+                                            const auto t = text.trim().toUpperCase();
+                                            const float amount = t.substring (1).getFloatValue() / 100.0f;
+                                            return t.startsWith ("L") ? -amount : (t.startsWith ("R") ? amount : 0.0f);
+                                        })));
+    }
     plugkit::ui::addOutputParameters (layout);
     layout.add (onOff (globalBypassId, "Global Bypass", false));
     return layout;
@@ -179,9 +214,18 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       timeChange (parameters.getRawParameterValue (timeChangeId)),
       pitch (parameters.getRawParameterValue (pitchId)),
       pitchInLoop (parameters.getRawParameterValue (pitchInLoopId)),
+      taps (parameters.getRawParameterValue (tapsId)),
+      tapCount (parameters.getRawParameterValue (tapCountId)),
       output (parameters),
       globalBypass (parameters.getRawParameterValue (globalBypassId))
 {
+    for (int i = 0; i < plugkit::maxTaps; ++i)
+    {
+        const auto at = static_cast<std::size_t> (i);
+        tapTime[at] = parameters.getRawParameterValue (tapTimeId (i));
+        tapLevel[at] = parameters.getRawParameterValue (tapLevelId (i));
+        tapPan[at] = parameters.getRawParameterValue (tapPanId (i));
+    }
 }
 
 Settings SettingsReader::read() const
@@ -192,6 +236,9 @@ Settings SettingsReader::read() const
     };
     const double lowCutHz = static_cast<double> (lowCut->load());
     const double toneHz = static_cast<double> (tone->load());
+    std::array<plugkit::Tap, plugkit::maxTaps> tapList {};
+    for (std::size_t i = 0; i < tapList.size(); ++i)
+        tapList[i] = { static_cast<double> (tapTime[i]->load()), static_cast<double> (tapLevel[i]->load()), static_cast<double> (tapPan[i]->load()) };
     return { .style = choiceOf (style, styles),
              .delayMode = choiceOf (delayMode, delayModes),
              .sync = isOn (sync),
@@ -206,6 +253,9 @@ Settings SettingsReader::read() const
              .diffuse = shareOf (diffuse),
              .pitchSemitones = static_cast<double> (pitch->load()),
              .pitchInLoop = isOn (pitchInLoop),
+             .taps = isOn (taps),
+             .tapCount = std::clamp (indexOf (tapCount), 0, plugkit::maxTaps),
+             .tapList = tapList,
              // Off at the bottom of Low Cut's range and the top of Tone's.
              .lowCutHz = lowCutHz <= ranges::lowCutHz.low ? 0.0 : lowCutHz,
              .toneHz = toneHz >= ranges::toneHz.high ? 0.0 : toneHz,

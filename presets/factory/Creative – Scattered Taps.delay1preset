@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<delay1 version="2">
+  <PARAM id="style" value="1.0"/>
+  <PARAM id="note_left" value="15.0"/>
+  <PARAM id="note_right" value="15.0"/>
+  <PARAM id="feedback" value="45.0"/>
+  <PARAM id="mix" value="30.0"/>
+  <PARAM id="low_cut" value="200.0"/>
+  <PARAM id="tone" value="6000.0"/>
+  <PARAM id="taps" value="1.0"/>
+  <PARAM id="tap_count" value="5.0"/>
+  <PARAM id="tap1_time" value="0.125"/>
+  <PARAM id="tap1_level" value="0.6"/>
+  <PARAM id="tap1_pan" value="-0.6"/>
+  <PARAM id="tap2_time" value="0.375"/>
+  <PARAM id="tap2_level" value="0.8"/>
+  <PARAM id="tap2_pan" value="0.5"/>
+  <PARAM id="tap3_time" value="0.5"/>
+  <PARAM id="tap3_level" value="0.45"/>
+  <PARAM id="tap3_pan" value="-0.2"/>
+  <PARAM id="tap4_time" value="0.625"/>
+  <PARAM id="tap4_level" value="0.7"/>
+  <PARAM id="tap4_pan" value="0.7"/>
+  <PARAM id="tap5_time" value="0.875"/>
+  <PARAM id="tap5_level" value="0.9"/>
+  <PARAM id="tap5_pan" value="-0.5"/>
+</delay1>

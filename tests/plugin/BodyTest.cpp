@@ -934,6 +934,48 @@ TEST_CASE ("In Trail, the first echo drags both ways: sideways for Time and up f
     CHECK (picture.timeControl().alsoDragged() == &picture.feedbackControl());
 }
 
+TEST_CASE ("Taps: a pill beside Freeze turns them on, and Trail shows their lane between the input and the first echo")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& picture = body.visualizer();
+    auto& pill = body.tapsPill();
+    auto& lane = picture.tapLane();
+    host.settle();
+    CHECK (pill.isShowing());
+    CHECK (staple::helpAt (&pill, &body).text.startsWith ("Adds taps between the echoes"));
+    // Right of Freeze, level with it.
+    const auto at = body.getLocalArea (&pill, pill.getLocalBounds());
+    const auto freeze = body.getLocalArea (&body.freezeButton(), body.freezeButton().getLocalBounds());
+    CHECK (at.getX() > freeze.getRight());
+    CHECK (at.getCentreY() == freeze.getCentreY());
+    // Off by default: no lane.
+    CHECK_FALSE (lane.isVisible());
+
+    click (pill);
+    host.settle();
+    CHECK (host.value (ids::tapsId) > 0.5f);
+    CHECK (lane.isVisible());
+    // From the input (the plot's left edge) to the first echo.
+    CHECK (std::abs (static_cast<float> (lane.getX()) - picture.plotArea().getX()) <= 1.0f);
+    CHECK (std::abs (static_cast<float> (lane.getRight()) - picture.firstEchoHandle().x) <= 1.0f);
+    CHECK (lane.count() == 4);
+
+    // A tap dragged right and up: its Time and Level, one step.
+    const int steps = host.processor.session().editHistory().undoSteps();
+    // topOf is in the view; the lane takes presses in its own pixels.
+    const auto top = lane.topOf (1) - lane.getPosition().toFloat();
+    REQUIRE (lane.tapAt (top).value_or (-1) == 1);
+    drag (lane, top, top.translated (lane.getWidth() * 0.1f, 0.0f));
+    CHECK_THAT (host.value (delay1::parameters::tapTimeId (1)), WithinAbs (0.5, 0.02));
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+
+    // Field and Tone hide it.
+    body.setView (delay1::PluginProcessor::View::field);
+    host.settle();
+    CHECK_FALSE (lane.isVisible());
+}
+
 TEST_CASE ("The visualizer draws more echoes with more Feedback, and holds every one under Freeze, its button lit")
 {
     Editor host;

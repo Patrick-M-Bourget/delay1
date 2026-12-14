@@ -41,6 +41,13 @@ inline constexpr const char* spreadId = "spread";
 inline constexpr const char* timeChangeId = "time_change";
 inline constexpr const char* pitchId = "pitch";
 inline constexpr const char* pitchInLoopId = "pitch_in_loop";
+// Taps: on or off, how many play (0 to plugkit::maxTaps), and each tap's Time (its fraction of Time, 0 to 1), Level
+// (a gain, 0 to 1) and Pan (-1 to 1), as plugkit's TapLane edits them: "tap1_time" to "tap8_pan".
+inline constexpr const char* tapsId = "taps";
+inline constexpr const char* tapCountId = "tap_count";
+juce::String tapTimeId (int index);
+juce::String tapLevelId (int index);
+juce::String tapPanId (int index);
 // The Output section's, plugkit's and eq1's (plugkit/ui/OutputParameters.h): Auto Gain, Output Gain, Output Pan, Pan
 // Mode and Phase Invert. Output Gain keeps the ID it shipped with, now -inf to +36 dB.
 inline constexpr const char* autoGainId = "auto_gain";
@@ -103,6 +110,9 @@ private:
     std::atomic<float>* timeChange;
     std::atomic<float>* pitch;
     std::atomic<float>* pitchInLoop;
+    std::atomic<float>* taps;
+    std::atomic<float>* tapCount;
+    std::array<std::atomic<float>*, plugkit::maxTaps> tapTime {}, tapLevel {}, tapPan {};
     plugkit::ui::OutputParameterReader output;
     std::atomic<float>* globalBypass;
     std::atomic<bool> freeze { false };

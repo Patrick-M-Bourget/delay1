@@ -8,6 +8,7 @@
   <PARAM id="feedback" value="55.0"/>
   <PARAM id="mix" value="35.0"/>
   <PARAM id="wow" value="40.0"/>
+  <PARAM id="diffuse" value="35.0"/>
   <PARAM id="low_cut" value="300.0"/>
   <PARAM id="tone" value="3000.0"/>
 </delay1>

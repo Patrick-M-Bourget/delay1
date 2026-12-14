@@ -25,7 +25,7 @@ namespace parameterRanges
 inline constexpr ParameterRange timeMs { 1.0, 4000.0 };
 // Feedback, as a gain: 1 is 100%, each echo as loud as the last.
 inline constexpr ParameterRange feedback { 0.0, 2.0 };
-// Mix, Wow, Duck and Width, each a share from 0 to 1 (0 to 100%).
+// Mix, Wow, Diffuse, Duck and Width, each a share from 0 to 1 (0 to 100%).
 inline constexpr ParameterRange share { 0.0, 1.0 };
 // Drive, in dB.
 inline constexpr ParameterRange driveDb { 0.0, 24.0 };
@@ -116,6 +116,9 @@ struct Settings
     double mix = 0.3;
     double driveDb = 0.0;
     double wow = 0.0;
+    // Diffuse: how far each pass through the loop smears its echo, from crisp (0, the Diffuser skipped) to a wash
+    // (plugkit's Diffuser before each channel's Loop Stage, inside the feedback).
+    double diffuse = 0.0;
     // Low Cut and Tone (the High Cut) in the loop, in Hz; 0 is Off.
     double lowCutHz = 80.0;
     double toneHz = 6000.0;

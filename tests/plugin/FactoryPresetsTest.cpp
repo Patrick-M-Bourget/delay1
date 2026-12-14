@@ -183,6 +183,7 @@ TEST_CASE ("Each Factory Preset sets the spec's Style, Stereo mode and time, and
         { "Wide Double", { S::clean, M::single, "25" } },
     };
     int checked = 0;
+    juce::StringArray diffused;
     for (const auto& preset : session.presetLibrary().factoryPresets())
     {
         if (preset.name == "Default")
@@ -208,9 +209,13 @@ TEST_CASE ("Each Factory Preset sets the spec's Style, Stereo mode and time, and
         // Each names its Low Cut and Tone: the spec's, or its Style's own on choosing.
         CHECK (settings.count (ids::lowCutId) == 1);
         CHECK (settings.count (ids::toneId) == 1);
+        if (held.diffuse > 0.0)
+            diffused.add (preset.name);
         ++checked;
     }
     CHECK (checked == 12);
+    // Two wash with Diffuse.
+    CHECK (diffused == juce::StringArray { "Ambient Wash", "Lo-Fi Haze" });
 }
 
 TEST_CASE ("Every Factory Preset plays: echoes come back, finite and bounded, even Runaway")

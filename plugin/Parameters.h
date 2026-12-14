@@ -25,6 +25,7 @@ inline constexpr const char* feedbackId = "feedback";
 inline constexpr const char* mixId = "mix";
 inline constexpr const char* driveId = "drive";
 inline constexpr const char* wowId = "wow";
+inline constexpr const char* diffuseId = "diffuse";
 inline constexpr const char* lowCutId = "low_cut";
 inline constexpr const char* toneId = "tone";
 inline constexpr const char* duckId = "duck";
@@ -49,7 +50,7 @@ inline constexpr const char* globalBypassId = "global_bypass";
 // it plays now and is never saved (SettingsReader::setFreeze), so clap-validator's reload checks hold.
 inline constexpr const char* formerFreezeId = "freeze";
 
-// Feedback, Mix, Wow, Duck and Width read in percent: the host parameter holds the percent, Settings the share.
+// Feedback, Mix, Wow, Diffuse, Duck and Width read in percent: the host parameter holds the percent, Settings the share.
 inline constexpr double percent = 100.0;
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -81,6 +82,7 @@ private:
     std::atomic<float>* mix;
     std::atomic<float>* drive;
     std::atomic<float>* wow;
+    std::atomic<float>* diffuse;
     std::atomic<float>* lowCut;
     std::atomic<float>* tone;
     std::atomic<float>* duck;

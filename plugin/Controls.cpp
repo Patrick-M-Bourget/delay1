@@ -13,7 +13,7 @@ juce::String readoutText (const juce::String& id, double plain)
 {
     namespace ranges = parameterRanges;
     namespace text = plugkit::ui::valueText;
-    if (id == ids::feedbackId || id == ids::mixId || id == ids::wowId || id == ids::duckId || id == ids::widthId)
+    if (id == ids::feedbackId || id == ids::mixId || id == ids::wowId || id == ids::diffuseId || id == ids::duckId || id == ids::widthId)
         return text::percent (plain);
     if (id == ids::toneId)
         return plain >= ranges::toneHz.high ? juce::String ("Off") : text::frequency (plain);

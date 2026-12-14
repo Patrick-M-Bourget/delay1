@@ -25,6 +25,27 @@ constexpr std::uint64_t wowSeed = 0x64656c6179317775ull;
 
 double octavesOf (double hz) { return std::log2 (hz); }
 
+// How long the Diffuser keeps running once Diffuse reaches 0, in seconds: the fade back to the plain loop (plugkit's
+// Smoother at its glide time constant, to a millionth) is over well within it, so skipping it then changes nothing.
+constexpr double diffuserRunoutSeconds = 0.5;
+// The Diffuser's coefficient while Diffuse is 0 but it runs: so small its stages are plain delays. It never goes to 0,
+// so the Diffuser's own crossfade to its input stays settled on the chain.
+constexpr double leastDiffusion = 1.0e-3;
+
+// How long the Diffuser rings at Diffuse diffuse, in seconds, as Diffuser::tailSeconds gives it for its default
+// stages at Size 1: each stage's longer length, plus the time its echoes take to fall 60 dB.
+double diffuserTailSeconds (double diffuse)
+{
+    const double g = plugkit::maxDiffusionCoefficient * std::clamp (diffuse, 0.0, 1.0);
+    if (g <= 0.0)
+        return 0.0;
+    double seconds = 0.0;
+    for (std::size_t s = 0; s < static_cast<std::size_t> (plugkit::defaultDiffuserStages); ++s)
+        seconds += std::max (plugkit::defaultDiffuserLeftMs[s], plugkit::defaultDiffuserRightMs[s]) / 1000.0
+                   * (1.0 + 3.0 / -std::log10 (g));
+    return seconds;
+}
+
 } // namespace
 
 void Engine::prepare (double newSampleRate, int, int numChannels)
@@ -45,6 +66,21 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
         smoother->configure (timeConstant, 1.0e-6);
     for (auto& offset : wowOffset)
         offset.reset (0.0);
+    diffuser.prepare (sampleRate, channels);
+    diffuser.setDiffusion (std::max (current.diffuse, leastDiffusion));
+    diffuser.snap();
+    diffuserShare.configure (timeConstant, 1.0e-6);
+    diffuserShare.reset (0.0);
+    diffuserRunout = diffuserWarmup = 0;
+    // Each channel's chain delays by the sum of its stages' lengths (as the Diffuser holds each, at least 2 samples):
+    // the read it diffuses is that much earlier, so the repeats keep their time.
+    for (std::size_t ch = 0; ch < maxChannels; ++ch)
+    {
+        double sum = 0.0;
+        for (std::size_t s = 0; s < static_cast<std::size_t> (plugkit::defaultDiffuserStages); ++s)
+            sum += std::max ((ch == 0 ? plugkit::defaultDiffuserLeftMs[s] : plugkit::defaultDiffuserRightMs[s]) * sampleRate / 1000.0, 2.0);
+        diffuserDelay[ch] = sum;
+    }
     freeze.prepare (sampleRate);
     // Pieces of at most a run, so the Dry path never holds more.
     dryWet.prepare (sampleRate, channels, plugkit::runSamples, 0);
@@ -80,7 +116,8 @@ double Engine::tailSecondsFor (const Settings& settings, double bpm)
     double longest = 0.0;
     for (int ch = 0; ch < maxChannels; ++ch)
         longest = std::max (longest, baseDelaySeconds (settings, ch, bpm));
-    longest += (std::max (settings.feelMs, 0.0) + settings.spreadMs + wowDepthMs * settings.wow) / 1000.0;
+    longest += (std::max (settings.feelMs, 0.0) + settings.spreadMs + wowDepthMs * settings.wow) / 1000.0
+               + diffuserTailSeconds (settings.diffuse);
     if (settings.feedback <= 0.0)
         return std::min (longest, longestTailSeconds);
     return std::min (longest * 3.0 / std::log10 (1.0 / settings.feedback), longestTailSeconds);
@@ -144,6 +181,35 @@ void Engine::apply (bool snap)
     glideTo (width, current.width);
     applyOutput (snap);
 
+    // Diffuse: the Diffuser's coefficient glides in it; the loop crossfades to what it gives once its chain has filled
+    // (diffuserWarmup), and back. At 0 it keeps running while that fades out, then stops and is cleared.
+    if (current.diffuse > 0.0)
+    {
+        diffuser.setDiffusion (current.diffuse);
+        if (diffuserRunout == 0)
+            diffuserWarmup = static_cast<int> (std::ceil (std::max (diffuserDelay[0], diffuserDelay[1]))) + 1;
+        diffuserRunout = static_cast<int> (std::ceil (diffuserRunoutSeconds * sampleRate));
+        if (diffuserWarmup == 0)
+            diffuserShare.setTarget (1.0);
+    }
+    else
+        diffuserShare.setTarget (0.0);
+    if (snap)
+    {
+        diffuser.snap();
+        if (current.diffuse > 0.0)
+        {
+            diffuserWarmup = 0;
+            diffuserShare.reset (1.0);
+        }
+        else
+        {
+            diffuserRunout = 0;
+            diffuserShare.reset (0.0);
+            diffuser.reset();
+        }
+    }
+
     // A cut switched on or off jumps; one that moves while on glides, in octaves.
     const bool lowCutWasOn = lowCutOn, toneWasOn = toneOn;
     lowCutOn = current.lowCutHz > 0.0;
@@ -179,6 +245,32 @@ void Engine::apply (bool snap)
         for (auto& stage : stages)
             stage.reset();
         ducker.reset();
+    }
+}
+
+void Engine::diffuse (std::array<double, maxChannels>& toStage, const std::array<double, maxChannels>& wowSamples)
+{
+    std::array<float, maxChannels> frame {};
+    std::array<float*, maxChannels> pointers {};
+    for (int ch = 0; ch < channels; ++ch)
+    {
+        const auto c = static_cast<std::size_t> (ch);
+        frame[c] = readEcho (ch, wowSamples[c] - diffuserDelay[c]);
+        pointers[c] = &frame[c];
+    }
+    diffuser.process ({ pointers.data(), channels, 1 });
+    if (diffuserWarmup > 0 && --diffuserWarmup == 0 && current.diffuse > 0.0)
+        diffuserShare.setTarget (1.0);
+    const double share = diffuserShare.next();
+    for (int ch = 0; ch < channels; ++ch)
+    {
+        const auto c = static_cast<std::size_t> (ch);
+        toStage[c] += share * (static_cast<double> (frame[c]) - toStage[c]);
+    }
+    if (current.diffuse <= 0.0 && --diffuserRunout == 0)
+    {
+        diffuserShare.reset (0.0);
+        diffuser.reset();
     }
 }
 
@@ -288,16 +380,25 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         const double wide = width.next();
 
         std::array<float, maxChannels> echoes {};
-        std::array<double, maxChannels> staged {};
+        std::array<double, maxChannels> staged {}, wows {};
         for (int ch = 0; ch < channels; ++ch)
         {
             const auto c = static_cast<std::size_t> (ch);
             times[c].next();
             wowOffset[c].setTarget (depth * wowLfo.value (ch));
-            echoes[c] = readEcho (ch, wowOffset[c].next());
-            staged[c] = static_cast<double> (stages[c].process (echoes[c]));
+            wows[c] = wowOffset[c].next();
+            echoes[c] = readEcho (ch, wows[c]);
+            staged[c] = static_cast<double> (echoes[c]);
         }
         wowLfo.advance();
+        // Diffuse before the Loop Stage, so its soft limit still holds what goes back, however the allpass stages peak.
+        if (diffuserRunout > 0)
+            diffuse (staged, wows);
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            const auto c = static_cast<std::size_t> (ch);
+            staged[c] = static_cast<double> (stages[c].process (static_cast<float> (staged[c])));
+        }
         for (int ch = 0; ch < channels; ++ch)
             piecePeak = std::max (piecePeak, std::abs (echoes[static_cast<std::size_t> (ch)]));
 

@@ -13,6 +13,11 @@
 // - Loop stage: each echo goes through plugkit's LoopStage (Low Cut, Tone as the High Cut, saturation at Drive plus
 //   the Style's offset, the DC blocker and the soft limit) and back through the feedback matrix at Feedback, into its
 //   own channel or, in Ping-Pong, the other. While Freeze holds, the echo goes back as it is, at 100%.
+// - Diffuse: between the read and the Loop Stage, plugkit's Diffuser (four allpass stages a channel) smears what goes
+//   back, never the echo heard as it is read, so each repeat is more of a wash than the one before; the Loop Stage's
+//   soft limit still holds what it gives. Its stages delay by about 30 ms in all, so it reads that much earlier and
+//   the repeats keep their time (down to times that short). At Diffuse 0 it is skipped, once it has faded out, and
+//   the loop is bit for bit what it was without it.
 // - Out: Width on the wet signal, then Mix (plugkit's DryWet), then the Output section (plugkit's OutputStage): Output
 //   Gain plus Auto Gain, Output Pan in its Pan Mode and Phase Invert. Auto Gain is plugkit's MeasuredAutoGain, the
 //   input's loudness against what Mix gives, measured while Global Bypass is off.
@@ -33,6 +38,7 @@
 #include "plugkit/AudioBlock.h"
 #include "plugkit/DelayLine.h"
 #include "plugkit/DelayTime.h"
+#include "plugkit/Diffuser.h"
 #include "plugkit/DryWet.h"
 #include "plugkit/Ducker.h"
 #include "plugkit/FeedbackLoop.h"
@@ -73,7 +79,8 @@ public:
     void setTransport (const plugkit::Transport& transport);
 
     // How long the output rings on after the input stops, in seconds, with these settings at bpm (the host's tempo, for
-    // a synced time): the time the repeats take to fall 60 dB, the delay times 3 / log10 (1 / Feedback), at most
+    // a synced time): the time the repeats take to fall 60 dB, the delay times (plus the Diffuser's own ring at
+    // Diffuse) 3 / log10 (1 / Feedback), at most
     // longestTailSeconds, and longestTailSeconds with Feedback at 100% or more or Freeze on. Any thread.
     static double tailSecondsFor (const Settings& settings, double bpm = plugkit::fallbackBpm);
 
@@ -114,6 +121,10 @@ private:
     double targetSamples (int channel) const;
     // The loop's routing for the settings and the channels prepared.
     plugkit::FeedbackRouting routing() const;
+    // Moves each channel's echo on its way to the Loop Stage toward the Diffuser's, by diffuserShare: the Diffuser takes
+    // a read earlier by its chain's delay, so what it gives lands in time. Counts down its warm-up, and its run-out at
+    // Diffuse 0.
+    void diffuse (std::array<double, maxChannels>& toStage, const std::array<double, maxChannels>& wowSamples);
     // The read of channel channel this sample, offset by wowSamples.
     float readEcho (int channel, double wowSamples) const;
 
@@ -135,6 +146,11 @@ private:
     plugkit::Smoother lowCutOctaves, toneOctaves;           // Low Cut and Tone, in octaves above 1 Hz, while on
     plugkit::Smoother driveDb;                              // Drive plus the Style's offset
     bool lowCutOn = false, toneOn = false, saturationOn = false;
+    plugkit::Diffuser diffuser;                             // Diffuse, inside the feedback
+    plugkit::Smoother diffuserShare;                        // the Diffuser's share of what goes to the Loop Stage
+    std::array<double, maxChannels> diffuserDelay {};       // each channel's chain delay, in samples
+    int diffuserRunout = 0;                                 // samples it keeps running after Diffuse reaches 0
+    int diffuserWarmup = 0;                                 // samples until its chain has filled, from a stop
     plugkit::DryWet dryWet;
     plugkit::OutputStage output;
     plugkit::MeasuredAutoGain autoGain;

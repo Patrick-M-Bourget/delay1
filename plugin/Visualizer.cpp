@@ -29,6 +29,8 @@ constexpr double longestSpan = longestDelaySeconds * echoesShown + 1.0;
 constexpr std::size_t mostReadings = 3200;
 // Field: how deep the first echo sits.
 constexpr double firstDepth = 0.6;
+// Tone: how many passes through the loop's filters it draws.
+constexpr int tonePasses = 4;
 // Across the top while Freeze holds.
 const juce::String frozenCaption = juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE ECHOES HOLD UNTIL YOU LET GO");
 // The Gate's shading: how many bins either side of a key over Gate Threshold it counts as open.
@@ -55,12 +57,14 @@ std::vector<Visualizer::Echo> streamOf (const std::vector<Visualizer::Echo>& ech
 } // namespace
 
 Visualizer::Visualizer (PluginProcessor& p)
-    : TimeEffectView ("Visualizer", { "Trail", "Field" }),
+    : TimeEffectView ("Visualizer", { "Trail", "Field", "Tone" }),
       processor (p),
       noteLeft (*p.parameterState().getParameter (ids::noteLeftId)),
       timeLeft (*p.parameterState().getParameter (ids::timeLeftId)),
       feedback (*p.parameterState().getParameter (ids::feedbackId)),
       width (*p.parameterState().getParameter (ids::widthId)),
+      lowCut (*p.parameterState().getParameter (ids::lowCutId)),
+      tone (*p.parameterState().getParameter (ids::toneId)),
       history (longestSpan, mostReadings),
       // Where handles overlap, the one added later takes the press: Time over Feedback, the Width arrows over both.
       feedbackHandle (addHandle (feedback, "Feedback", Handle::Axis::vertical,
@@ -81,6 +85,17 @@ Visualizer::Visualizer (PluginProcessor& p)
       widthRight (addHandle (width, "Width", Handle::Axis::horizontal, [this] (double from, float pixels, bool fine) {
           const auto range = width.getNormalisableRange();
           return plugkit::ui::FieldFloor::widthDraggedBy (from, pixels, fine, true, { range.start, range.end }, plotArea().getWidth() * 0.35f);
+      })),
+      // Tone's cutoffs, dragged along Frequency, each kept to its own range (Off at its end).
+      lowCutHandle (addHandle (lowCut, "Low Cut", Handle::Axis::horizontal,
+                               [this] (double from, float pixels, bool fine) {
+                                   const auto range = lowCut.getNormalisableRange();
+                                   return juce::jlimit (static_cast<double> (range.start), static_cast<double> (range.end),
+                                                        loopFilter.draggedHz (from, pixels, fine));
+                               })),
+      toneHandle (addHandle (tone, "Tone", Handle::Axis::horizontal, [this] (double from, float pixels, bool fine) {
+          const auto range = tone.getNormalisableRange();
+          return juce::jlimit (static_cast<double> (range.start), static_cast<double> (range.end), loopFilter.draggedHz (from, pixels, fine));
       }))
 {
     // No State Light (Pat, 2026-12-13): the Freeze button, lit while Freeze holds, already says which it is.
@@ -88,7 +103,7 @@ Visualizer::Visualizer (PluginProcessor& p)
     // The left arrow is the right one's twin: one Width for a screen reader and for Tab.
     widthLeft.setAccessible (false);
     widthLeft.setWantsKeyboardFocus (false);
-    for (auto* h : { &feedbackHandle, &timeHandle, &widthLeft, &widthRight })
+    for (auto* h : { &feedbackHandle, &timeHandle, &widthLeft, &widthRight, &lowCutHandle, &toneHandle })
     {
         h->onValueChange = [this] {
             layOut();
@@ -111,7 +126,7 @@ PluginProcessor::View Visualizer::view() const { return processor.view(); }
 
 void Visualizer::setView (PluginProcessor::View v)
 {
-    TimeEffectView::setView (v == PluginProcessor::View::field ? 1 : 0);
+    TimeEffectView::setView (static_cast<int> (v));
     layOut();
     repaint();
 }
@@ -230,16 +245,28 @@ void Visualizer::layOut()
 
 void Visualizer::placeHandles()
 {
-    const bool field = view() == PluginProcessor::View::field;
-    if (TimeEffectView::view() != (field ? 1 : 0))
-        TimeEffectView::setView (field ? 1 : 0);
+    const bool field = view() == PluginProcessor::View::field, toneShown = view() == PluginProcessor::View::tone;
+    if (TimeEffectView::view() != static_cast<int> (view()))
+        TimeEffectView::setView (static_cast<int> (view()));
     const auto stream = streamOf (echoes, settings.delayMode);
     timeHandle.attachTo (settings.sync ? noteLeft : timeLeft);
     timeHandle.setAxis (field ? Handle::Axis::vertical : Handle::Axis::horizontal);
-    timeHandle.setVisible (! stream.empty());
+    timeHandle.setVisible (! toneShown && ! stream.empty());
     timeHandle.place (firstEchoHandle());
-    feedbackHandle.setVisible (stream.size() > 1);
+    feedbackHandle.setVisible (! toneShown && stream.size() > 1);
     feedbackHandle.place (tailHandle());
+    // Tone: the picture over the plot down to the slab's edge (its Frequency labels clear of the slab), a cutoff's
+    // handle on its one-pass curve.
+    const auto plot = tonePlot();
+    loopFilter.setSize (juce::roundToInt (plot.getWidth()), juce::roundToInt (plot.getHeight()));
+    loopFilter.setResponse ([s = settings, rate = processor.getSampleRate() > 0.0 ? processor.getSampleRate() : 48000.0] (double hz)
+                            { return Engine::loopFilterGain (s, hz, rate); },
+                            tonePasses);
+    for (auto [handle, hz] : { std::pair { &lowCutHandle, lowCutHzShown() }, std::pair { &toneHandle, toneHzShown() } })
+    {
+        handle->setVisible (toneShown);
+        handle->place (plot.getPosition() + loopFilter.pointOn (hz));
+    }
     for (auto* arrow : { &widthLeft, &widthRight })
     {
         const bool right = arrow == &widthRight;
@@ -404,8 +431,37 @@ void Visualizer::paintView (juce::Graphics& g)
 {
     if (view() == PluginProcessor::View::field)
         paintField (g);
+    else if (view() == PluginProcessor::View::tone)
+        paintTone (g);
     else
         paintTrail (g);
+}
+
+juce::Rectangle<float> Visualizer::tonePlot() const
+{
+    auto plot = plotArea();
+    return plot.withBottom (std::min (plot.getBottom(), openArea().getBottom() - 4.0f));
+}
+
+double Visualizer::lowCutHzShown() const { return settings.lowCutHz > 0.0 ? settings.lowCutHz : parameterRanges::lowCutHz.low; }
+double Visualizer::toneHzShown() const { return settings.toneHz > 0.0 ? settings.toneHz : parameterRanges::toneHz.high; }
+
+void Visualizer::paintTone (juce::Graphics& g)
+{
+    const juce::Graphics::ScopedSaveState saved (g);
+    g.setOrigin (tonePlot().getPosition().toInt());
+    loopFilter.paint (g, accent());
+}
+
+void Visualizer::paintToneHandles (juce::Graphics& g)
+{
+    // Each cutoff's handle on the first pass's curve, its pill above it while lit: "Low Cut · 80 Hz", "Tone · 6.0 kHz".
+    for (auto [handle, id, hz] : { std::tuple { &lowCutHandle, ids::lowCutId, lowCutHzShown() }, std::tuple { &toneHandle, ids::toneId, toneHzShown() } })
+    {
+        paintHandle (g, *handle);
+        const auto at = handle->centre();
+        paintPill (g, { at.x, at.y - 24.0f }, handle->parameter().getName (32) + middleDot + readoutText (id, hz), handle->isLit());
+    }
 }
 
 void Visualizer::paintTrail (juce::Graphics& g)
@@ -648,6 +704,8 @@ void Visualizer::paintOverFades (juce::Graphics& g)
     // (plugkit's open Time-effect View).
     if (view() == PluginProcessor::View::field)
         paintFieldHandles (g);
+    else if (view() == PluginProcessor::View::tone)
+        paintToneHandles (g);
     else
         paintTrailHandles (g);
 }

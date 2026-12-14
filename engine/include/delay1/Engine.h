@@ -85,6 +85,10 @@ public:
     // longestTailSeconds, and longestTailSeconds with Feedback at 100% or more or Freeze on. Any thread.
     static double tailSecondsFor (const Settings& settings, double bpm = plugkit::fallbackBpm);
 
+    // The Loop Stage's filters' gain for one pass at hz, as they run at sampleRate with these settings: Low Cut and Tone
+    // (each a one-pole, off at 0) and the DC blocker, for the Tone view's curves. Any thread.
+    static double loopFilterGain (const Settings& settings, double hz, double sampleRate);
+
     // How many samples the output lags the input by: none, with any settings. Any thread.
     static int latencySamplesFor (const Settings& settings, double sampleRate);
 

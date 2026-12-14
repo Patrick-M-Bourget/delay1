@@ -119,11 +119,12 @@ public:
     bool isClipLit (int channel) const override { return clipLights.isLit (channel); }
     void clearClipLights() override { clipLights.clear(); }
 
-    // The visualizer's view, Trail by default.
+    // The visualizer's view, Trail by default: Trail, Field or Tone, in the View Switch's order.
     enum class View
     {
         trail,
-        field
+        field,
+        tone
     };
     // The view the editor shows, and whether it shows its advanced row (the footer's Advanced). Held here so they stay while
     // the editor closes and opens again, and saved with the session as the view is: in no Preset or A/B side, and no

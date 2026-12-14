@@ -69,6 +69,21 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     view.pointerOnScreen = [] { return juce::Point<int> (-10000, -10000); };
     playHits (host, 0.6);
     shot (host, "field-rest");
+    // Tone: the loop's filters after each of four passes, darker tape echoes (Tone at 3 kHz), its Tone handle hovered.
+    body.setView (delay1::PluginProcessor::View::tone);
+    host.set (delay1::parameters::toneId, 3000.0f);
+    host.set (delay1::parameters::lowCutId, 150.0f);
+    playHits (host, 0.8);
+    shot (host, "tone");
+    {
+        const auto at = view.toneControl().centre();
+        view.toneControl().mouseEnter (harness::mouseEvent (view.toneControl(), view.toneControl().getLocalPoint (&view, at), {}, at));
+        playHits (host, 0.2);
+        shot (host, "tone-hovered");
+        view.toneControl().mouseExit (harness::mouseEvent (view.toneControl(), {}, {}, {}));
+    }
+    host.set (delay1::parameters::toneId, 6000.0f);
+    host.set (delay1::parameters::lowCutId, 80.0f);
     body.setView (delay1::PluginProcessor::View::trail);
     view.pointerOnScreen = nullptr;
 
@@ -123,6 +138,11 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     body.setView (delay1::PluginProcessor::View::field);
     playHits (host, 1.2);
     shot (host, "duck-gate-open-field");
+    // Tone, with the slide-out open over it as in the other views.
+    body.setView (delay1::PluginProcessor::View::tone);
+    playHits (host, 1.2);
+    shot (host, "duck-gate-open-tone");
+    body.setView (delay1::PluginProcessor::View::field);
     body.setExpanded (true);
     playHits (host, 1.2);
     shot (host, "duck-gate-open-advanced");

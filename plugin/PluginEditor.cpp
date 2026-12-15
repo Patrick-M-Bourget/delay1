@@ -95,6 +95,8 @@ void Footer::resized()
     row.removeFromRight (footer::gap);
     advanced.setBounds (row.removeFromRight (advanced.getIdealWidth()));
     row.removeFromRight (footer::gap);
+    staple::setHelp (style, "The echoes' character: Clean, Tape, Analog or Lo-Fi. Picking one also sets Low Cut and Tone to suit it.", "Style");
+    staple::setHelp (stereo, "Single: one delay. Dual: a Time per side. Ping-Pong: echoes bounce left and right.", "Delay Mode");
     for (auto* selector : { &style, &stereo })
     {
         selector->setBounds (row.removeFromLeft (std::min (row.getWidth(), selector->getIdealWidth())));

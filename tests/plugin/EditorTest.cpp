@@ -3,6 +3,7 @@
 #include "TemporaryProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/HeaderBar.h"
+#include "plugkit/ui/staple/Help.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -63,4 +64,11 @@ TEST_CASE ("Cmd-B toggles Global Bypass, as one undo step")
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
     CHECK (editor.keyPressed (juce::KeyPress ('b', juce::ModifierKeys::commandModifier, 0)));
     CHECK (host.value (delay1::parameters::globalBypassId) == 0.0f);
+}
+
+TEST_CASE ("Every control says what it does in the help strip, hidden panels' too")
+{
+    Editor host;
+    INFO (staple::describeControlsWithoutHelp (*host.editor, true));
+    CHECK (staple::controlsWithoutHelp (*host.editor, true).empty());
 }

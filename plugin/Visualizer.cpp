@@ -4,6 +4,7 @@
 #include "Parameters.h"
 #include "plugkit/ui/DuckBand.h"
 #include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -114,6 +115,14 @@ Visualizer::Visualizer (PluginProcessor& p)
     // The left arrow is the right one's twin: one Width for a screen reader and for Tab.
     widthLeft.setAccessible (false);
     widthLeft.setWantsKeyboardFocus (false);
+    // What the view switch and each handle say in the help strip.
+    staple::setHelp (viewSwitch(), "Trail shows the echoes over time, Field their stereo spread, Tone the filter in the loop.", "View");
+    staple::setHelp (feedbackHandle, "Drag up for more repeats; at the top they keep going.", "Feedback");
+    staple::setHelp (timeHandle, "Drag sideways to set the time between echoes; right is longer.", "Time");
+    for (auto* h : { &widthLeft, &widthRight })
+        staple::setHelp (*h, "Drag outward to spread the echoes wider; inward narrows them.", "Width");
+    staple::setHelp (lowCutHandle, "Drag right to thin the echoes' lows; each repeat loses more.", "Low Cut");
+    staple::setHelp (toneHandle, "Drag left to darken the echoes; each repeat gets darker.", "Tone");
     for (auto* h : { &feedbackHandle, &timeHandle, &widthLeft, &widthRight, &lowCutHandle, &toneHandle })
     {
         h->onValueChange = [this] {

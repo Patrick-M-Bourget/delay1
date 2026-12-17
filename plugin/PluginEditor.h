@@ -19,7 +19,7 @@ namespace delay1
 {
 
 // The footer along the editor's bottom, laid out as every plugin's is (plugkit's design-system Footer): at its far
-// left Global Bypass (plugkit-ui's FooterBypass), then the selectors in eq1's look: Style, a pick choosing the Style
+// left the selectors in eq1's look: Style, a pick choosing the Style
 // with its Low Cut and Tone as one undo step (PluginProcessor::chooseStyle), and Stereo (Delay Mode). Key (Key Source) is
 // in the body's Duck & Gate panel.
 // At its right Advanced (plugkit-ui's FooterAdvanced), which opens and closes the body's advanced row, the Output

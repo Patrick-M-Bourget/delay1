@@ -461,7 +461,7 @@ TEST_CASE ("Typing into Time: a note while Sync is on, dotted or triplet; a time
     CHECK_THAT (host.value (ids::wowId), WithinAbs (40.0, 0.01));
 }
 
-TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in the footer, no side column, Tap and Sync on Time's caption line, Freeze compact on the view's top bar")
+TEST_CASE ("The window's layout: the selectors and Advanced in the footer, no side column, Tap and Sync on Time's caption line, Freeze compact on the view's top bar")
 {
     namespace footerTokens = staple::tokens::footer;
     Editor host;
@@ -469,10 +469,9 @@ TEST_CASE ("The window's layout: Global Bypass, the selectors and Advanced in th
     auto& footer = editorOf (host).footer();
     host.settle();
 
-    // The footer: Global Bypass at the far left, the selectors after it, and on the right Advanced, then the Output
+    // The footer: the selectors at the far left, and on the right Advanced, then the Output
     // readout and the UI Scale menu.
-    CHECK (footer.globalBypass().getX() == footerTokens::inset);
-    CHECK (footer.styleSelector().getX() == footer.globalBypass().getRight() + footerTokens::gap);
+    CHECK (footer.styleSelector().getX() == footerTokens::inset);
     CHECK (footer.stereoSelector().getX() >= footer.styleSelector().getRight());
     CHECK (footer.advancedToggle().getX() > footer.stereoSelector().getRight());
     CHECK (footer.advancedToggle().getRight() + footerTokens::gap == footer.outputReadout().getX());

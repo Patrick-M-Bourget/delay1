@@ -503,13 +503,20 @@ TEST_CASE ("The window's layout: the selectors and Advanced in the footer, no si
     CHECK (body.getLocalArea (&body.tapButton(), body.tapButton().getLocalBounds()).getRight() < knob.getCentreX());
     CHECK (body.getLocalArea (&body.syncButton(), body.syncButton().getLocalBounds()).getX() > knob.getCentreX());
 
-    // Freeze: a compact pill on the visualizer's top bar, level with the view switch and right after it: no State Light
+    // Freeze: an icon on the visualizer's top bar, level with the view switch and right after it: no State Light
     // (Pat, 2026-12-13); it stays put as Freeze holds and lets go.
     auto& freeze = body.freezeButton();
     const auto& picture = body.visualizer();
     const auto views = body.viewSwitch().getBounds() + picture.getPosition();
-    CHECK (freeze.isCompact());
-    CHECK (freeze.getHeight() == staple::PillButton::compactHeight);
+    CHECK (body.timeControl().knob().paintFaceContent != nullptr);
+    CHECK (body.feedbackControl().knob().getGlyph() == staple::Icon::restart);
+    CHECK (body.mixControl().knob().getGlyph() == staple::Icon::mix);
+    CHECK (body.ring (ids::widthId).getStyle() == staple::ParameterRing::Style::hairline);
+    CHECK (body.tapsToggle().getTitle() == "Taps");
+    CHECK (freeze.getIcon() == staple::Icon::freeze);
+    CHECK (freeze.getHeight() == 26);
+    CHECK (body.syncButton().getIcon() == staple::Icon::note);
+    CHECK (body.tapsToggle().getIcon() == staple::Icon::predelay);
     CHECK (picture.getBounds().contains (freeze.getBounds()));
     CHECK (freeze.getBounds().getCentreY() == views.getCentreY());
     CHECK (freeze.getX() == picture.getX() + plugkit::ui::TimeEffectView::afterSwitch (body.viewSwitch().getRight()));
@@ -977,7 +984,7 @@ TEST_CASE ("Taps: a pill beside Freeze turns them on, and Trail shows their lane
     Editor host;
     auto& body = bodyOf (host);
     auto& picture = body.visualizer();
-    auto& pill = body.tapsPill();
+    auto& pill = body.tapsToggle();
     auto& lane = picture.tapLane();
     host.settle();
     CHECK (pill.isShowing());

@@ -32,76 +32,32 @@ plugkit::ui::OutputPopover::Options outputPopoverOptions()
     options.autoGainTooltip = "Auto Gain: brings the output back to the input's loudness, so you hear the echoes without a level change";
     return options;
 }
+
+plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
+{
+    plugkit::ui::PluginFooter::Config config;
+    config.globalBypassId = parameters::globalBypassId;
+    config.outputGainId = parameters::outputGainId;
+    config.read = [&p] {
+        const auto settings = p.heldSettings();
+        return plugkit::ui::PluginFooter::Reading { settings.output.gainDb + (settings.autoGain ? p.autoGainDb() : 0.0), settings.globalBypass };
+    };
+    config.popover = outputPopoverOptions();
+    return config;
+}
 } // namespace
 
 Footer::Footer (PluginProcessor& p)
-    : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
-      processor (p),
-      bypass (p.parameterState(), parameters::globalBypassId),
+    : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)),
       style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style",
              selectorConfig ([&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); })),
-      stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Stereo"),
-      popover (p, p.parameterState(), outputPopoverOptions()),
-      uiScale (p.session())
+      stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Stereo")
 {
-    setName ("Footer");
-    bypass.onChange = [this] (bool) {
-        tick (0.0);
-        resized();
-    };
-    output.makeDraggable();
-    outputGainAttachment = std::make_unique<juce::SliderParameterAttachment> (
-        *p.parameterState().getParameter (parameters::outputGainId), output.outputGain());
-    output.outputGain().onValueChange = [this] { tick (0.0); };
-    popover.attachTo (output, *this);
-    int order = 0;
-    for (juce::Component* child : { static_cast<juce::Component*> (&bypass), static_cast<juce::Component*> (&style),
-                                    static_cast<juce::Component*> (&stereo),
-                                    static_cast<juce::Component*> (&advanced), static_cast<juce::Component*> (&output),
-                                    static_cast<juce::Component*> (&uiScale) })
-    {
-        addAndMakeVisible (*child);
-        child->setExplicitFocusOrder (++order);
-    }
-    tick (0.0);
-}
-
-void Footer::tick (double)
-{
-    const auto settings = processor.heldSettings();
-    // Output Gain, plus Auto Gain's correction while it is on, as eq1's readout shows its estimate.
-    const auto text = plugkit::ui::outputReadoutText (settings.output.gainDb + (settings.autoGain ? processor.autoGainDb() : 0.0),
-                                                      plugkit::ui::outputGainSilentDb);
-    if (output.getButtonText() != text)
-    {
-        output.setButtonText (text);
-        resized();
-    }
-    output.setNotApplied (settings.globalBypass);
-}
-
-void Footer::resized()
-{
-    namespace footer = staple::tokens::footer;
-    auto row = getLocalBounds().reduced (footer::inset, 0);
-    row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
-    // Left: Global Bypass, then the selectors.
-    bypass.setBounds (row.removeFromLeft (bypass.getIdealWidth()));
-    row.removeFromLeft (footer::gap);
-    // Right: the UI Scale menu, the Output readout, and Advanced before them.
-    uiScale.setBounds (row.removeFromRight (footer::itemHeight));
-    row.removeFromRight (footer::gap);
-    output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));
-    row.removeFromRight (footer::gap);
-    advanced.setBounds (row.removeFromRight (advanced.getIdealWidth()));
-    row.removeFromRight (footer::gap);
+    addLeft (style);
+    addLeft (stereo);
+    addRight (advanced);
     staple::setHelp (style, "The echoes' character: Clean, Tape, Analog or Lo-Fi. Picking one also sets Low Cut and Tone to suit it.", "Style");
     staple::setHelp (stereo, "Single: one delay. Dual: a Time per side. Ping-Pong: echoes bounce left and right.", "Delay Mode");
-    for (auto* selector : { &style, &stereo })
-    {
-        selector->setBounds (row.removeFromLeft (std::min (row.getWidth(), selector->getIdealWidth())));
-        row.removeFromLeft (footer::gap);
-    }
 }
 
 PluginEditor::PluginEditor (PluginProcessor& p)

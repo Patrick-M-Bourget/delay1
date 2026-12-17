@@ -104,10 +104,7 @@ double shareOf (const std::atomic<float>* value) { return static_cast<double> (v
 
 juce::StringArray noteValueNames()
 {
-    juce::StringArray names;
-    for (int index = 0; index < noteValueCount; ++index)
-        names.add (plugkit::ui::valueText::noteValue (plugkit::noteValueAt (index, noteValueCount)));
-    return names;
+    return plugkit::ui::valueText::noteValueNames (noteValueCount);
 }
 
 juce::String tapTimeId (int index) { return "tap" + juce::String (index + 1) + "_time"; }

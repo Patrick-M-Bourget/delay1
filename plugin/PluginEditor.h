@@ -5,7 +5,7 @@
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/FooterAdvanced.h"
-#include "plugkit/ui/FooterBypass.h"
+#include "plugkit/ui/PluginFooter.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/OutputPopover.h"
 #include "plugkit/ui/OutputReadout.h"
@@ -25,32 +25,18 @@ namespace delay1
 // At its right Advanced (plugkit-ui's FooterAdvanced), which opens and closes the body's advanced row, the Output
 // readout, draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output Gain, Pan
 // Mode, Output Pan, Phase Invert and Auto Gain), and the UI Scale menu. It reads the processor on the editor's tick.
-class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
+class Footer final : public plugkit::ui::PluginFooter
 {
 public:
     explicit Footer (PluginProcessor& processor);
 
-    void resized() override;
-
-    plugkit::ui::FooterBypass& globalBypass() { return bypass; }
     plugkit::ui::FooterSelector& styleSelector() { return style; }
     plugkit::ui::FooterSelector& stereoSelector() { return stereo; }
     plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
-    plugkit::ui::OutputReadout& outputReadout() { return output; }
-    plugkit::ui::OutputPopover& outputPopover() { return popover; }
-    plugkit::ui::UiScaleMenu& uiScaleMenu() { return uiScale; }
 
 private:
-    void tick (double seconds) override;
-
-    PluginProcessor& processor;
-    plugkit::ui::FooterBypass bypass;
     plugkit::ui::FooterSelector style, stereo;
     plugkit::ui::FooterAdvanced advanced;
-    plugkit::ui::OutputReadout output;
-    std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;
-    plugkit::ui::OutputPopover popover;
-    plugkit::ui::UiScaleMenu uiScale;
 };
 
 // delay1's editor: plugkit's Editor Shell (the header, the Preset browser, A/B Compare, undo and redo, the UI Scale

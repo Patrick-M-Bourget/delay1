@@ -1,6 +1,7 @@
 #include "Parameters.h"
 
 #include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/ParameterTable.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,105 +10,22 @@
 namespace delay1::parameters
 {
 
+namespace table = plugkit::ui::parameterTable;
+using table::isOn;
+using table::indexOf;
+using table::choiceOf;
+
 namespace
 {
-
-// A range that moves evenly.
-juce::NormalisableRange<float> linearRange (ParameterRange range)
-{
-    return { static_cast<float> (range.low), static_cast<float> (range.high) };
-}
-
-// A range in percent, of a share from low to high.
 juce::NormalisableRange<float> percentRange (ParameterRange range)
 {
-    return { static_cast<float> (range.low * percent), static_cast<float> (range.high * percent) };
+    return table::linear (range.low * percent, range.high * percent);
 }
-
-// A range that moves evenly in log space, as times and frequencies are heard: each doubling takes the same travel.
-// The maths runs in double, so a value set by the host survives save and reload exactly. As comp1's and gate1's.
-juce::NormalisableRange<float> logRange (ParameterRange range)
-{
-    return { static_cast<float> (range.low),
-             static_cast<float> (range.high),
-             [] (float start, float end, float normalised) {
-                 return static_cast<float> (start * std::pow (double { end } / start, double { normalised }));
-             },
-             [] (float start, float end, float value) {
-                 return static_cast<float> (std::log (double { value } / start) / std::log (double { end } / start));
-             },
-             [] (float, float, float value) { return value; } };
-}
-
-// Fixed-precision text, so value -> text -> value -> text round-trips.
-juce::AudioParameterFloatAttributes withText (int decimals, const juce::String& label)
-{
-    return juce::AudioParameterFloatAttributes()
-        .withLabel (label)
-        .withStringFromValueFunction ([decimals] (float value, int) { return juce::String (value, decimals); })
-        .withValueFromStringFunction ([] (const juce::String& text) { return text.getFloatValue(); });
-}
-
-// A frequency's text, in Hz with no decimals, or "Off" at the end of its range that switches the filter off.
-juce::AudioParameterFloatAttributes cutText (float offAt)
-{
-    return juce::AudioParameterFloatAttributes()
-        .withLabel ("Hz")
-        .withStringFromValueFunction ([offAt] (float value, int) {
-            return juce::exactlyEqual (value, offAt) ? juce::String ("Off") : juce::String (juce::roundToInt (value));
-        })
-        .withValueFromStringFunction ([offAt] (const juce::String& text) {
-            return text.trim().equalsIgnoreCase ("off") ? offAt : text.getFloatValue();
-        });
-}
-
-std::unique_ptr<juce::AudioParameterFloat> floatParameter (const juce::String& id,
-                                                           const juce::String& name,
-                                                           juce::NormalisableRange<float> range,
-                                                           double defaultValue,
-                                                           juce::AudioParameterFloatAttributes attributes)
-{
-    return std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id, 1 }, name, std::move (range), static_cast<float> (defaultValue), std::move (attributes));
-}
-
-std::unique_ptr<juce::AudioParameterBool> onOff (const char* id, const juce::String& name, bool defaultValue)
-{
-    return std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, 1 }, name, defaultValue);
-}
-
-template <typename Choice, std::size_t count>
-std::unique_ptr<juce::AudioParameterChoice> choiceParameter (const char* id,
-                                                             const juce::String& name,
-                                                             const std::array<Choice, count>& choices,
-                                                             const char* (*nameOf) (Choice),
-                                                             Choice defaultValue)
-{
-    juce::StringArray names;
-    for (const auto choice : choices)
-        names.add (nameOf (choice));
-    return std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 1 }, name, names, static_cast<int> (defaultValue));
-}
-
-bool isOn (const std::atomic<float>* value) { return value->load() >= 0.5f; }
-
-int indexOf (const std::atomic<float>* value) { return juce::roundToInt (value->load()); }
-
-template <typename Choice, std::size_t count>
-Choice choiceOf (const std::atomic<float>* value, const std::array<Choice, count>& choices)
-{
-    return choices[static_cast<std::size_t> (std::clamp (indexOf (value), 0, static_cast<int> (count) - 1))];
-}
-
-double shareOf (const std::atomic<float>* value) { return static_cast<double> (value->load()) / percent; }
-
 } // namespace
 
 juce::StringArray noteValueNames()
 {
-    juce::StringArray names;
-    for (int index = 0; index < noteValueCount; ++index)
-        names.add (plugkit::ui::valueText::noteValue (plugkit::noteValueAt (index, noteValueCount)));
-    return names;
+    return plugkit::ui::valueText::noteValueNames (noteValueCount);
 }
 
 juce::String tapTimeId (int index) { return "tap" + juce::String (index + 1) + "_time"; }
@@ -121,50 +39,51 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     const auto defaultNote = plugkit::noteValueIndex (defaults.noteLeft, noteValueCount);
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     // The choices are each enum's and the Note Values', in their order, which sessions save by index: it never changes.
-    layout.add (choiceParameter (styleId, "Style", styles, styleName, defaults.style),
-                choiceParameter (delayModeId, "Delay Mode", delayModes, delayModeName, defaults.delayMode),
-                onOff (syncId, "Sync", defaults.sync),
-                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { noteLeftId, 1 }, "Note Value Left", noteValueNames(), defaultNote),
-                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { noteRightId, 1 }, "Note Value Right", noteValueNames(), defaultNote),
-                floatParameter (timeLeftId, "Time Left", logRange (ranges::timeMs), defaults.timeLeftMs, withText (1, "ms")),
-                floatParameter (timeRightId, "Time Right", logRange (ranges::timeMs), defaults.timeRightMs, withText (1, "ms")),
-                floatParameter (feedbackId, "Feedback", percentRange (ranges::feedback), defaults.feedback * percent, withText (1, "%")),
-                floatParameter (mixId, "Mix", percentRange (ranges::share), defaults.mix * percent, withText (1, "%")),
-                floatParameter (driveId, "Drive", linearRange (ranges::driveDb), defaults.driveDb, withText (1, "dB")),
-                floatParameter (wowId, "Wow", percentRange (ranges::share), defaults.wow * percent, withText (1, "%")),
-                floatParameter (diffuseId, "Diffuse", percentRange (ranges::share), defaults.diffuse * percent, withText (1, "%")),
-                floatParameter (resonanceId, "Resonance", percentRange (ranges::share), defaults.toneResonance * percent, withText (1, "%")),
-                floatParameter (lowCutId, "Low Cut", logRange (ranges::lowCutHz), defaults.lowCutHz, cutText (static_cast<float> (ranges::lowCutHz.low))),
-                floatParameter (toneId, "Tone", logRange (ranges::toneHz), defaults.toneHz, cutText (static_cast<float> (ranges::toneHz.high))),
-                floatParameter (duckId, "Duck", percentRange (ranges::share), defaults.duck * percent, withText (1, "%")),
-                onOff (gateId, "Gate", defaults.gateOn),
-                floatParameter (gateThresholdId, "Gate Threshold", linearRange (ranges::gateThresholdDb), defaults.gateThresholdDb, withText (1, "dB")),
-                floatParameter (gateReleaseId, "Gate Release", logRange (ranges::gateReleaseMs), defaults.gateReleaseMs, withText (0, "ms")),
-                choiceParameter (keySourceId, "Key Source", keySources, keySourceName, defaults.keySource),
-                floatParameter (widthId, "Width", percentRange (ranges::share), defaults.width * percent, withText (1, "%")),
-                floatParameter (crossId, "Cross", percentRange (ranges::share), defaults.cross * percent, withText (1, "%")),
-                choiceParameter (startSideId, "Start Side", startSides, startSideName, defaults.startSide),
-                floatParameter (feelId, "Feel", linearRange (ranges::feelMs), defaults.feelMs, withText (1, "ms")),
-                floatParameter (spreadId, "Spread", linearRange (ranges::spreadMs), defaults.spreadMs, withText (1, "ms")),
-                choiceParameter (timeChangeId, "Time Change", timeChanges, timeChangeName, defaults.timeChange),
+    table::addTo (layout, {
+                table::Choice { styleId, "Style", table::choiceNames (styles, styleName), static_cast<int> (defaults.style) },
+                table::Choice { delayModeId, "Delay Mode", table::choiceNames (delayModes, delayModeName), static_cast<int> (defaults.delayMode) },
+                table::Bool { syncId, "Sync", defaults.sync },
+                table::Choice { noteLeftId, "Note Value Left", noteValueNames(), defaultNote },
+                table::Choice { noteRightId, "Note Value Right", noteValueNames(), defaultNote },
+                table::Float { timeLeftId, "Time Left", table::logarithmic (ranges::timeMs), defaults.timeLeftMs, table::fixedText (1, "ms") },
+                table::Float { timeRightId, "Time Right", table::logarithmic (ranges::timeMs), defaults.timeRightMs, table::fixedText (1, "ms") },
+                table::Float { feedbackId, "Feedback", percentRange (ranges::feedback), defaults.feedback * percent, table::fixedText (1, "%") },
+                table::Float { mixId, "Mix", percentRange (ranges::share), defaults.mix * percent, table::fixedText (1, "%") },
+                table::Float { driveId, "Drive", table::linear (ranges::driveDb), defaults.driveDb, table::fixedText (1, "dB") },
+                table::Float { wowId, "Wow", percentRange (ranges::share), defaults.wow * percent, table::fixedText (1, "%") },
+                table::Float { diffuseId, "Diffuse", percentRange (ranges::share), defaults.diffuse * percent, table::fixedText (1, "%") },
+                table::Float { resonanceId, "Resonance", percentRange (ranges::share), defaults.toneResonance * percent, table::fixedText (1, "%") },
+                table::Float { lowCutId, "Low Cut", table::logarithmic (ranges::lowCutHz), defaults.lowCutHz, table::hertzOrOffText (static_cast<float> (ranges::lowCutHz.low)) },
+                table::Float { toneId, "Tone", table::logarithmic (ranges::toneHz), defaults.toneHz, table::hertzOrOffText (static_cast<float> (ranges::toneHz.high)) },
+                table::Float { duckId, "Duck", percentRange (ranges::share), defaults.duck * percent, table::fixedText (1, "%") },
+                table::Bool { gateId, "Gate", defaults.gateOn },
+                table::Float { gateThresholdId, "Gate Threshold", table::linear (ranges::gateThresholdDb), defaults.gateThresholdDb, table::fixedText (1, "dB") },
+                table::Float { gateReleaseId, "Gate Release", table::logarithmic (ranges::gateReleaseMs), defaults.gateReleaseMs, table::fixedText (0, "ms") },
+                table::Choice { keySourceId, "Key Source", table::choiceNames (keySources, keySourceName), static_cast<int> (defaults.keySource) },
+                table::Float { widthId, "Width", percentRange (ranges::share), defaults.width * percent, table::fixedText (1, "%") },
+                table::Float { crossId, "Cross", percentRange (ranges::share), defaults.cross * percent, table::fixedText (1, "%") },
+                table::Choice { startSideId, "Start Side", table::choiceNames (startSides, startSideName), static_cast<int> (defaults.startSide) },
+                table::Float { feelId, "Feel", table::linear (ranges::feelMs), defaults.feelMs, table::fixedText (1, "ms") },
+                table::Float { spreadId, "Spread", table::linear (ranges::spreadMs), defaults.spreadMs, table::fixedText (1, "ms") },
+                table::Choice { timeChangeId, "Time Change", table::choiceNames (timeChanges, timeChangeName), static_cast<int> (defaults.timeChange) },
                 // Pitch, in whole semitones.
-                floatParameter (pitchId, "Pitch", juce::NormalisableRange<float> (static_cast<float> (ranges::pitchSemitones.low),
-                                                                                 static_cast<float> (ranges::pitchSemitones.high), 1.0f),
-                                defaults.pitchSemitones, withText (0, "st")),
-                onOff (pitchInLoopId, "Pitch In Loop", defaults.pitchInLoop),
-                onOff (pitchMirrorId, "Pitch Mirror", defaults.pitchMirror));
+                table::Float { pitchId, "Pitch", table::stepped (ranges::pitchSemitones, 1.0),
+                                defaults.pitchSemitones, table::fixedText (0, "st") },
+                table::Bool { pitchInLoopId, "Pitch In Loop", defaults.pitchInLoop },
+                table::Bool { pitchMirrorId, "Pitch Mirror", defaults.pitchMirror } });
     // Taps: as plugkit's TapLane reads them, Time in percent of Time, Level in dB, Pan as L, C or R.
-    layout.add (onOff (tapsId, "Taps", defaults.taps),
+    layout.add (table::make (table::Bool { tapsId, "Taps", defaults.taps }),
                 std::make_unique<juce::AudioParameterInt> (juce::ParameterID { tapCountId, 1 }, "Tap Count", 0, plugkit::maxTaps, defaults.tapCount));
     for (int i = 0; i < plugkit::maxTaps; ++i)
     {
         const juce::String n (i + 1);
         const auto& tap = defaults.tapList[static_cast<std::size_t> (i)];
-        layout.add (floatParameter (tapTimeId (i), "Tap " + n + " Time", juce::NormalisableRange<float> (0.0f, 1.0f), tap.fraction,
+        table::addTo (layout, {
+                    table::Float { tapTimeId (i), "Tap " + n + " Time", juce::NormalisableRange<float> (0.0f, 1.0f), tap.fraction,
                                     juce::AudioParameterFloatAttributes()
                                         .withStringFromValueFunction ([] (float v, int) { return plugkit::ui::valueText::percent (v * 100.0); })
-                                        .withValueFromStringFunction ([] (const juce::String& text) { return text.getFloatValue() / 100.0f; })),
-                    floatParameter (tapLevelId (i), "Tap " + n + " Level", juce::NormalisableRange<float> (0.0f, 1.0f), tap.level,
+                                        .withValueFromStringFunction ([] (const juce::String& text) { return text.getFloatValue() / 100.0f; }) },
+                    table::Float { tapLevelId (i), "Tap " + n + " Level", juce::NormalisableRange<float> (0.0f, 1.0f), tap.level,
                                     juce::AudioParameterFloatAttributes()
                                         .withStringFromValueFunction ([] (float v, int) {
                                             return plugkit::ui::valueText::signedDb (v > 0.0f ? 20.0 * std::log10 (static_cast<double> (v))
@@ -174,8 +93,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                             // The text as written: a true minus (U+2212) is a minus, and "-inf" silence.
                                             const auto t = text.replaceCharacter (juce::juce_wchar (0x2212), '-').trim();
                                             return t.containsIgnoreCase ("inf") ? 0.0f : juce::Decibels::decibelsToGain (t.getFloatValue(), -100.0f);
-                                        })),
-                    floatParameter (tapPanId (i), "Tap " + n + " Pan", juce::NormalisableRange<float> (-1.0f, 1.0f), tap.pan,
+                                        }) },
+                    table::Float { tapPanId (i), "Tap " + n + " Pan", juce::NormalisableRange<float> (-1.0f, 1.0f), tap.pan,
                                     juce::AudioParameterFloatAttributes()
                                         .withStringFromValueFunction ([] (float v, int) {
                                             const int p = juce::roundToInt (v * 100.0f);
@@ -185,10 +104,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                             const auto t = text.trim().toUpperCase();
                                             const float amount = t.substring (1).getFloatValue() / 100.0f;
                                             return t.startsWith ("L") ? -amount : (t.startsWith ("R") ? amount : 0.0f);
-                                        })));
+                                        }) } });
     }
     plugkit::ui::addOutputParameters (layout);
-    layout.add (onOff (globalBypassId, "Global Bypass", false));
+    layout.add (table::make (table::Bool { globalBypassId, "Global Bypass", false }));
     return layout;
 }
 
@@ -254,11 +173,11 @@ Settings SettingsReader::read() const
              .noteRight = noteAt (noteRight),
              .timeLeftMs = static_cast<double> (timeLeft->load()),
              .timeRightMs = static_cast<double> (timeRight->load()),
-             .feedback = shareOf (feedback),
-             .mix = shareOf (mix),
+             .feedback = table::shareOfPercent (feedback),
+             .mix = table::shareOfPercent (mix),
              .driveDb = static_cast<double> (drive->load()),
-             .wow = shareOf (wow),
-             .diffuse = shareOf (diffuse),
+             .wow = table::shareOfPercent (wow),
+             .diffuse = table::shareOfPercent (diffuse),
              .pitchSemitones = static_cast<double> (pitch->load()),
              .pitchInLoop = isOn (pitchInLoop),
              .pitchMirror = isOn (pitchMirror),
@@ -268,14 +187,14 @@ Settings SettingsReader::read() const
              // Off at the bottom of Low Cut's range and the top of Tone's.
              .lowCutHz = lowCutHz <= ranges::lowCutHz.low ? 0.0 : lowCutHz,
              .toneHz = toneHz >= ranges::toneHz.high ? 0.0 : toneHz,
-             .toneResonance = shareOf (resonance),
-             .duck = shareOf (duck),
+             .toneResonance = table::shareOfPercent (resonance),
+             .duck = table::shareOfPercent (duck),
              .gateOn = isOn (gate),
              .gateThresholdDb = static_cast<double> (gateThreshold->load()),
              .gateReleaseMs = static_cast<double> (gateRelease->load()),
              .keySource = choiceOf (keySource, keySources),
-             .width = shareOf (width),
-             .cross = shareOf (cross),
+             .width = table::shareOfPercent (width),
+             .cross = table::shareOfPercent (cross),
              .startSide = choiceOf (startSide, startSides),
              .freeze = freeze.load(),
              .feelMs = static_cast<double> (feel->load()),

@@ -36,7 +36,6 @@ plugkit::ui::OutputPopover::Options outputPopoverOptions()
 plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 {
     plugkit::ui::PluginFooter::Config config;
-    config.globalBypassId = parameters::globalBypassId;
     config.outputGainId = parameters::outputGainId;
     config.read = [&p] {
         const auto settings = p.heldSettings();

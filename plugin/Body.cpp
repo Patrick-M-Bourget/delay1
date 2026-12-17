@@ -1,3 +1,4 @@
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "Body.h"
 
 #include "Parameters.h"
@@ -108,6 +109,26 @@ Body::Body (PluginProcessor& p)
     lowCutRing->setBandScale (juce::NormalisableRange<double> { 20.0, 20000.0,
                                                                 [] (double s, double e, double p) { return s * std::pow (e / s, p); },
                                                                 [] (double s, double e, double v) { return std::log (v / s) / std::log (e / s); } });
+    for (auto* hero : { &timeHero, &feedbackHero, &mixHero })
+        hero->knob().setLook (staple::Knob::Look::refined);
+    feedbackHero.knob().setGlyph (staple::Icon::restart);
+    mixHero.knob().setGlyph (staple::Icon::mix);
+    for (auto* ring : { spreadRing.get(), crossRing.get(), widthRing.get(), lowCutRing.get() })
+        ring->setStyle (staple::ParameterRing::Style::hairline);
+    toneKnob->setLook (staple::Knob::Look::refined, staple::Icon::tone);
+    driveKnob->setLook (staple::Knob::Look::refined, staple::Icon::clip);
+    wowKnob->setLook (staple::Knob::Look::refined, staple::Icon::character);
+    diffuseKnob->setLook (staple::Knob::Look::refined, staple::Icon::shimmer);
+    feelKnob->setLook (staple::Knob::Look::refined, staple::Icon::lookahead);
+    pitchKnob->setLook (staple::Knob::Look::refined, staple::Icon::shimmer);
+    resonanceKnob->setLook (staple::Knob::Look::refined, staple::Icon::tone);
+    duckGate.firstKnob().setLook (staple::Knob::Look::refined);
+    duckGate.firstKnob().setGlyph (staple::Icon::duck);
+    duckGate.secondKnob().setLook (staple::Knob::Look::refined);
+    duckGate.secondKnob().setGlyph (staple::Icon::release);
+    channels.setRefined (true);
+    timeChange.setRefined (true);
+    startSide.setRefined (true);
     timeHero.addRing (*spreadRing);
     feedbackHero.addRing (*crossRing);
     mixHero.addRing (*widthRing);
@@ -119,14 +140,18 @@ Body::Body (PluginProcessor& p)
     staple::setHelp (sync, "Locks Time to the beat, in Note Values at your DAW's tempo.", "Sync");
     syncAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::syncId), sync);
     freeze.setClickingTogglesState (true);
-    freeze.setCompact (staple::Icon::freeze);
+    freeze.setTitle ("Freeze");
+    freeze.setIconSize (15.0f);
+    freeze.setLitColour (staple::tokens::colour::freeze);
     staple::setHelp (freeze, "Holds the echoes playing now and lets them repeat until you let go.", "Freeze");
     // Freeze is no host parameter (PluginProcessor::setFreeze): the button sets it, and tick shows it turned off by a
     // load.
     freeze.setToggleState (processor.freezeOn(), juce::dontSendNotification);
     freeze.onClick = [this] { processor.setFreeze (freeze.getToggleState()); };
     tapsButton.setClickingTogglesState (true);
-    tapsButton.setCompact (std::nullopt);
+    tapsButton.setTitle ("Taps");
+    tapsButton.setIconSize (15.0f);
+    tapsButton.setLitColour (staple::tokens::colour::anSc);
     staple::setHelp (tapsButton, "Adds taps between the echoes, for a rhythm. On Trail, drag a tap for its time and level, "
                                  "double-click to add or remove one, right-click for patterns.", "Taps");
     tapsAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::tapsId), tapsButton);
@@ -259,6 +284,10 @@ void Body::attachTime (const Settings& settings)
     timeAttachment.reset();
     auto& p = parameter (id);
     auto& dial = timeHero.knob();
+    dial.setNumericFace ([synced = settings.sync] (double value) {
+        return synced ? plugkit::ui::valueText::noteValue (plugkit::noteValueAt (juce::roundToInt (value), noteValueCount))
+                      : plugkit::ui::valueText::time (value);
+    });
     dial.setName (p.getName (64));
     dial.setTitle (p.getName (64));
     timeAttachment = std::make_unique<juce::SliderParameterAttachment> (p, dial);
@@ -370,7 +399,7 @@ void Body::paintOverChildren (juce::Graphics& g)
         if (w.kind == Words::Kind::caption)
         {
             g.setFont (staple::captionFont());
-            g.setColour (colour::curveMain);
+            g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
             g.drawText (w.text.toUpperCase(), w.area, juce::Justification::centredLeft, false);
         }
         else
@@ -430,10 +459,9 @@ void Body::resized()
     {
         const auto& views = picture.viewSwitch();
         const int x = picture.getX() + plugkit::ui::TimeEffectView::afterSwitch (views.getRight());
-        freeze.setBounds (x, picture.getY() + views.getY() + (views.getHeight() - PillButton::compactHeight) / 2, freeze.idealWidth(),
-                          PillButton::compactHeight);
-        // Taps right after it, half the gap after the switch between them.
-        tapsButton.setBounds (freeze.getRight() + plugkit::ui::TimeEffectView::lightGap / 2, freeze.getY(), tapsButton.idealWidth(), PillButton::compactHeight);
+        constexpr int button = 26;
+        freeze.setBounds (x, picture.getY() + views.getBounds().getCentreY() - button / 2, button, button);
+        tapsButton.setBounds (freeze.getRight() + plugkit::ui::TimeEffectView::lightGap / 2, freeze.getY(), button, button);
     }
 
     auto content = ControlSlab::contentArea (slabBounds);
@@ -486,14 +514,14 @@ void Body::resized()
         };
         placeSwitch (timeChange, timeChangeWidth, "Time Change");
         placeSwitch (startSide, startSideWidth, "Start");
-        // Pitch, its Mirror and In Loop icons on the caption line, over the knob's right.
+        // Keep the two actions clear of the caption, including on the narrowest slab.
         caption (groups[1], "Pitch");
         pitchKnob->setBounds (groups[1].withTop (y + layout::captionHeight).withHeight (advancedKnobRow));
         {
             const int icon = layout::captionHeight;
-            const auto knob = getLocalArea (&pitchKnob->knob(), pitchKnob->knob().getLocalBounds());
-            pitchLoop.setBounds (knob.getRight() - icon, y, icon, icon);
-            pitchMirror.setBounds (knob.getRight() - 2 * icon - 4, y, icon, icon);
+            const int right = groups[1].getRight();
+            pitchLoop.setBounds (right - icon, y, icon, icon);
+            pitchMirror.setBounds (right - 2 * icon - 4, y, icon, icon);
         }
         // Tone's Resonance (on Tone's ring once the strip has no Advanced row, delay1#45).
         caption (groups[2], "Tone");

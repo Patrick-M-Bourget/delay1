@@ -18,7 +18,7 @@
 //
 // Three knobs are multi-function knobs (Pat, 2026-12-14, as eq1's band Gain with its range ring): a second parameter on
 // the knob's ring (plugkit's ParameterRing). Spread on Time's ring (greyed outside Single), Width on Mix's, and Low Cut
-// on Tone's, so Tone's knob sets both ends of the echoes' band. Freeze is a compact pill on the
+// on Tone's, so Tone's knob sets both ends of the echoes' band. Freeze is an icon on the
 // visualizer's top bar, right after its Trail and Field switch; there is no State Light.
 //
 // The footer's Advanced toggle (PluginEditor.h) opens the advanced row above the main row: Feel and Time Change. What Duck and the Gate listen to is the Key choice in their panel. Whether it is open, and which view the visualizer shows, the processor holds and saves with
@@ -96,8 +96,8 @@ public:
     juce::String timeParameterId() const { return timeAttachedTo; }
     staple::IconButton& syncButton() { return sync; }
     staple::IconButton& tapButton() { return tap; }
-    PillButton& freezeButton() { return freeze; }
-    PillButton& tapsPill() { return tapsButton; }
+    staple::IconButton& freezeButton() { return freeze; }
+    staple::IconButton& tapsToggle() { return tapsButton; }
     staple::IconButton& gateButton() { return gateOn; }
     staple::IconButton& pitchLoopButton() { return pitchLoop; }
     staple::IconButton& pitchMirrorButton() { return pitchMirror; }
@@ -129,13 +129,13 @@ private:
     std::unique_ptr<juce::SliderParameterAttachment> timeAttachment;
     juce::String timeAttachedTo;
     juce::SliderParameterAttachment feedbackAttachment, mixAttachment;
-    staple::IconButton sync { "Sync", staple::Icon::sync };
+    staple::IconButton sync { "Sync", staple::Icon::note };
     SegmentedSwitch channels;
     int timeChannel = 0;
     staple::IconButton tap { "Tap", staple::Icon::tap };
-    PillButton freeze { "Freeze", staple::tokens::colour::freeze };
+    staple::IconButton freeze { "Freeze", staple::Icon::freeze };
     // Taps, compact beside Freeze: turns on the extra taps between the echoes, drawn on Trail (Tap Lane).
-    PillButton tapsButton { "Taps", staple::tokens::colour::anSc };
+    staple::IconButton tapsButton { "Taps", staple::Icon::predelay };
     std::unique_ptr<juce::ButtonParameterAttachment> tapsAttachment;
     staple::IconButton gateOn { "Gate", staple::Icon::power };
     // Pitch In Loop, an icon above the Pitch knob: lit, each pass shifts again; off, only the echoes heard.

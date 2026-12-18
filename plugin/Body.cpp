@@ -135,6 +135,10 @@ Body::Body (PluginProcessor& p)
     mixHero.addRing (*widthRing);
     addAndMakeVisible (*lowCutRing);
     timeHero.setTopIcons ({ &tap, &sync });
+    staple::useUnitEntry (feedbackHero.knob(), "%");
+    staple::useUnitEntry (mixHero.knob(), "%");
+    staple::useUnitEntry (*spreadRing, "ms");
+    staple::useUnitEntry (duckGate.secondKnob(), "ms");
 
     sync.setClickingTogglesState (true);
     sync.setTitle ("Sync");
@@ -288,20 +292,10 @@ void Body::attachTime (const Settings& settings)
     dial.setName (p.getName (64));
     dial.setTitle (p.getName (64));
     timeAttachment = std::make_unique<juce::SliderParameterAttachment> (p, dial);
-    // Typed text, read as plugkit's ParseValue reads it: while Sync is on, a note ("1/8", "1/4d", "1/8t", "2 bars", or a
-    // bare "d" or "t" for the current note dotted or as a triplet), held to delay1's Note Values; while off, a time in
-    // ms, or in s with an "s" ("1.5 s"). Anything else as the parameter's own text.
     if (settings.sync)
-        dial.valueFromTextFunction = [&p, &dial] (const juce::String& text) {
-            const auto current = plugkit::noteValueAt (juce::roundToInt (dial.getValue()), noteValueCount);
-            if (const auto typed = staple::parseNoteValue (text, current))
-                return static_cast<double> (plugkit::noteValueIndex (*typed, noteValueCount));
-            return static_cast<double> (p.convertFrom0to1 (p.getValueForText (text)));
-        };
+        staple::useNoteEntry (dial, noteValueCount);
     else
-        dial.valueFromTextFunction = [&p] (const juce::String& text) {
-            return staple::parseValue (text, "ms").value_or (static_cast<double> (p.convertFrom0to1 (p.getValueForText (text))));
-        };
+        staple::useUnitEntry (dial, "ms");
     timeAttachedTo = id;
 }
 

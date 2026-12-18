@@ -174,10 +174,11 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
         CAPTURE (id);
         CHECK (body.ring (id).isShowing());
         CHECK (body.ring (id).getTitle() == host.parameter (id).getName (64));
+        CHECK_FALSE (helpOf (body.ring (id)).startsWith (body.ring (id).getTitle() + ","));
     }
-    CHECK (helpOf (body.ring (ids::spreadId)).endsWith ("Works when Stereo is Single."));
-    CHECK (helpOf (body.ring (ids::widthId)).contains ("0% folds them to the middle."));
-    CHECK (helpOf (body.ring (ids::lowCutId)).contains ("thins the low end of the echoes."));
+    CHECK (helpOf (body.ring (ids::spreadId)).endsWith ("in Single mode."));
+    CHECK (helpOf (body.ring (ids::widthId)).contains ("At 0% they meet in the centre."));
+    CHECK (helpOf (body.ring (ids::lowCutId)).startsWith ("Remove bass from each repeat."));
     // The advanced row waits for the footer's Advanced, and Dual's Left and Right switch for Dual.
     CHECK_FALSE (body.labelledKnob (ids::feelId).isShowing());
     // Duck & Gate waits, closed, behind the » beside Mix.
@@ -632,7 +633,7 @@ TEST_CASE ("Spread is greyed outside Single, and its help says where it works")
         host.set (ids::delayModeId, static_cast<float> (mode));
         host.settleUntil ([&] { return ! spread.isEnabled(); });
         CHECK_FALSE (spread.isEnabled());
-        CHECK (staple::helpAt (&spread, &body).text.endsWith ("Works when Stereo is Single."));
+        CHECK (staple::helpAt (&spread, &body).text.endsWith ("in Single mode."));
     }
     host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::single));
     host.settleUntil ([&] { return spread.isEnabled(); });
@@ -711,7 +712,7 @@ TEST_CASE ("Cross on Feedback's ring and Start Side in the advanced row work in 
     host.settle();
     auto& cross = body.ring (ids::crossId);
     auto& start = body.startSideSwitch();
-    CHECK (staple::helpAt (&cross, &body).text.endsWith ("Works when Stereo is Ping-Pong."));
+    CHECK (staple::helpAt (&cross, &body).text.endsWith ("in Ping-pong mode."));
     CHECK (staple::helpAt (&start, &body).text.startsWith ("Which side Ping-Pong's first echo plays on."));
     // Single, the default: greyed.
     CHECK_FALSE (cross.isEnabled());

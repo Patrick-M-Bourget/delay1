@@ -1,3 +1,4 @@
+#include "plugkit/ui/DelayControls.h"
 #include "plugkit/ui/TimeEffectView.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "Body.h"
@@ -44,8 +45,6 @@ Body::Body (PluginProcessor& p)
           timeChannel = choice;
           attachTime (processor.heldSettings());
       }),
-      timeChange (parameter (ids::timeChangeId)),
-      startSide (parameter (ids::startSideId)),
       duckGate (parameterRanges::gateThresholdDb.low, parameterRanges::gateThresholdDb.high, "Duck", "Duck", "Gate Release", "Release"),
       keyChip (parameter (ids::keySourceId), p.session().editHistory(), {})
 {
@@ -53,8 +52,7 @@ Body::Body (PluginProcessor& p)
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&output),
                                 static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&slab),
                                 static_cast<juce::Component*> (&heroRow),
-                                static_cast<juce::Component*> (&freeze), static_cast<juce::Component*> (&tapsButton),
-                                static_cast<juce::Component*> (&timeChange), static_cast<juce::Component*> (&startSide) })
+                                static_cast<juce::Component*> (&freeze), static_cast<juce::Component*> (&tapsButton) })
         addAndMakeVisible (*c);
     addChildComponent (channels);
 
@@ -76,12 +74,12 @@ Body::Body (PluginProcessor& p)
     resonanceKnob = &addKnob (ids::resonanceId, "Resonance", "Makes Tone ring at its frequency, a little more on each repeat.");
     pitchKnob = &addKnob (ids::pitchId, "Pitch", "Shifts the repeats up or down, in semitones.");
     pitchKnob->knob().setBipolar (true);
-    addChildComponent (pitchLoop);
+    addAndMakeVisible (pitchLoop);
     pitchLoop.setClickingTogglesState (true);
     pitchLoop.setTitle ("Pitch In Loop");
     staple::setHelp (pitchLoop, "In the loop, each repeat shifts again, for a shimmer; off, every echo is shifted once.", "Pitch In Loop");
     pitchLoopAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::pitchInLoopId), pitchLoop);
-    addChildComponent (pitchMirror);
+    addAndMakeVisible (pitchMirror);
     pitchMirror.setClickingTogglesState (true);
     pitchMirror.setTitle ("Pitch Mirror");
     staple::setHelp (pitchMirror, "The right side shifts the other way: a small shift widens like a chorus, and in the loop the sides climb and fall apart.",
@@ -121,15 +119,16 @@ Body::Body (PluginProcessor& p)
     wowKnob->setLook (staple::Knob::Look::refined, staple::Icon::character);
     diffuseKnob->setLook (staple::Knob::Look::refined, staple::Icon::shimmer);
     feelKnob->setLook (staple::Knob::Look::refined, staple::Icon::lookahead);
-    pitchKnob->setLook (staple::Knob::Look::refined, staple::Icon::shimmer);
-    resonanceKnob->setLook (staple::Knob::Look::refined, staple::Icon::tone);
+    for (auto* dial : { pitchKnob, resonanceKnob })
+    {
+        dial->setLook (staple::Knob::Look::refined);
+        dial->knob().setNumericFace ([dial] (double) { return dial->valueText(); });
+    }
     duckGate.firstKnob().setLook (staple::Knob::Look::refined);
     duckGate.firstKnob().setGlyph (staple::Icon::duck);
     duckGate.secondKnob().setLook (staple::Knob::Look::refined);
     duckGate.secondKnob().setGlyph (staple::Icon::release);
     channels.setRefined (true);
-    timeChange.setRefined (true);
-    startSide.setRefined (true);
     timeHero.addRing (*spreadRing);
     feedbackHero.addRing (*crossRing);
     mixHero.addRing (*widthRing);
@@ -208,29 +207,18 @@ Body::Body (PluginProcessor& p)
     tap.setTitle ("Tap");
     staple::setHelp (tap, "Tap the beat: the time between your taps sets Time.", "Tap");
     tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
-    staple::setHelp (timeChange, "How Time moves when you turn it: it glides to the new time, or jumps there.", "Time Change");
-    staple::setHelp (startSide, "Which side Ping-Pong's first echo plays on. Works when Stereo is Ping-Pong.", "Start Side");
     staple::setHelp (channels, "Which channel's Time the knob sets, in Dual.", "Time Channel");
 
-    // Tab goes as the eye does: the view and Freeze on its top bar, the main row left to right (the HeroRow orders its
-    // knobs, Time's and Feedback's icons and rings, Mix's ring, » and the open panel inside it), then the advanced row.
+    // Follow the face order, including the two pitch actions.
     int order = 0;
-    for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&freeze),
-                                static_cast<juce::Component*> (&tapsButton),
-                                static_cast<juce::Component*> (&channels), static_cast<juce::Component*> (&heroRow),
-                                static_cast<juce::Component*> (toneKnob), static_cast<juce::Component*> (lowCutRing.get()),
-                                static_cast<juce::Component*> (driveKnob), static_cast<juce::Component*> (wowKnob),
-                                static_cast<juce::Component*> (diffuseKnob),
-                                static_cast<juce::Component*> (feelKnob), static_cast<juce::Component*> (&timeChange),
-                                static_cast<juce::Component*> (&startSide), static_cast<juce::Component*> (&pitchMirror),
-                                static_cast<juce::Component*> (&pitchLoop),
-                                static_cast<juce::Component*> (pitchKnob), static_cast<juce::Component*> (resonanceKnob) })
+    for (auto* c : std::initializer_list<juce::Component*> { &picture, &freeze, &tapsButton, feelKnob, &channels, &heroRow,
+                                                             toneKnob, lowCutRing.get(), resonanceKnob, driveKnob, wowKnob,
+                                                             diffuseKnob, &pitchMirror, &pitchLoop, pitchKnob })
         c->setExplicitFocusOrder (++order);
 
     picture.onViewPicked = [this] (int choice) { setView (static_cast<PluginProcessor::View> (juce::jlimit (0, 2, choice))); };
     attachTime (processor.heldSettings());
     setView (processor.view());
-    setExpanded (processor.expandedView());
     if (processor.duckGateOpen())
         heroRow.showPanel (mixHero, true, false);
     tick (0.0);
@@ -298,25 +286,6 @@ void Body::attachTime (const Settings& settings)
     timeAttachedTo = id;
 }
 
-bool Body::isExpanded() const { return processor.expandedView(); }
-
-void Body::setExpanded (bool expanded)
-{
-    processor.setExpandedView (expanded);
-    shownExpanded = expanded;
-    feelKnob->setVisible (expanded);
-    resonanceKnob->setVisible (expanded);
-    pitchKnob->setVisible (expanded);
-    pitchLoop.setVisible (expanded);
-    pitchMirror.setVisible (expanded);
-    timeChange.setVisible (expanded);
-    startSide.setVisible (expanded);
-    resized();
-    repaint();
-    if (onExpandedChange)
-        onExpandedChange (expanded);
-}
-
 PluginProcessor::View Body::view() const { return processor.view(); }
 
 void Body::setView (PluginProcessor::View v)
@@ -327,9 +296,6 @@ void Body::setView (PluginProcessor::View v)
 
 void Body::tick (double seconds)
 {
-    // A restored session can change the view and open or close the advanced row.
-    if (shownExpanded != processor.expandedView())
-        setExpanded (processor.expandedView());
     if (picture.viewSwitch().chosen() != static_cast<int> (processor.view()))
         setView (processor.view());
 
@@ -361,16 +327,12 @@ void Body::tick (double seconds)
     feedbackHero.setValueText (readoutText (ids::feedbackId, settings.feedback * parameters::percent));
     mixHero.setValueText (readoutText (ids::mixId, settings.mix * parameters::percent));
 
-    // What does nothing now is greyed: Spread outside Single, Cross and Start Side outside Ping-Pong, and the Gate's
+    // What does nothing now is greyed: Spread outside Single, Cross outside Ping-Pong, and the Gate's
     // fader and release while it is off.
     const bool single = settings.delayMode == DelayMode::single;
     if (spreadRing->isEnabled() != single)
         spreadRing->setEnabled (single);
-    // Cross and Start Side: Ping-Pong's, greyed in Single and Dual.
-    const bool pingPong = settings.delayMode == DelayMode::pingPong;
-    for (juce::Component* c : { static_cast<juce::Component*> (crossRing.get()), static_cast<juce::Component*> (&startSide) })
-        if (c->isEnabled() != pingPong)
-            c->setEnabled (pingPong);
+    crossRing->setEnabled (settings.delayMode == DelayMode::pingPong);
     for (juce::Component* c : { static_cast<juce::Component*> (&duckGate.threshold()), static_cast<juce::Component*> (&duckGate.secondKnob()) })
         if (c->isEnabled() != settings.gateOn)
             c->setEnabled (settings.gateOn);
@@ -382,51 +344,12 @@ void Body::tick (double seconds)
     }
 }
 
-void Body::paintOverChildren (juce::Graphics& g)
-{
-    for (const auto& w : words)
-    {
-        if (w.kind == Words::Kind::caption)
-        {
-            g.setFont (staple::captionFont());
-            g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
-            g.drawText (w.text.toUpperCase(), w.area, juce::Justification::centredLeft, false);
-        }
-        else
-        {
-            // A control's name under it, as a knob's (paintKnobName).
-            staple::paintKnobName (g, { w.text, true, staple::KnobName::Size::small, true }, w.area);
-        }
-    }
-}
-
 void Body::resized()
 {
     auto area = getLocalBounds();
-    const bool expanded = isExpanded();
-    const int heroHeight = heroRow.idealHeight();
-    const int smallRow = toneKnob->knob().getIdealSize() + LabelledKnob::gap + LabelledKnob::labelHeight;
-    const int advancedKnobRow = feelKnob->idealHeight();
-    // Every name sits under its control, on one line along the bottom; on the line above (no group captions on the main
-    // row), Tap and Sync over Time's knob (inside the HeroRow, which keeps the knobs' faces under them) and, in Dual, the
-    // channel switch right of Sync.
-    const int iconRow = timeHero.knobTop();
-    const int captionRow = std::max ({ layout::captionHeight, helperHeight, iconRow });
-    const int mainRow = captionRow + std::max (heroHeight - iconRow, smallRow);
-    const int advancedRow = expanded ? layout::captionHeight + advancedKnobRow + layout::advancedGap : 0;
-    // The rows' groups at their natural widths. The heroes' group follows the HeroRow's width, which grows as the Duck &
-    // Gate panel slides open beside Mix.
-    const std::vector<int> mainGroups { heroRow.idealWidth(), 4 * layout::controlColumn };
-    const std::vector<int> advancedGroups { advancedColumn + timeChangeWidth + startSideWidth, advancedColumn, advancedColumn };
-    const auto needed = [] (const std::vector<int>& natural) {
-        return std::accumulate (natural.begin(), natural.end(), 0) + static_cast<int> (natural.size() - 1) * layout::groupGap;
-    };
-    // eq1's floating shape (plugkit's standard): the bell slab floats centred on the body's bottom, as wide as its main
-    // row and never the window's width; open, it grows up over the visualizer and only as much wider as the advanced
-    // row needs.
-    const int contentWidth = expanded ? std::max (needed (mainGroups), needed (advancedGroups)) : needed (mainGroups);
-    const auto slabBounds = ControlSlab::floatingBounds (area, contentWidth, advancedRow + mainRow);
-    slab.setBounds (slabBounds);
+    plugkit::ui::delay::layOut (area, slab, heroRow, { feelKnob, toneKnob, resonanceKnob, driveKnob, wowKnob, diffuseKnob, pitchKnob },
+                                 *lowCutRing, sync, channels, pitchMirror, pitchLoop);
+    const auto slabBounds = slab.getBounds();
     // The visualizer runs on behind the bell, its lower edge dissolving under it.
     area = area.withBottom (ControlSlab::displayBottom (slabBounds));
 
@@ -452,95 +375,6 @@ void Body::resized()
         freeze.setBounds (plugkit::ui::TimeEffectView::freezeBounds (views.getBounds() + picture.getPosition()));
         tapsButton.setBounds (freeze.getBounds().translated (freeze.getWidth() + plugkit::ui::TimeEffectView::lightGap / 2, 0));
     }
-
-    auto content = ControlSlab::contentArea (slabBounds);
-    std::vector<juce::Rectangle<int>> dividers;
-    const auto toSlab = [&slabBounds] (juce::Rectangle<int> r) { return r - slabBounds.getPosition(); };
-    words.clear();
-
-    // A row's groups keep their natural widths (shrunk together only where the window is narrower than they need, never
-    // the knobs), centred with the spare width shared equally between and around them; a hairline halfway between
-    // each two.
-    const auto spread = [&content, &dividers, &toSlab] (const std::vector<int>& natural, int y, int height) {
-        const int needed = std::accumulate (natural.begin(), natural.end(), 0) + static_cast<int> (natural.size() - 1) * layout::groupGap;
-        const double fit = std::min (1.0, static_cast<double> (content.getWidth()) / needed);
-        std::vector<int> widths;
-        for (const int n : natural)
-            widths.push_back (static_cast<int> (std::floor (n * fit)));
-        const int minGap = static_cast<int> (std::floor (layout::groupGap * fit));
-        const auto lefts = staple::spreadEvenly (content.getWidth(), widths, minGap);
-        std::vector<juce::Rectangle<int>> groups;
-        for (std::size_t i = 0; i < widths.size(); ++i)
-            groups.push_back ({ content.getX() + lefts[i], y, widths[i], height });
-        for (std::size_t i = 1; i < groups.size(); ++i)
-        {
-            const int x = (groups[i - 1].getRight() + groups[i].getX()) / 2;
-            dividers.push_back (toSlab ({ x, y + 6, 1, height - 12 }));
-        }
-        return std::pair { groups, fit };
-    };
-    const auto caption = [this] (juce::Rectangle<int> group, const juce::String& name) {
-        words.push_back ({ name, group.withHeight (layout::captionHeight).withTrimmedLeft (6), Words::Kind::caption });
-    };
-
-    if (expanded)
-    {
-        const auto row = content.removeFromTop (advancedRow).withTrimmedBottom (layout::advancedGap);
-        const int y = row.getY();
-        auto [groups, fit] = spread (advancedGroups, y, row.getHeight());
-        const auto w = [fit] (int natural) { return static_cast<int> (std::floor (natural * fit)); };
-        caption (groups[0], "Motion");
-        feelKnob->setBounds (groups[0].removeFromLeft (w (advancedColumn)).withTop (y + layout::captionHeight).withHeight (advancedKnobRow));
-        // Time Change and Start Side: each switch level with Feel's face, its name on the knobs' name line under it.
-        const auto placeSwitch = [&] (SegmentedSwitch& choice, int natural, const juce::String& name)
-        {
-            const auto slot = groups[0].removeFromLeft (w (natural)).withTop (y + layout::captionHeight).withHeight (advancedKnobRow);
-            const int face = slot.getY() + feelKnob->knob().getIdealSize() / 2;
-            const int switchWidth = std::min (slot.getWidth() - 8, choice.idealWidth());
-            choice.setBounds (juce::Rectangle<int> (switchWidth, SegmentedSwitch::height).withCentre ({ slot.getCentreX(), face }));
-            words.push_back ({ name, slot.withTop (slot.getY() + feelKnob->labelTop()).withHeight (LabelledKnob::labelHeight),
-                               Words::Kind::label });
-        };
-        placeSwitch (timeChange, timeChangeWidth, "Time Change");
-        placeSwitch (startSide, startSideWidth, "Start");
-        // Keep the two actions clear of the caption, including on the narrowest slab.
-        caption (groups[1], "Pitch");
-        pitchKnob->setBounds (groups[1].withTop (y + layout::captionHeight).withHeight (advancedKnobRow));
-        {
-            const int icon = layout::captionHeight;
-            const int right = groups[1].getRight();
-            pitchLoop.setBounds (right - icon, y, icon, icon);
-            pitchMirror.setBounds (right - 2 * icon - 4, y, icon, icon);
-        }
-        // Tone's Resonance (on Tone's ring once the strip has no Advanced row, delay1#45).
-        caption (groups[2], "Tone");
-        resonanceKnob->setBounds (groups[2].withTop (y + layout::captionHeight).withHeight (advancedKnobRow));
-        // A hairline between the advanced row and the main row.
-        dividers.push_back (toSlab ({ content.getX(), content.getY() - layout::advancedGap / 2, content.getWidth(), 1 }));
-    }
-
-    const auto row = content.withHeight (mainRow);
-    const int y = row.getY();
-    auto [groups, fit] = spread (mainGroups, y, mainRow);
-    const auto w = [fit] (int natural) { return static_cast<int> (std::floor (natural * fit)); };
-
-    // Time, Feedback and Mix in the HeroRow, their names on the row's name line.
-    heroRow.setBounds (groups[0].withHeight (heroHeight).withY (y + mainRow - heroHeight));
-    {
-        // In Dual, the channel switch on the caption line right of Sync, level with it.
-        const auto syncArea = getLocalArea (&sync, sync.getLocalBounds());
-        channels.setBounds (syncArea.getRight() + 6, syncArea.getCentreY() - helperHeight / 2, channels.idealWidth(), helperHeight);
-    }
-    const int faceY = heroRow.getY() + heroRow.faceCentreY();
-    const int labelY = heroRow.getBottom() - HeroControl::titleHeight;
-    // No caption over Tone, Drive, Wow and Diffuse: the hairline between them and the heroes groups them, as eq1's
-    // panel does with no headers.
-    for (auto* k : { toneKnob, driveKnob, wowKnob, diffuseKnob })
-        k->alignInColumn (groups[1].removeFromLeft (w (layout::controlColumn)), faceY, labelY);
-    // Low Cut's ring over Tone's knob.
-    lowCutRing->setBounds (getLocalArea (&toneKnob->knob(), toneKnob->knob().getLocalBounds()));
-
-    slab.setDividers (std::move (dividers));
 }
 
 } // namespace delay1

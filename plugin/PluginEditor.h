@@ -4,7 +4,6 @@
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/EditorTick.h"
-#include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/PluginFooter.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/OutputPopover.h"
@@ -22,7 +21,7 @@ namespace delay1
 // left the selectors in eq1's look: Style, a pick choosing the Style
 // with its Low Cut and Tone as one undo step (PluginProcessor::chooseStyle), and Stereo (Delay Mode). Key (Key Source) is
 // in the body's Duck & Gate panel.
-// At its right Advanced (plugkit-ui's FooterAdvanced), which opens and closes the body's advanced row, the Output
+// Time Change and Ping-Pong Start follow Stereo. At the right, the Output
 // readout, draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output Gain, Pan
 // Mode, Output Pan, Phase Invert and Auto Gain), and the UI Scale menu. It reads the processor on the editor's tick.
 class Footer final : public plugkit::ui::PluginFooter
@@ -31,12 +30,13 @@ public:
     explicit Footer (PluginProcessor& processor);
 
     plugkit::ui::FooterSelector& styleSelector() { return style; }
+    plugkit::ui::FooterSelector& timeChangeSelector() { return timeChange; }
+    plugkit::ui::FooterSelector& startSelector() { return start; }
     plugkit::ui::FooterSelector& stereoSelector() { return stereo; }
-    plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
 
 private:
-    plugkit::ui::FooterSelector style, stereo;
-    plugkit::ui::FooterAdvanced advanced;
+    plugkit::ui::FooterSelector style, stereo, timeChange, start;
+    juce::ParameterAttachment mode;
 };
 
 // delay1's editor: plugkit's Editor Shell (the header, the Preset browser, A/B Compare, undo and redo, the UI Scale

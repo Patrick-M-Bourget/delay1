@@ -21,8 +21,7 @@
 // on Tone's, so Tone's knob sets both ends of the echoes' band. Freeze is an icon on the
 // visualizer's top bar, right after its Trail and Field switch; there is no State Light.
 //
-// The footer's Advanced toggle (PluginEditor.h) opens the advanced row above the main row: Feel and Time Change. What Duck and the Gate listen to is the Key choice in their panel. Whether it is open, and which view the visualizer shows, the processor holds and saves with
-// the session, in no Preset or A/B side and no undo step.
+// Feel, the tone controls and the pitch pair stay in this row. Time Change and the Ping-Pong start side are footer choices.
 
 #include "Controls.h"
 #include "PluginProcessor.h"
@@ -54,13 +53,7 @@ public:
     ~Body() override;
 
     void resized() override;
-    void paintOverChildren (juce::Graphics& g) override;
 
-    // Whether the advanced row shows, and which view the visualizer shows: the processor's (PluginProcessor.h).
-    bool isExpanded() const;
-    void setExpanded (bool expanded);
-    // After the advanced row opens or closes, by setExpanded or a restored session: the footer's Advanced shows it.
-    std::function<void (bool expanded)> onExpandedChange;
     PluginProcessor::View view() const;
     void setView (PluginProcessor::View view);
 
@@ -69,7 +62,6 @@ public:
     ControlSlab& controlSlab() { return slab; }
     SegmentedSwitch& viewSwitch() { return picture.viewSwitch(); }
     SegmentedSwitch& channelSwitch() { return channels; }
-    SegmentedSwitch& timeChangeSwitch() { return timeChange; }
     HeroControl& timeControl() { return timeHero; }
     HeroControl& feedbackControl() { return feedbackHero; }
     HeroControl& mixControl() { return mixHero; }
@@ -82,15 +74,6 @@ public:
     // The ring on a knob that sets the host parameter with this ID (Spread on Time, Cross on Feedback, Width on Mix, Low
     // Cut on Tone).
     staple::ParameterRing& ring (const juce::String& parameterId);
-    // The group captions the body draws, as laid out (the advanced row's only: the main row has none).
-    juce::StringArray captions() const
-    {
-        juce::StringArray names;
-        for (const auto& w : words)
-            if (w.kind == Words::Kind::caption)
-                names.add (w.text);
-        return names;
-    }
     // The ID of the host parameter the Time knob sets now: Note Value Left or Right while Sync is on, else Time Left or
     // Right.
     juce::String timeParameterId() const { return timeAttachedTo; }
@@ -101,17 +84,12 @@ public:
     staple::IconButton& gateButton() { return gateOn; }
     staple::IconButton& pitchLoopButton() { return pitchLoop; }
     staple::IconButton& pitchMirrorButton() { return pitchMirror; }
-    SegmentedSwitch& startSideSwitch() { return startSide; }
 
-    // delay1's own columns, beside Staple's layout tokens (tokens::layout's controlColumn, groupGap, advancedGap and
-    // captionHeight): an advanced knob's and Time Change's; the height of the channel switch on the caption line over
-    // Time.
-    static constexpr int advancedColumn = 100, timeChangeWidth = 210, startSideWidth = 150;
     static constexpr int helperHeight = 22;
 
 private:
     // Follows the processor: the level feed into the visualizer and the Gate's fader, the Time knob's parameter, the
-    // readings and what is greyed, and the view and the advanced row a restored session sets.
+    // readings and what is greyed, and the view a restored session sets.
     void tick (double seconds) override;
     bool isActive() const override { return picture.isMoving(); }
     LabelledKnob& addKnob (const juce::String& parameterId, const juce::String& label, const juce::String& hint);
@@ -150,30 +128,12 @@ private:
     std::unique_ptr<juce::SliderParameterAttachment> duckAttachment, releaseAttachment;
     // The key's level as last read, for the Gate's fader.
     double keyDb = plugkit::levelFloorDb;
-    SegmentedSwitch timeChange;
-    // Ping-Pong's Start Side, Left or Right, beside Time Change in the advanced row.
-    SegmentedSwitch startSide;
     std::vector<std::unique_ptr<LabelledKnob>> knobs;
     LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr, *diffuseKnob = nullptr;
     LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr, *resonanceKnob = nullptr;
     std::unique_ptr<staple::ParameterRing> spreadRing, widthRing, lowCutRing, crossRing;
 
-    // The words the body draws over the slab, each in its area: a group caption (Staple's caption font in curveMain),
-    // or a control's name (as a knob's, paintKnobName).
-    struct Words
-    {
-        enum class Kind
-        {
-            caption,
-            label
-        };
-        juce::String text;
-        juce::Rectangle<int> area;
-        Kind kind;
-    };
-    std::vector<Words> words;
     Settings shown;
-    bool shownExpanded = false;
 };
 
 } // namespace delay1

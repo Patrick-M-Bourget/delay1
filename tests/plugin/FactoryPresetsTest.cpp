@@ -82,6 +82,7 @@ TEST_CASE ("Default and twelve Factory Presets in six groups by job are bundled,
             else
             {
                 CHECK (entry.hint.startsWith ("Try: "));
+                CHECK_FALSE (entry.hint.containsIgnoreCase ("Advanced"));
                 CHECK_FALSE (entry.hint.containsChar ('\n'));
             }
         }

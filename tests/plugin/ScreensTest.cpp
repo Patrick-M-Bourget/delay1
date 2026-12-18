@@ -1,4 +1,4 @@
-// The editor at its default size, at 2x, with echoes playing: the advanced row closed, open, and Freeze on, for checking
+// The editor at its default size, at 2x, with echoes playing: the single row and Freeze, for checking
 // the window's layout by hand against eq1's. Hidden; run it alone with DELAY1_SCREENS set (scripts/check.sh screens).
 
 #include "PluginEditor.h"
@@ -51,7 +51,7 @@ void shot (Editor& host, const juce::String& name)
 
 } // namespace
 
-TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", "[.screens]")
+TEST_CASE ("The window's snapshots: Single panel, Freeze on", "[.screens]")
 {
     Editor host;
     auto& body = dynamic_cast<delay1::PluginEditor&> (*host.editor).body();
@@ -88,21 +88,14 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     host.set (delay1::parameters::resonanceId, 70.0f);
     playHits (host, 0.8);
     shot (host, "tone-resonance");
-    body.setExpanded (true);
-    playHits (host, 0.2);
-    shot (host, "tone-resonance-advanced");
-    body.setExpanded (false);
     host.set (delay1::parameters::resonanceId, 0.0f);
     host.set (delay1::parameters::toneId, 6000.0f);
     host.set (delay1::parameters::lowCutId, 80.0f);
     body.setView (delay1::PluginProcessor::View::trail);
     view.pointerOnScreen = nullptr;
 
-    body.setExpanded (true);
     playHits (host, 1.2);
-    shot (host, "advanced-open");
 
-    body.setExpanded (false);
     host.processor.setFreeze (true);
     playHits (host, 0.8);
     shot (host, "frozen");
@@ -134,16 +127,12 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::dual));
     playHits (host, 0.8);
     shot (host, "rings-dual");
-    // Ping-Pong: Cross on Feedback's ring at 60%, starting on the right; then the advanced row, with Start beside Time
-    // Change.
+    // Ping-Pong with Cross at 60% and Start on the right.
     host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
     host.set (delay1::parameters::crossId, 60.0f);
     host.set (delay1::parameters::startSideId, 1.0f);
     playHits (host, 0.8);
     shot (host, "ping-pong-cross");
-    body.setExpanded (true);
-    playHits (host, 0.8);
-    shot (host, "ping-pong-cross-advanced");
     // Pitch up a fifth in the loop, then In Loop off.
     host.set (delay1::parameters::pitchId, 7.0f);
     playHits (host, 0.8);
@@ -159,7 +148,6 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     host.set (delay1::parameters::pitchMirrorId, 0.0f);
     host.set (delay1::parameters::pitchId, 0.0f);
     host.set (delay1::parameters::pitchInLoopId, 1.0f);
-    body.setExpanded (false);
     host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::single));
     // Tone's band ring with Tone down as well, then Low Cut Off, then both Off.
     host.set (delay1::parameters::toneId, 3000.0f);
@@ -185,10 +173,6 @@ TEST_CASE ("The window's snapshots: Advanced closed, Advanced open, Freeze on", 
     body.setView (delay1::PluginProcessor::View::tone);
     playHits (host, 1.2);
     shot (host, "duck-gate-open-tone");
-    body.setView (delay1::PluginProcessor::View::field);
-    body.setExpanded (true);
-    playHits (host, 1.2);
-    shot (host, "duck-gate-open-advanced");
 }
 
 TEST_CASE ("Snapshots: the help strip under the pointer on the controls that gained a line", "[.screens]")

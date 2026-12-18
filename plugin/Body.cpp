@@ -402,7 +402,7 @@ void Body::paintOverChildren (juce::Graphics& g)
         else
         {
             // A control's name under it, as a knob's (paintKnobName).
-            staple::paintKnobName (g, { w.text }, w.area);
+            staple::paintKnobName (g, { w.text, true, staple::KnobName::Size::small, true }, w.area);
         }
     }
 }

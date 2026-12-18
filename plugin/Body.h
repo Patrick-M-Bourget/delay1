@@ -12,8 +12,8 @@
 // Gate's release as its two small knobs. Closed by default; the processor remembers whether it is open while the
 // editor closes and opens again (Pat, 2026-12-13: Duck & Gate is always a slide-out, in every view). eq1's one label system (Pat, 2026-12-13): each control's name under it, its value in its Knob Readout
 // while the pointer is over it or it is dragged, and what it does in plugkit's help strip under the footer
-// (staple::setHelp). Time's helpers are icons above its knob, Tap and Sync (Pat, 2026-12-14: toggles are icons, above the
-// knobs). The Time knob sets the Note Value while Sync is on, else the time in ms; in Dual a Left and Right switch on the
+// (staple::setHelp). Tap and Sync sit just outside the upper corners of Time’s Spread ring.
+// The Time knob sets the Note Value while Sync is on, else the time in ms; in Dual a Left and Right switch on the
 // caption line over Time picks which channel's it sets, Left's by default (the switch is editor state, not saved).
 //
 // Three knobs are multi-function knobs (Pat, 2026-12-14, as eq1's band Gain with its range ring): a second parameter on

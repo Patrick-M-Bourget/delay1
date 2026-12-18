@@ -56,6 +56,8 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
     assert (newSampleRate > 0.0 && numChannels >= 1 && numChannels <= maxChannels);
     sampleRate = newSampleRate;
     channels = std::clamp (numChannels, 1, maxChannels);
+    inputAnalysis.prepare (sampleRate);
+    wetAnalysis.prepare (sampleRate);
     line.prepare (channels, lineSeconds, sampleRate);
     echoPeak.store (0.0f, std::memory_order_relaxed);
     for (auto& stage : stages)
@@ -157,14 +159,7 @@ int Engine::latencySamplesFor (const Settings&, double) { return 0; }
 
 double Engine::loopFilterGain (const Settings& settings, double hz, double rate)
 {
-    // A trapezoidal one-pole's response is the analogue one's at the frequency warped by tan (pi f / fs) (plugkit's
-    // OnePole.h), so each cut's gain at hz is the prototype's at the warped ratio.
-    const auto warped = [rate] (double f) { return plugkit::prewarpedGain (f, rate); };
-    const double w = warped (hz);
-    const auto highPass = [&] (double corner) { const double r = w / warped (corner); return r / std::sqrt (1.0 + r * r); };
-    double gain = highPass (plugkit::DcBlocker::defaultCorner);
-    if (settings.lowCutHz > 0.0)
-        gain *= highPass (settings.lowCutHz);
+    const double gain = plugkit::LoopStage::lowCutMagnitude (hz, settings.lowCutHz, plugkit::DcBlocker::defaultCorner, rate);
     // Tone, with its Resonance: plugkit's LoopStage says what its high cut does.
     return gain * plugkit::LoopStage::highCutMagnitude (hz, settings.toneHz, settings.toneResonance, rate);
 }
@@ -520,6 +515,7 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         keyPointers[static_cast<std::size_t> (ch)] = copy.data();
     }
     const ConstAudioBlock input { keyPointers.data(), main.numChannels, main.numSamples };
+    inputAnalysis.push (input);
     const auto source = current.keySource == KeySource::sidechain ? plugkit::dynamics::KeySource::Sidechain
                                                                    : plugkit::dynamics::KeySource::Input;
     const ConstAudioBlock* key = plugkit::dynamics::keyBlock (source, input, sidechain);
@@ -629,6 +625,7 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
     wetGate.process (main, key);
     ducker.process (main, key);
 
+    wetAnalysis.push (ConstAudioBlock { main.channels, main.numChannels, main.numSamples });
     dryWet.sum (main);
 
     // The echo tap: raised to this piece's peak, unless a reader has yet to take a higher one.

@@ -26,7 +26,7 @@ namespace delay1
 //
 // The editor reads its level feed through it: the Output Meter the Output Level and Clip Lights, and the visualizer and
 // the Key meter the input's, the echoes' and the key's peaks (readLevels). It also holds the editor's own view (Trail or
-// Field or Tone), saved with the session but in no Preset or A/B side, and no undo step.
+// Field or Frequency), saved with the session but in no Preset or A/B side, and no undo step.
 class PluginProcessor : public juce::AudioProcessor, public plugkit::ui::OutputLevelSource
 {
 public:
@@ -115,11 +115,12 @@ public:
     int outputLevelChannels() const override { return std::clamp (getMainBusNumOutputChannels(), 1, plugkit::ui::ClipLights::numChannels); }
     plugkit::OutputLevel readOutputLevel (int channel) override;
     // Auto Gain's correction now, in dB (Engine::autoGainDb). Any thread.
+    plugkit::MeanTap& analysis (bool wet) { return engine.analysis (wet); }
     double autoGainDb() const { return engine.autoGainDb(); }
     bool isClipLit (int channel) const override { return clipLights.isLit (channel); }
     void clearClipLights() override { clipLights.clear(); }
 
-    // The visualizer's view, Trail by default: Trail, Field or Tone, in the View Switch's order.
+    // The visualizer's view, Trail by default: Trail, Field or Frequency, in the View Switch's order.
     enum class View
     {
         trail,

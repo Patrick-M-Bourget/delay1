@@ -2,6 +2,7 @@
 // the window's layout by hand against eq1's. Hidden; run it alone with DELAY1_SCREENS set (scripts/check.sh screens).
 
 #include "PluginEditor.h"
+#include "plugkit/ui/display/DisplayGeometry.h"
 #include "TemporaryProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/HelpStrip.h"
@@ -78,11 +79,13 @@ TEST_CASE ("The window's snapshots: Single panel, Freeze on", "[.screens]")
     playHits (host, 0.8);
     shot (host, "tone");
     {
-        const auto at = view.toneControl().centre();
-        view.toneControl().mouseEnter (harness::mouseEvent (view.toneControl(), view.toneControl().getLocalPoint (&view, at), {}, at));
-        playHits (host, 0.2);
+        auto& display = view.frequencyDisplay();
+        const plugkit::ui::display::DisplayGeometry plot { display.getWidth(), display.getHeight() };
+        const juce::Point<float> at { plot.xOf (3000), plot.yOf (0) };
+        display.mouseMove (harness::mouseEvent (display, at, {}, at));
+        playHits (host, 0.6);
         shot (host, "tone-hovered");
-        view.toneControl().mouseExit (harness::mouseEvent (view.toneControl(), {}, {}, {}));
+        display.mouseExit (harness::mouseEvent (display, {}, {}, {}));
     }
     // Resonance at 70%: the curve peaks at Tone's frequency, higher after each pass.
     host.set (delay1::parameters::resonanceId, 70.0f);

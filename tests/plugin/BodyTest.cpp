@@ -5,6 +5,7 @@
 
 #include "Parameters.h"
 #include "PluginEditor.h"
+#include "plugkit/ui/display/DisplayGeometry.h"
 #include "TemporaryProcessor.h"
 #include "delay1/Tap.h"
 #include "plugkit/test/EditorHarness.h"
@@ -982,7 +983,7 @@ TEST_CASE ("The visualizer draws more echoes with more Feedback, and holds every
     CHECK_FALSE (body.freezeButton().getToggleState());
 }
 
-TEST_CASE ("Tone draws Low Cut and Tone's curve after each of four passes, and its handles drag both cutoffs, one undo step each")
+TEST_CASE ("Frequency draws Low Cut and Tone's curve after each of four passes, and its handles drag both cutoffs, one undo step each")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -993,42 +994,65 @@ TEST_CASE ("Tone draws Low Cut and Tone's curve after each of four passes, and i
     auto& picture = body.visualizer();
     REQUIRE (picture.view() == View::tone);
     CHECK (host.processor.session().editHistory().undoSteps() == viewSteps);
-    // Only Tone's handles show here.
-    CHECK (picture.lowCutControl().isVisible());
-    CHECK (picture.toneControl().isVisible());
-    const auto& curves = picture.toneCurves();
-    CHECK (curves.passes() == 4);
+    auto& display = picture.frequencyDisplay();
+    REQUIRE (display.isVisible());
+    const plugkit::ui::display::DisplayGeometry plot { display.getWidth(), display.getHeight() };
     // The curve is the Engine's filters: at 1 kHz with Low Cut 80 Hz and Tone 6 kHz (the defaults), each pass a little
     // lower, the fourth four times the first in dB.
-    const double one = curves.passDb (1000.0, 1), four = curves.passDb (1000.0, 4);
+    const double one = picture.passDb (1000.0, 1), four = picture.passDb (1000.0, 4);
     CHECK (one < 0.0);
     CHECK (one > -1.0);
     CHECK_THAT (four, WithinAbs (4.0 * one, 1.0e-9));
     CHECK_THAT (std::pow (10.0, one / 20.0), Catch::Matchers::WithinRel (delay1::Engine::loopFilterGain (host.processor.heldSettings(), 1000.0, 48000.0), 0.02));
 
     // Tone's handle a tenth of the plot to the left: an octave or so down, as one undo step.
-    const auto plot = picture.tonePlot();
     const int steps = host.processor.session().editHistory().undoSteps();
-    const auto toneAt = picture.toneControl().centre();
-    CHECK (picture.hitTest (juce::roundToInt (toneAt.x), juce::roundToInt (toneAt.y)));
-    const float dx = -plot.getWidth() / 10.0f;
-    drag (picture, toneAt, toneAt.translated (dx, 0.0f));
-    const double expectedTone = curves.draggedHz (6000.0, dx, false);
+    const juce::Point<float> toneAt { plot.xOf (6000), plot.yOf (0) };
+    const float dx = -static_cast<float> (plot.width) / 10.0f;
+    drag (display, toneAt, toneAt.translated (dx, plot.yOf (6) - plot.yOf (0)));
+    const double expectedTone = plot.frequencyAt (toneAt.x + dx);
+    CHECK_THAT (host.value (ids::resonanceId), WithinAbs (50.0, 0.1));
     CHECK_THAT (host.value (ids::toneId), Catch::Matchers::WithinRel (expectedTone, 0.02));
     CHECK (host.value (ids::toneId) < 4000.0f);
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
 
+    // Grab the raised Tone node again. A vertical move must not shift the cutoff.
+    host.settle();
+    const juce::Point<float> raised { plot.xOf (expectedTone), plot.yOf (6) };
+    drag (display, raised, { raised.x, plot.yOf (3) });
+    CHECK_THAT (host.value (ids::resonanceId), WithinAbs (25.0, 0.1));
+    CHECK_THAT (host.value (ids::toneId), WithinAbs (expectedTone, 0.1));
+    host.processor.session().editHistory().undo();
+
     // Low Cut's to the right, kept to its range (2 kHz at most).
     host.settle();
-    const auto lowAt = picture.lowCutControl().centre();
-    drag (picture, lowAt, lowAt.translated (plot.getWidth(), 0.0f));
+    const juce::Point<float> lowAt { plot.xOf (80), plot.yOf (0) };
+    drag (display, lowAt, lowAt.translated (static_cast<float> (plot.width), 0.0f));
     CHECK_THAT (host.value (ids::lowCutId), WithinAbs (2000.0, 1.0e-3));
+
+    host.processor.session().editHistory().undo();
+    host.processor.session().editHistory().undo();
+    CHECK_THAT (host.value (ids::toneId), WithinAbs (6000, 0.1));
+    CHECK_THAT (host.value (ids::resonanceId), WithinAbs (0, 0.01));
+    for (const float resonance : { 0.0f, 70.0f, 100.0f })
+    {
+        host.set (ids::resonanceId, resonance);
+        for (const float cutoff : { 3000.0f, 20000.0f })
+        {
+            host.set (ids::toneId, cutoff);
+            host.set (ids::lowCutId, cutoff > 10000 ? 20.0f : 150.0f);
+            for (double hz : { 80.0, 1000.0, 3000.0, 16000.0 })
+            {
+                const double magnitude = delay1::Engine::loopFilterGain (host.processor.heldSettings(), hz, 48000.0);
+                CHECK_THAT (picture.passDb (hz, 4), WithinAbs (80 * std::log10 (magnitude), 0.001));
+            }
+        }
+    }
 
     // Trail's handles are back on Trail.
     click (body.viewSwitch().segment (0));
     host.settle();
-    CHECK_FALSE (picture.lowCutControl().isVisible());
-    CHECK_FALSE (picture.toneControl().isVisible());
+    CHECK_FALSE (display.isVisible());
 }
 
 TEST_CASE ("Tone is saved with the session as the other views are")

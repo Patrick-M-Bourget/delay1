@@ -35,7 +35,9 @@ Display::Bindings bindDelay (PluginProcessor& processor)
     return { *state.getParameter (ids::noteLeftId), *state.getParameter (ids::timeLeftId),
              *state.getParameter (ids::feedbackId), *state.getParameter (ids::widthId),
              *state.getParameter (ids::lowCutId), *state.getParameter (ids::toneId),
-             *state.getParameter (ids::tapCountId), taps, read, gain };
+             *state.getParameter (ids::tapCountId), taps, read, gain, state, processor.session().editHistory(),
+             *state.getParameter (ids::resonanceId), state.getRawParameterValue (ids::globalBypassId),
+             &processor.analysis (false), &processor.analysis (true) };
 }
 } // namespace
 

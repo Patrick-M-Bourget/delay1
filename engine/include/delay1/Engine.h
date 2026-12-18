@@ -1,5 +1,7 @@
 #pragma once
 
+#include "plugkit/TapRing.h"
+
 // delay1's DSP Engine: plain C++, with no JUCE (tests/engine/NoJuce.cmake checks it). The Plugin Shell (plugin/) owns
 // one, and feeds it its Settings, the host's Transport and its audio on the audio thread, and tells the host its tail
 // and its latency.
@@ -117,6 +119,9 @@ public:
     // The echoes' peak since the last read, over every channel, as read from the line before Width and Mix, so it
     // shows the repeats at any Mix; this read resets it. The audio thread raises it once a piece; one reader thread
     // (the editor's) takes it. Lock-free, allocating nothing.
+    // Single-reader taps for the Frequency display, before processing and before the dry/wet mix.
+    plugkit::MeanTap& analysis (bool wet) { return wet ? wetAnalysis : inputAnalysis; }
+
     float readEchoPeak() { return echoPeak.exchange (0.0f, std::memory_order_relaxed); }
 
     // Auto Gain's correction now, in dB: what the Output stage adds to Output Gain while Auto Gain is on (and Global
@@ -124,6 +129,7 @@ public:
     double autoGainDb() const { return autoGainNow.load (std::memory_order_relaxed); }
 
 private:
+    plugkit::MeanTap inputAnalysis, wetAnalysis;
     // Hands the current settings and transport to every stage, at once with snap.
     void apply (bool snap);
     // Hands the Output stage its settings and Auto Gain's correction: where it changes nothing under Global Bypass.

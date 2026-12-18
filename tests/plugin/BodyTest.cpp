@@ -417,7 +417,7 @@ TEST_CASE ("Typing into Time: a note while Sync is on, dotted or triplet; a time
     CHECK_THAT (host.value (ids::wowId), WithinAbs (40.0, 0.01));
 }
 
-TEST_CASE ("The window's layout: the selectors in the footer, no side column, Tap and Sync on Time's caption line, Freeze compact on the view's top bar")
+TEST_CASE ("The window's layout: the selectors in the footer, no side column, Tap and Sync at Time's upper corners, Freeze compact on the view's top bar")
 {
     namespace footerTokens = staple::tokens::footer;
     Editor host;
@@ -453,13 +453,14 @@ TEST_CASE ("The window's layout: the selectors in the footer, no side column, Ta
         CHECK (k.getY() + k.knob().getBounds().getCentreY() == body.mainRow().getY() + body.mainRow().faceCentreY());
     }
 
-    // Tap and Sync as icons above Time's knob, Tap left of its centre and Sync right of it; Time's name under its knob,
+    // Tap and Sync at Time's upper corners, Tap left of its centre and Sync right of it; Time's name under its knob,
     // on the row's name line with the small knobs'.
     const auto knob = body.getLocalArea (&body.timeControl().knob(), body.timeControl().knob().getLocalBounds());
     for (auto* helper : { &body.tapButton(), &body.syncButton() })
     {
         const auto at = body.getLocalArea (helper, helper->getLocalBounds());
-        CHECK (at.getBottom() <= knob.getY());
+        CHECK (at.getCentreY() < knob.getCentreY());
+        CHECK (at.getCentre().getDistanceFrom (knob.getCentre()) > body.timeControl().knob().getFaceRadius());
         CHECK (slabArea.contains (at));
     }
     // The label strips have different heights. Their text aligns at the top.

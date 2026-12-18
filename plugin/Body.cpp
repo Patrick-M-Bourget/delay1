@@ -100,11 +100,11 @@ Body::Body (PluginProcessor& p)
         return made;
     };
     spreadRing = makeRing (timeHero.knob(), ids::spreadId,
-                           "Spread, on Time's ring: moves the left and right echoes apart in time. Works when Stereo is Single.");
+                           "Offset the left and right echoes in Single mode.");
     crossRing = makeRing (feedbackHero.knob(), ids::crossId,
-                          "Cross, on Feedback's ring: how much of each echo bounces to the other side. Works when Stereo is Ping-Pong.");
-    widthRing = makeRing (mixHero.knob(), ids::widthId, "Width, on Mix's ring: how wide the echoes sit. 0% folds them to the middle.");
-    lowCutRing = makeRing (toneKnob->knob(), ids::lowCutId, "Low Cut, on Tone's ring: thins the low end of the echoes.", Fill::band);
+                          "Set how much of each repeat crosses to the other side in Ping-pong mode.");
+    widthRing = makeRing (mixHero.knob(), ids::widthId, "Set the stereo width of the echoes. At 0% they meet in the centre.");
+    lowCutRing = makeRing (toneKnob->knob(), ids::lowCutId, "Remove bass from each repeat. Turn fully left for Off.", Fill::band);
     // Low Cut and Tone on one scale, so the lit band is the echoes you hear, from Low Cut up to Tone. Off at either end
     // (Low Cut at 20 Hz, Tone at 20 kHz) leaves that end open.
     lowCutRing->setBandScale (juce::NormalisableRange<double> { 20.0, 20000.0,
@@ -137,7 +137,6 @@ Body::Body (PluginProcessor& p)
     timeHero.setTopIcons ({ &tap, &sync });
     staple::useUnitEntry (feedbackHero.knob(), "%");
     staple::useUnitEntry (mixHero.knob(), "%");
-    staple::useUnitEntry (*spreadRing, "ms");
     staple::useUnitEntry (duckGate.secondKnob(), "ms");
 
     sync.setClickingTogglesState (true);

@@ -50,11 +50,20 @@ Footer::Footer (PluginProcessor& p)
     : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)),
       style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style",
              selectorConfig ([&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); })),
-      stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Stereo")
+      stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Stereo"),
+      timeChange (*p.parameterState().getParameter (parameters::timeChangeId), p.session().editHistory(), "Time Change"),
+      start (*p.parameterState().getParameter (parameters::startSideId), p.session().editHistory(), "Start"),
+      mode (*p.parameterState().getParameter (parameters::delayModeId), [this] (float value) {
+          start.setVisible (juce::roundToInt (value) == static_cast<int> (DelayMode::pingPong));
+      })
 {
     addLeft (style);
     addLeft (stereo);
-    addRight (advanced);
+    addLeft (timeChange);
+    addLeft (start);
+    mode.sendInitialUpdate();
+    staple::setHelp (timeChange, "Glide to a new time, jump immediately or follow the selected style.", "Time Change");
+    staple::setHelp (start, "Choose which side plays the first Ping-Pong repeat.", "Start Side");
     staple::setHelp (style, "The echoes' character: Clean, Tape, Analog or Lo-Fi. Picking one also sets Low Cut and Tone to suit it.", "Style");
     staple::setHelp (stereo, "Single: one delay. Dual: a Time per side. Ping-Pong: echoes bounce left and right.", "Delay Mode");
 }
@@ -65,11 +74,6 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     content().addAndMakeVisible (bodyComponent);
     bodyComponent.setExplicitFocusOrder (firstFocusOrder);
     footerComponent.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
-    // The footer's Advanced opens and closes the body's advanced row, and shows it open or closed as the body does,
-    // a restored session included.
-    footerComponent.advancedToggle().onToggle = [this] (bool open) { bodyComponent.setExpanded (open); };
-    bodyComponent.onExpandedChange = [this] (bool expanded) { footerComponent.advancedToggle().setOpen (expanded); };
-    footerComponent.advancedToggle().setOpen (bodyComponent.isExpanded());
     open (footerComponent);
 }
 

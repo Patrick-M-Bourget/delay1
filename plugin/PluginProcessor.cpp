@@ -21,9 +21,9 @@ namespace
 
 const juce::Identifier versionProperty { "version" };
 // The editor's own view, saved with the session beside the parameters: which view the visualizer shows, and whether
-// the advanced row is open.
+// the old second row was open. Discard that flag when restoring legacy sessions.
 const juce::Identifier viewProperty { "view" }, advancedProperty { "advanced" };
-const juce::String trailView { "trail" }, fieldView { "field" }, toneView { "tone" }, advancedOpen { "open" }, advancedClosed { "closed" };
+const juce::String trailView { "trail" }, fieldView { "field" }, toneView { "tone" };
 
 double peakDb (float peak) { return peak > 0.0f ? std::max (plugkit::levelFloorDb, plugkit::gainToDecibels (static_cast<double> (peak))) : plugkit::levelFloorDb; }
 
@@ -75,9 +75,9 @@ const std::vector<plugkit::ui::PresetLibrary::FactoryPresetInfo>& factoryPresetI
         { "Drums", "Tap Rhythm", "Try: drag the taps on Trail, or right-click them for a pattern." },
         { "Creative", "Lo-Fi Haze", "Try: Wow, then Freeze." },
         { "Creative", "Runaway", "Try: ride Feedback and turn Time for pitch swoops." },
-        { "Creative", "Shimmer", "Try: Pitch under Advanced, up an octave or a fifth." },
+        { "Creative", "Shimmer", "Try: turn Pitch up 7 st for a fifth or 12 st for an octave." },
         { "Creative", "Scattered Taps", "Try: right-click the taps on Trail and pick Random." },
-        { "Mix Tools", "Wide Double", "Try: Spread, under Advanced." },
+        { "Mix Tools", "Wide Double", "Try: drag the outer ring on Time to adjust Spread." },
     };
     return info;
 }
@@ -288,7 +288,6 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = sessionState.saved();
     state.setProperty (viewProperty, view() == View::field ? fieldView : view() == View::tone ? toneView : trailView, nullptr);
-    state.setProperty (advancedProperty, expandedView() ? advancedOpen : advancedClosed, nullptr);
     if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -298,12 +297,10 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
     const auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
         return;
-    // A session saved without the editor's view, or by a host that dropped it, opens on Trail with the advanced row
-    // closed.
+    // A session saved without the editor's view, or by a host that dropped it, opens on Trail.
     sessionState.restore (juce::ValueTree::fromXml (*xml), [this] (juce::ValueTree& state) {
         const auto saved = state.getProperty (viewProperty).toString();
         setView (saved == fieldView ? View::field : saved == toneView ? View::tone : View::trail);
-        setExpandedView (state.getProperty (advancedProperty).toString() == advancedOpen);
         state.removeProperty (viewProperty, nullptr);
         state.removeProperty (advancedProperty, nullptr);
     });

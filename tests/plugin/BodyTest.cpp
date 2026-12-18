@@ -490,6 +490,17 @@ TEST_CASE ("The window's layout: the selectors and Advanced in the footer, no si
     // Its groups keep their knobs close: Color's three knobs in a row, a column apart.
     CHECK (body.labelledKnob (ids::driveId).getX() - body.labelledKnob (ids::toneId).getX() == staple::tokens::layout::controlColumn);
 
+    auto* timeLabel = body.timeControl().knob().getLabel();
+    REQUIRE (timeLabel != nullptr);
+    const auto labelY = body.getLocalArea (timeLabel, timeLabel->getLocalBounds()).getY();
+    for (auto id : { ids::toneId, ids::driveId, ids::wowId, ids::diffuseId })
+    {
+        auto& k = body.labelledKnob (id);
+        CAPTURE (id);
+        CHECK (k.getY() + k.labelTop() == labelY);
+        CHECK (k.getY() + k.knob().getBounds().getCentreY() == body.mainRow().getY() + body.mainRow().faceCentreY());
+    }
+
     // Tap and Sync as icons above Time's knob, Tap left of its centre and Sync right of it; Time's name under its knob,
     // on the row's name line with the small knobs'.
     const auto knob = body.getLocalArea (&body.timeControl().knob(), body.timeControl().knob().getLocalBounds());
@@ -499,7 +510,8 @@ TEST_CASE ("The window's layout: the selectors and Advanced in the footer, no si
         CHECK (at.getBottom() <= knob.getY());
         CHECK (slabArea.contains (at));
     }
-    CHECK (time.getBottom() == wow.getBottom());
+    // The label strips have different heights. Their text aligns at the top.
+    CHECK (time.getBottom() - staple::HeroControl::titleHeight == labelY);
     CHECK (body.getLocalArea (&body.tapButton(), body.tapButton().getLocalBounds()).getRight() < knob.getCentreX());
     CHECK (body.getLocalArea (&body.syncButton(), body.syncButton().getLocalBounds()).getX() > knob.getCentreX());
 

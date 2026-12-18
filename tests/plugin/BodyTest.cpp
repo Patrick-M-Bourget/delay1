@@ -514,6 +514,8 @@ TEST_CASE ("The window's layout: the selectors and Advanced in the footer, no si
     CHECK (body.ring (ids::widthId).getStyle() == staple::ParameterRing::Style::hairline);
     CHECK (body.tapsToggle().getTitle() == "Taps");
     CHECK (freeze.getIcon() == staple::Icon::freeze);
+    CHECK (freeze.getTitle() == "Freeze");
+    CHECK (freeze.hasMomentaryHold());
     CHECK (freeze.getHeight() == 26);
     CHECK (body.syncButton().getIcon() == staple::Icon::note);
     CHECK (body.tapsToggle().getIcon() == staple::Icon::predelay);

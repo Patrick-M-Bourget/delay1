@@ -1,3 +1,4 @@
+#include "plugkit/ui/TimeEffectView.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "Body.h"
 
@@ -139,11 +140,7 @@ Body::Body (PluginProcessor& p)
     sync.setTitle ("Sync");
     staple::setHelp (sync, "Locks Time to the beat, in Note Values at your DAW's tempo.", "Sync");
     syncAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::syncId), sync);
-    freeze.setClickingTogglesState (true);
-    freeze.setTitle ("Freeze");
-    freeze.setIconSize (15.0f);
-    freeze.setLitColour (staple::tokens::colour::freeze);
-    staple::setHelp (freeze, "Holds the echoes playing now and lets them repeat until you let go.", "Freeze");
+    plugkit::ui::TimeEffectView::configureFreeze (freeze, "Holds the echoes playing now.");
     // Freeze is no host parameter (PluginProcessor::setFreeze): the button sets it, and tick shows it turned off by a
     // load.
     freeze.setToggleState (processor.freezeOn(), juce::dontSendNotification);
@@ -458,10 +455,8 @@ void Body::resized()
     // the same way.
     {
         const auto& views = picture.viewSwitch();
-        const int x = picture.getX() + plugkit::ui::TimeEffectView::afterSwitch (views.getRight());
-        constexpr int button = 26;
-        freeze.setBounds (x, picture.getY() + views.getBounds().getCentreY() - button / 2, button, button);
-        tapsButton.setBounds (freeze.getRight() + plugkit::ui::TimeEffectView::lightGap / 2, freeze.getY(), button, button);
+        freeze.setBounds (plugkit::ui::TimeEffectView::freezeBounds (views.getBounds() + picture.getPosition()));
+        tapsButton.setBounds (freeze.getBounds().translated (freeze.getWidth() + plugkit::ui::TimeEffectView::lightGap / 2, 0));
     }
 
     auto content = ControlSlab::contentArea (slabBounds);

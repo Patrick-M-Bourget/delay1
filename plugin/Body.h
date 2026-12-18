@@ -1,5 +1,7 @@
 #pragma once
 
+#include "plugkit/ui/WetGateBinding.h"
+
 // delay1's editor body, laid out as every plugin's is (plugkit's design-system README, "The window, in every plugin"):
 // the visualizer (Visualizer.h) fills the top, with plugkit's Key meter and Output Meter at its right, and the controls
 // sit on one bell slab floating centred on the bottom (eq1's floating shape), the visualizer running on behind its bell.
@@ -120,12 +122,11 @@ private:
     staple::IconButton pitchLoop { "Pitch In Loop", staple::Icon::restart };
     // Pitch Mirror, an icon left of In Loop: lit, Right shifts the other way.
     staple::IconButton pitchMirror { "Pitch Mirror", staple::Icon::mirror };
-    std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, gateAttachment, pitchLoopAttachment, pitchMirrorAttachment;
+    std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, pitchLoopAttachment, pitchMirrorAttachment;
     staple::HeroRow heroRow;
     staple::SlideOutPanel duckGate;
     staple::ChoiceChip keyChip;
-    std::unique_ptr<staple::ThresholdAttachment> gateThresholdAttachment;
-    std::unique_ptr<juce::SliderParameterAttachment> duckAttachment, releaseAttachment;
+    std::unique_ptr<plugkit::ui::WetGateBinding> wetGate;
     // The key's level as last read, for the Gate's fader.
     double keyDb = plugkit::levelFloorDb;
     std::vector<std::unique_ptr<LabelledKnob>> knobs;

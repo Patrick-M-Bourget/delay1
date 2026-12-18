@@ -197,7 +197,7 @@ TEST_CASE ("Snapshots: the help strip under the pointer on the controls that gai
     host.settleAnimations();
     auto* strip = harness::findChild<plugkit::ui::HelpStrip> (*host.editor);
     REQUIRE (strip != nullptr);
-    for (const auto* title : { "View", "Feedback", "Time", "Low Cut", "Tone", "Style", "Delay Mode" })
+    for (const auto* title : { "Output Meter", "View", "Feedback", "Time", "Low Cut", "Tone", "Style", "Delay Mode" })
     {
         // The control whose own line has that title, as the pointer over it shows.
         auto* control = harness::findChild<juce::Component> (*host.editor, [title] (juce::Component& c) {
@@ -205,6 +205,8 @@ TEST_CASE ("Snapshots: the help strip under the pointer on the controls that gai
         });
         REQUIRE (control != nullptr);
         strip->showHelpOf (control);
+        if (juce::String (title) == "Output Meter")
+            CHECK (strip->shown().text.endsWith ("dBFS"));
         host.settle();
         harness::writeSnapshot (*host.editor, juce::String ("help-") + juce::String (title).toLowerCase().replace (" ", "-"), {}, 2.0f);
     }

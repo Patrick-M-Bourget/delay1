@@ -1,3 +1,4 @@
+#include "plugkit/ui/TimeEffectActions.h"
 #include "plugkit/ui/DelayControls.h"
 #include "plugkit/ui/TimeEffectView.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
@@ -133,15 +134,9 @@ Body::Body (PluginProcessor& p)
     staple::useUnitEntry (feedbackHero.knob(), "%");
     staple::useUnitEntry (mixHero.knob(), "%");
 
-    sync.setClickingTogglesState (true);
-    sync.setTitle ("Sync");
-    staple::setHelp (sync, "Locks Time to the beat, in Note Values at your DAW's tempo.", "Sync");
-    syncAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::syncId), sync);
-    plugkit::ui::TimeEffectView::configureFreeze (freeze, "Holds the echoes playing now.");
-    // Freeze is no host parameter (PluginProcessor::setFreeze): the button sets it, and tick shows it turned off by a
-    // load.
-    freeze.setToggleState (processor.freezeOn(), juce::dontSendNotification);
-    freeze.onClick = [this] { processor.setFreeze (freeze.getToggleState()); };
+    namespace action = plugkit::ui::timeEffect;
+    syncAttachment = action::bindSync (sync, parameter (ids::syncId), action::Target::delay);
+    action::bindFreeze (freeze, "Holds the echoes playing now.", processor.freezeOn(), [this] (bool on) { processor.setFreeze (on); });
     tapsButton.setClickingTogglesState (true);
     tapsButton.setTitle ("Taps");
     tapsButton.setIconSize (15.0f);
@@ -240,17 +235,8 @@ void Body::attachTime (const Settings& settings)
     timeAttachment.reset();
     auto& p = parameter (id);
     auto& dial = timeHero.knob();
-    dial.setNumericFace ([synced = settings.sync] (double value) {
-        return synced ? plugkit::ui::valueText::noteValue (plugkit::noteValueAt (juce::roundToInt (value), noteValueCount))
-                      : plugkit::ui::valueText::time (value);
-    });
-    dial.setName (p.getName (64));
-    dial.setTitle (p.getName (64));
     timeAttachment = std::make_unique<juce::SliderParameterAttachment> (p, dial);
-    if (settings.sync)
-        staple::useNoteEntry (dial, noteValueCount);
-    else
-        staple::useUnitEntry (dial, "ms");
+    plugkit::ui::timeEffect::configureTime (dial, p, settings.sync, true);
     timeAttachedTo = id;
 }
 
@@ -272,8 +258,7 @@ void Body::tick (double seconds)
     keyDb = levels.keyDb;
 
     const auto settings = processor.heldSettings();
-    if (freeze.getToggleState() != settings.freeze)
-        freeze.setToggleState (settings.freeze, juce::dontSendNotification);
+    plugkit::ui::timeEffect::showFreeze (freeze, settings.freeze);
     attachTime (settings);
     const bool dual = settings.delayMode == DelayMode::dual;
     if (channels.isVisible() != dual)

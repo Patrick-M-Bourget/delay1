@@ -124,10 +124,6 @@ Body::Body (PluginProcessor& p)
         dial->setLook (staple::Knob::Look::refined);
         dial->knob().setNumericFace ([dial] (double) { return dial->valueText(); });
     }
-    duckGate.firstKnob().setLook (staple::Knob::Look::refined);
-    duckGate.firstKnob().setGlyph (staple::Icon::duck);
-    duckGate.secondKnob().setLook (staple::Knob::Look::refined);
-    duckGate.secondKnob().setGlyph (staple::Icon::release);
     channels.setRefined (true);
     timeHero.addRing (*spreadRing);
     feedbackHero.addRing (*crossRing);
@@ -136,7 +132,6 @@ Body::Body (PluginProcessor& p)
     timeHero.setTopIcons ({ &tap, &sync });
     staple::useUnitEntry (feedbackHero.knob(), "%");
     staple::useUnitEntry (mixHero.knob(), "%");
-    staple::useUnitEntry (duckGate.secondKnob(), "ms");
 
     sync.setClickingTogglesState (true);
     sync.setTitle ("Sync");
@@ -154,11 +149,6 @@ Body::Body (PluginProcessor& p)
     staple::setHelp (tapsButton, "Adds taps between the echoes, for a rhythm. On Trail, drag a tap for its time and level, "
                                  "double-click to add or remove one, right-click for patterns.", "Taps");
     tapsAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::tapsId), tapsButton);
-    gateOn.setClickingTogglesState (true);
-    gateOn.setTitle ("Gate");
-    staple::setHelp (gateOn, "Turns the Gate on or off.", "Gate");
-    gateOn.setLitColour (colour::dynRange);
-    gateAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::gateId), gateOn);
 
     // Time, Feedback and Mix in plugkit's HeroRow, with Duck & Gate as eq1's slide-out panel on Mix: the Gate's
     // threshold fader over the key's level, its on switch at the top, the Key choice under it, and Duck and the Gate's
@@ -174,36 +164,14 @@ Body::Body (PluginProcessor& p)
         colour::dynRange);
     heroRow.onWidthChange = [this] { resized(); };
     heroRow.onPanelShown = [this] (HeroControl&, bool open) { processor.setDuckGateOpen (open); };
-    auto& fader = duckGate.threshold();
-    gateThresholdAttachment = std::make_unique<staple::ThresholdAttachment> (fader, parameter (ids::gateThresholdId), nullptr,
-                                                                            &processor.session().editHistory());
-    fader.readLevel = [this] { return keyDb; };
-    fader.setName (parameter (ids::gateThresholdId).getName (64));
-    fader.setTitle (parameter (ids::gateThresholdId).getName (64));
-    staple::setHelp (fader, "Stops the echoes when the key falls under this. The bar is the key's level.", "Gate Threshold");
-    duckGate.setIcons (nullptr, &gateOn);
+    using Binding = plugkit::ui::WetGateBinding;
+    wetGate = std::make_unique<Binding> (duckGate, gateOn,
+                                         Binding::Parameters { parameter (ids::gateId), parameter (ids::gateThresholdId),
+                                                               parameter (ids::gateReleaseId), &parameter (ids::duckId) },
+                                         processor.session().editHistory());
+    duckGate.threshold().readLevel = [this] { return keyDb; };
     duckGate.setMiddle (&keyChip);
     staple::setHelp (keyChip, "What Duck and the Gate listen to: your input, or a sidechain from your DAW.", "Key");
-    duckGate.setAccentColour (colour::dynRange);
-    const std::tuple<staple::Knob*, const char*, const char*> panelKnobs[] = {
-        { &duckGate.firstKnob(), ids::duckId, "Turns the echoes down while you play, and back up in the gaps. Listens to the Key." },
-        { &duckGate.secondKnob(), ids::gateReleaseId, "How fast the gate closes once the key stops." },
-    };
-    for (const auto& [dial, id, help] : panelKnobs)
-    {
-        dial->setBipolar (false);
-        const juce::String parameterId (id);
-        dial->setName (parameter (parameterId).getName (64));
-        dial->setTitle (parameter (parameterId).getName (64));
-        staple::setHelp (*dial, help, parameter (parameterId).getName (64));
-    }
-    duckAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::duckId), duckGate.firstKnob());
-    releaseAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::gateReleaseId), duckGate.secondKnob());
-    for (const auto& [dial, id, help] : panelKnobs)
-    {
-        const juce::String parameterId (id);
-        dial->textFromValueFunction = [parameterId] (double plain) { return readoutText (parameterId, plain); };
-    }
     tap.setTitle ("Tap");
     staple::setHelp (tap, "Tap the beat: the time between your taps sets Time.", "Tap");
     tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
@@ -327,15 +295,11 @@ void Body::tick (double seconds)
     feedbackHero.setValueText (readoutText (ids::feedbackId, settings.feedback * parameters::percent));
     mixHero.setValueText (readoutText (ids::mixId, settings.mix * parameters::percent));
 
-    // What does nothing now is greyed: Spread outside Single, Cross outside Ping-Pong, and the Gate's
-    // fader and release while it is off.
+    // Spread applies in Single and Cross applies in Ping-Pong.
     const bool single = settings.delayMode == DelayMode::single;
     if (spreadRing->isEnabled() != single)
         spreadRing->setEnabled (single);
     crossRing->setEnabled (settings.delayMode == DelayMode::pingPong);
-    for (juce::Component* c : { static_cast<juce::Component*> (&duckGate.threshold()), static_cast<juce::Component*> (&duckGate.secondKnob()) })
-        if (c->isEnabled() != settings.gateOn)
-            c->setEnabled (settings.gateOn);
     if (! (settings == shown))
     {
         for (auto& k : knobs)

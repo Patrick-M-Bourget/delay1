@@ -5,26 +5,12 @@
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
-#include <functional>
 
 namespace delay1
 {
 
 namespace
 {
-// A selector's choices as their names; a pick writes the choice as one undo step, unless choose says otherwise.
-staple::ChoiceChip::Config selectorConfig (std::function<void (int)> choose = {})
-{
-    staple::ChoiceChip::Config config;
-    if (choose != nullptr)
-    {
-        config.choose = std::move (choose);
-        // Each step would write a Style's Low Cut and Tone, so up and down don't step it.
-        config.steps = false;
-    }
-    return config;
-}
-
 // eq1's output popover, with no Output Meter toggle (delay1's meters always show), and Auto Gain's tooltip for a delay.
 plugkit::ui::OutputPopover::Options outputPopoverOptions()
 {
@@ -43,7 +29,7 @@ plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 Footer::Footer (PluginProcessor& p)
     : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)),
       style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style",
-             selectorConfig ([&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); })),
+             plugkit::ui::FooterSelector::presetChoice ({ .choose = [&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); } })),
       stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Stereo"),
       timeChange (*p.parameterState().getParameter (parameters::timeChangeId), p.session().editHistory(), "Time Change"),
       start (*p.parameterState().getParameter (parameters::startSideId), p.session().editHistory(), "Start"),
@@ -65,14 +51,7 @@ Footer::Footer (PluginProcessor& p)
 PluginEditor::PluginEditor (PluginProcessor& p)
     : EditorShell (p, p.session(), { "delay1", parameters::globalBypassId }), bodyComponent (p), footerComponent (p)
 {
-    content().addAndMakeVisible (bodyComponent);
-    bodyComponent.setExplicitFocusOrder (firstFocusOrder);
-    open (footerComponent);
-}
-
-void PluginEditor::layOutBody (juce::Rectangle<int> area)
-{
-    bodyComponent.setBounds (area);
+    open (bodyComponent, footerComponent);
 }
 
 } // namespace delay1

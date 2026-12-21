@@ -78,7 +78,6 @@ private:
     juce::RangedAudioParameter& parameter (const juce::String& id);
     // Attaches the Time knob to the parameter it sets now, if that changed.
     void attachTime (const Settings& settings);
-    juce::Rectangle<int> cardArea() const;
 
     PluginProcessor& processor;
     Visualizer picture;

@@ -183,13 +183,25 @@ void Body::attachTime (const Settings& settings)
 {
     const bool right = settings.delayMode == DelayMode::dual && timeChannel == 1;
     const juce::String id = settings.sync ? (right ? ids::noteRightId : ids::noteLeftId) : (right ? ids::timeRightId : ids::timeLeftId);
-    if (timeAttachedTo.isEmpty() || settings.delayMode != shown.delayMode)
+    const bool modeChanged = timeAttachedTo.isEmpty() || settings.delayMode != shown.delayMode;
+    if (modeChanged)
         controls::selectRing (wheel, *spreadRing, *crossRing, settings.delayMode == DelayMode::single, settings.delayMode == DelayMode::pingPong);
-    if (id == timeAttachedTo)
-        return;
-    controls::attachTime (wheel, parameter (id), settings.sync);
-    heldAtLimit = false;
-    timeAttachedTo = id;
+    const bool targetChanged = id != timeAttachedTo;
+    if (targetChanged)
+    {
+        controls::attachTime (wheel, parameter (id), settings.sync);
+        timeAttachedTo = id;
+    }
+
+    // Switching modes can leave the same parameter attached. Tempo can also change independently.
+    const auto note = right ? settings.noteRight : settings.noteLeft;
+    const bool held = settings.sync && plugkit::noteSeconds (note, processor.tempo()) > longestDelaySeconds;
+    if (targetChanged || modeChanged || held != heldAtLimit)
+    {
+        heldAtLimit = held;
+        const auto* hint = controls::timeHint (settings.delayMode == DelayMode::dual, right, settings.delayMode == DelayMode::pingPong);
+        plugkit::ui::timeEffect::showTimeHelp (wheel.knob(), hint, held, longestDelaySeconds);
+    }
 }
 
 PluginProcessor::View Body::view() const { return processor.view(); }
@@ -219,14 +231,6 @@ void Body::tick (double seconds)
         resized();
     }
 
-    // The tempo can change without a parameter edit.
-    const auto note = dual && timeChannel == 1 ? settings.noteRight : settings.noteLeft;
-    const bool held = settings.sync && plugkit::noteSeconds (note, processor.tempo()) > longestDelaySeconds;
-    if (held != heldAtLimit)
-    {
-        heldAtLimit = held;
-        plugkit::ui::timeEffect::showTimeHelp (wheel.knob(), timeHelp, held, longestDelaySeconds);
-    }
     if (! (settings == shown))
     {
         for (auto& k : knobs)

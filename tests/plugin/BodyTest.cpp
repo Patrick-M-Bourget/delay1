@@ -140,7 +140,7 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     }
     // What each control does is its help, which the help strip shows (Pat's plan of 2026-12-13): no hint line under it.
     const auto helpOf = [&body] (juce::Component& c) { return staple::helpAt (&c, &body).text; };
-    CHECK (helpOf (body.timeControl().knob()) == "How far apart the echoes are. Tap sets it from your taps, Sync locks it to the beat.");
+    CHECK (helpOf (body.timeControl().knob()).contains ("Spread"));
     CHECK (helpOf (body.feedbackControl()) == "How many times the echoes repeat.");
     CHECK (helpOf (body.mixControl().knob()) == "How loud the echoes are against your dry sound.");
     CHECK (helpOf (body.labelledKnob (ids::toneId).knob()) == "Darker to brighter echoes.");
@@ -326,6 +326,9 @@ TEST_CASE ("The Time knob sets the Note Value while Sync is on, the time in ms w
     host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::dual));
     host.settleUntil ([&] { return body.channelSwitch().isShowing(); });
     REQUIRE (body.channelSwitch().isShowing());
+    const auto hint = [&] { return staple::helpAt (&knob, &body).text; };
+    CHECK (hint().contains ("Left only"));
+    CHECK (hint().contains ("both channels"));
     CHECK (body.channelSwitch().segment (1).getTitle() == "Right");
     auto& feel = body.labelledKnob (ids::feelId);
     CHECK (body.channelSwitch().getBounds().getCentreX() == feel.getBounds().getCentreX());
@@ -334,6 +337,7 @@ TEST_CASE ("The Time knob sets the Note Value while Sync is on, the time in ms w
     host.settle();
     CHECK (body.timeParameterId() == ids::timeRightId);
     CHECK (knob.getTitle() == "Time Right");
+    CHECK (hint().contains ("Right only"));
     knob.setValue (knob.getMaximum(), juce::sendNotificationSync);
     CHECK_THAT (host.value (ids::timeRightId), WithinAbs (4000.0, 0.1));
     CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (1.0, 1.0e-3));
@@ -341,6 +345,10 @@ TEST_CASE ("The Time knob sets the Note Value while Sync is on, the time in ms w
     host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
     host.settleUntil ([&] { return ! body.channelSwitch().isShowing(); });
     CHECK (body.timeParameterId() == ids::timeLeftId);
+    CHECK (hint().contains ("Cross"));
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::single));
+    host.settleUntil ([&] { return hint().contains ("Spread"); });
+    CHECK (hint().contains ("Spread"));
 }
 
 TEST_CASE ("The Style selector chooses the Style with its Low Cut and Tone as one undo step; the Stereo selector picks its own")

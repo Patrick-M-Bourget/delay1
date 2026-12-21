@@ -8,6 +8,7 @@
 #include "plugkit/ui/LatencyReporter.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/Session.h"
+#include "plugkit/ui/staple/Tokens.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -69,7 +70,8 @@ public:
     // Version 1 is the parameters' state with its version; version 2 adds A/B Compare.
     static constexpr int stateVersion = 2;
     // The window's logical size (as at 100% UI Scale), and its limits: at the minimum the header's groups fit.
-    static constexpr plugkit::ui::Session::Window window { { 1200, 760 }, { 960, 600 }, { 2560, 1600 } };
+    static constexpr plugkit::ui::Session::Window window { { staple::tokens::layout::editorLargeWidth, staple::tokens::layout::editorLargeHeight },
+                                                       { 960, 600 }, { 2560, 1600 } };
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;

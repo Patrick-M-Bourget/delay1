@@ -106,31 +106,21 @@ Body::Body (PluginProcessor& p)
     namespace action = plugkit::ui::timeEffect;
     syncAttachment = action::bindSync (sync, parameter (ids::syncId), action::Target::delay);
     action::bindFreeze (freeze, "Holds the echoes playing now.", processor.freezeOn(), [this] (bool on) { processor.setFreeze (on); });
-    tapsButton.setClickingTogglesState (true);
-    tapsButton.setTitle ("Taps");
-    tapsButton.setIconSize (15.0f);
-    tapsButton.setLitColour (staple::tokens::colour::anSc);
-    staple::setHelp (tapsButton, "Adds taps between the echoes, for a rhythm. On Trail, drag a tap for its time and level, "
-                                 "double-click to add or remove one, right-click for patterns.", "Taps");
+    controls::configureTaps (tapsButton);
     tapsAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::tapsId), tapsButton);
 
     duckGateRow.isOn = [this] {
         const auto settings = processor.heldSettings();
         return settings.duck > 0.0 || settings.gateOn;
     };
-    duckGateRow.setOpener ([this] (bool open) { processor.setDuckGateOpen (open); });
-    for (auto* button : { &duckGateRow.face(), static_cast<juce::Button*> (duckGateRow.openButton()) })
-        staple::setHelp (*button, "Opens Duck and the Gate: they turn the echoes down while you play, or stop them when the key stops.", "Duck & Gate");
     addChildComponent (duckGate);
-    duckGateRow.setCard (duckGate, duckGateRow, [this] { return picture.duckGateArea(); });
     using Binding = plugkit::ui::WetGateBinding;
+    Binding::attachTab (duckGateRow, duckGate, picture, [this] (bool open) { processor.setDuckGateOpen (open); });
     wetGate = std::make_unique<Binding> (duckGate, gateOn,
                                          Binding::Parameters { parameter (ids::gateId), parameter (ids::gateThresholdId),
                                                                parameter (ids::gateReleaseId), &parameter (ids::duckId) },
                                          processor.session().editHistory());
     Binding::configureKey (duckGate, keyChip, [this] { return keyDb; });
-    tap.setTitle ("Tap");
-    staple::setHelp (tap, "Tap the beat: the time between your taps sets Time.", "Tap");
     tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
     staple::setHelp (channels, "Which channel's Time the knob sets, in Dual.", "Time Channel");
 

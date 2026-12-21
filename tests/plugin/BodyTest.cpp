@@ -156,7 +156,7 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     CHECK (helpOf (body.syncButton()).startsWith ("Locks Time to the beat"));
     CHECK (helpOf (body.tapButton()).startsWith ("Tap the beat"));
     CHECK (helpOf (body.freezeButton()).startsWith ("Holds the echoes"));
-    CHECK (helpOf (body.gateButton()) == "Turns the Gate on or off.");
+    CHECK (helpOf (body.gateButton()) == "Enable Gate to adjust threshold and timing. Duck works independently.");
     CHECK (helpOf (body.keyChoice()).startsWith ("What Duck and the Gate listen to"));
     CHECK (helpOf (*body.duckGateTab().openButton()).startsWith ("Opens Duck and the Gate"));
     for (juce::Button* b : { static_cast<juce::Button*> (&body.syncButton()), static_cast<juce::Button*> (&body.tapButton()),
@@ -826,6 +826,11 @@ TEST_CASE ("The Duck & Gate panel's controls move their own parameters, one undo
     auto& panel = body.duckGatePanel();
     auto& history = host.processor.session().editHistory();
 
+    CHECK (body.gateButton().isEnabled());
+    CHECK (body.keyChoice().isEnabled());
+    CHECK (panel.firstKnob().isEnabled());
+    CHECK_FALSE (panel.threshold().isEnabled());
+    CHECK_FALSE (panel.secondKnob().isEnabled());
     int steps = history.undoSteps();
     click (body.gateButton());
     CHECK (host.value (ids::gateId) > 0.5f);

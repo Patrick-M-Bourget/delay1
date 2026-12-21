@@ -306,12 +306,7 @@ void Body::resized()
     // Gate's fader in the Duck & Gate panel.
     auto meters = area.removeFromRight (layout::meterWidth).withTrimmedBottom (ControlSlab::bell + ControlSlab::underBell);
     area.removeFromRight (layout::gap);
-    const auto placeMeter = [&meters] (juce::Component& meter, juce::Component& label) {
-        auto strip = meters.removeFromLeft (layout::meterWidth);
-        label.setBounds (strip.removeFromBottom (plugkit::ui::MeterLabel::lineHeight));
-        meter.setBounds (strip);
-    };
-    placeMeter (output, outputLabel);
+    outputLabel.place (output, meters);
     // It knows how much of it the slab covers, and keeps its labels and Field's floor above that.
     picture.setCoveredBottom (ControlSlab::coveredDisplay);
     picture.setBounds (area);

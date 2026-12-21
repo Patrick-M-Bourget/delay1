@@ -294,8 +294,11 @@ TEST_CASE ("A synced Time longer than the line holds says it is held at the long
     host.processor.setPlayHead (&playHead);
     host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::bar));
     playHits (host, 0.1);
-    host.settleUntil ([&] { return staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("Held"); });
-    CHECK (staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("Held at 8.00 s, the longest the line holds. How far apart"));
+    host.settleUntil ([&] { return staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("Limited"); });
+    CHECK (staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("Limited to 8.00 s at this tempo"));
+    host.set (ids::syncId, 0.0f);
+    host.settleUntil ([&] { return staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("How far apart"); });
+    CHECK (staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("How far apart"));
     host.processor.setPlayHead (nullptr);
 }
 

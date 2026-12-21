@@ -225,9 +225,7 @@ void Body::tick (double seconds)
     if (held != heldAtLimit)
     {
         heldAtLimit = held;
-        const auto hint = held ? "Held at " + plugkit::ui::valueText::time (longestDelaySeconds * 1000.0) + ", the longest the line holds. " + timeHelp
-                               : juce::String (timeHelp);
-        staple::setHelp (wheel.knob(), hint, wheel.knob().getName());
+        plugkit::ui::timeEffect::showTimeHelp (wheel.knob(), timeHelp, held, longestDelaySeconds);
     }
     if (! (settings == shown))
     {

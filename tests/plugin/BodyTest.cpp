@@ -132,7 +132,7 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
         CAPTURE (title);
         host.showing<staple::Knob> (title);
     }
-    for (const auto* title : { "Sync", "Tap", "Freeze", "Global Bypass", "Duck & Gate", "View", "Trail", "Field", "Tone",
+    for (const auto* title : { "Sync", "Tap tempo", "Freeze", "Global Bypass", "Duck & Gate", "View", "Trail", "Field", "Tone",
                                "Style", "Delay Mode" })
     {
         CAPTURE (title);
@@ -154,7 +154,7 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Mix, Color, Duck & Ga
     CHECK (helpOf (panel.threshold()).startsWith ("Stops the echoes when the key falls under this."));
     CHECK (helpOf (panel.secondKnob()) == "How fast the gate closes once the key stops.");
     CHECK (helpOf (body.syncButton()).startsWith ("Locks Time to the beat"));
-    CHECK (helpOf (body.tapButton()).startsWith ("Tap the beat"));
+    CHECK (helpOf (body.tapButton()).contains ("both channels"));
     CHECK (helpOf (body.freezeButton()).startsWith ("Holds the echoes"));
     CHECK (helpOf (body.gateButton()) == "Enable Gate to adjust threshold and timing. Duck works independently.");
     CHECK (helpOf (body.keyChoice()).startsWith ("What Duck and the Gate listen to"));
@@ -488,7 +488,7 @@ TEST_CASE ("The window's layout: the selectors in the footer, no side column, Ta
     CHECK (body.feedbackControl().getLook() == staple::Knob::Look::refined);
     CHECK (body.mixControl().knob().getGlyph() == staple::Icon::mix);
     CHECK (body.ring (ids::widthId).getStyle() == staple::ParameterRing::Style::hairline);
-    CHECK (body.tapsToggle().getTitle() == "Taps");
+    CHECK (body.tapsToggle().getTitle() == "Edit taps");
     CHECK (freeze.getIcon() == staple::Icon::freeze);
     CHECK (freeze.getTitle() == "Freeze");
     CHECK (freeze.hasMomentaryHold());
@@ -1270,7 +1270,7 @@ TEST_CASE ("Tap sets the time between taps on both channels: in ms with Sync off
 
     // The Tap button taps.
     auto& tap = bodyOf (host).tapButton();
-    CHECK (tap.getTitle() == "Tap");
+    CHECK (tap.getTitle() == "Tap tempo");
     const int before = processor.session().editHistory().undoSteps();
     click (tap);
     CHECK (processor.session().editHistory().undoSteps() >= before);

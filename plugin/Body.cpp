@@ -33,7 +33,7 @@ Body::Body (PluginProcessor& p)
           attachTime (processor.heldSettings());
       }),
       wheel (parameter (ids::timeLeftId), "Time", refined::wheelCompact, {}, timeHelp),
-      duckGate (parameterRanges::gateThresholdDb.low, parameterRanges::gateThresholdDb.high, "Duck", "Duck", "Gate Release", "Release"),
+      duckGate (parameterRanges::gateThresholdDb.low, parameterRanges::gateThresholdDb.high, "Duck", "DUCK", "Gate Release", "REL"),
       keyChip (parameter (ids::keySourceId), p.session().editHistory(), {})
 {
     setName ("Body");

@@ -122,7 +122,7 @@ Body::Body (PluginProcessor& p)
     for (auto* button : { &duckGateRow.face(), static_cast<juce::Button*> (duckGateRow.openButton()) })
         staple::setHelp (*button, "Opens Duck and the Gate: they turn the echoes down while you play, or stop them when the key stops.", "Duck & Gate");
     addChildComponent (duckGate);
-    duckGateRow.setCard (duckGate, duckGateRow, [this] { return cardArea(); });
+    duckGateRow.setCard (duckGate, duckGateRow, [this] { return picture.duckGateArea(); });
     using Binding = plugkit::ui::WetGateBinding;
     wetGate = std::make_unique<Binding> (duckGate, gateOn,
                                          Binding::Parameters { parameter (ids::gateId), parameter (ids::gateThresholdId),
@@ -248,12 +248,6 @@ void Body::tick (double seconds)
     }
 }
 
-juce::Rectangle<int> Body::cardArea() const
-{
-    return juce::Rectangle<int>::leftTopRightBottom (picture.getX() + layout::gap, freeze.getBottom() + layout::gap,
-                                                     picture.getRight() - layout::gap, strip.getY() + juce::roundToInt (strip.bulgeHeight()));
-}
-
 void Body::resized()
 {
     auto area = getLocalBounds();
@@ -266,9 +260,8 @@ void Body::resized()
     picture.setCoveredBottom (staple::ControlStrip::coveredDisplay (wheel.knob().getDiameter()));
     picture.setBounds (display);
 
-    using View = plugkit::ui::TimeEffectView;
-    freeze.setBounds (View::freezeBounds (picture.viewSwitch().getBounds() + picture.getPosition()));
-    tapsButton.setBounds (freeze.getBounds().translated (freeze.getWidth() + View::lightGap / 2, 0));
+    freeze.setBounds (picture.freezeTarget());
+    tapsButton.setBounds (picture.tapsTarget());
 
     if (! cardRestored)
     {
@@ -277,7 +270,7 @@ void Body::resized()
             duckGateRow.setOpen (true);
     }
     else if (duckGate.isCard())
-        duckGate.showAsCard (duckGateRow, cardArea(), &duckGateRow);
+        duckGate.showAsCard (duckGateRow, picture.duckGateArea(), &duckGateRow);
 }
 
 } // namespace delay1

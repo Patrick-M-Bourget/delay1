@@ -2,28 +2,8 @@
 
 #include "plugkit/ui/WetGateBinding.h"
 
-// delay1's editor body, laid out as every plugin's is (plugkit's design-system README, "The window, in every plugin"):
-// the visualizer (Visualizer.h) fills the top, with plugkit's Key meter and Output Meter at its right, and the controls
-// sit on one bell slab floating centred on the bottom (eq1's floating shape), the visualizer running on behind its bell.
-//
-// The main row, in two groups centred on the slab with the spare width shared equally between and around them
-// (staple::spreadEvenly), each group's knobs kept close: Time, Feedback and Mix as large knobs in plugkit's HeroRow;
-// and Color, with Tone (the High Cut), Drive, Wow and Diffuse. Duck & Gate is eq1's slide-out panel on Mix (plugkit's
-// SlideOutPanel), opened by the » beside Mix's name, which lights while Duck is up or the Gate is on: the Gate's
-// threshold fader over the key's level, the Gate's on switch at the top, the Key choice under it, and Duck and the
-// Gate's release as its two small knobs. Closed by default; the processor remembers whether it is open while the
-// editor closes and opens again (Pat, 2026-12-13: Duck & Gate is always a slide-out, in every view). eq1's one label system (Pat, 2026-12-13): each control's name under it, its value in its Knob Readout
-// while the pointer is over it or it is dragged, and what it does in plugkit's help strip under the footer
-// (staple::setHelp). Tap and Sync sit just outside the upper corners of Time’s Spread ring.
-// The Time knob sets the Note Value while Sync is on, else the time in ms; in Dual a Left and Right switch on the
-// caption line over Time picks which channel's it sets, Left's by default (the switch is editor state, not saved).
-//
-// Three knobs are multi-function knobs (Pat, 2026-12-14, as eq1's band Gain with its range ring): a second parameter on
-// the knob's ring (plugkit's ParameterRing). Spread on Time's ring (greyed outside Single), Width on Mix's, and Low Cut
-// on Tone's, so Tone's knob sets both ends of the echoes' band. Freeze is an icon on the
-// visualizer's top bar, right after its Trail and Field switch; there is no State Light.
-//
-// Feel, the tone controls and the pitch pair stay in this row. Time Change and the Ping-Pong start side are footer choices.
+// The same curved strip as Reverb1. Time and its Feedback satellite sit between
+// the character and filtering controls. Duck & Gate opens over the display.
 
 #include "Controls.h"
 #include "PluginProcessor.h"
@@ -32,7 +12,9 @@
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
-#include "plugkit/ui/staple/controls/HeroRow.h"
+#include "plugkit/ui/staple/controls/ControlStrip.h"
+#include "plugkit/ui/staple/controls/SectionTab.h"
+#include "plugkit/ui/staple/controls/Wheel.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
@@ -61,20 +43,18 @@ public:
 
     Visualizer& visualizer() { return picture; }
     plugkit::ui::OutputMeter& outputMeter() { return output; }
-    ControlSlab& controlSlab() { return slab; }
+    staple::ControlStrip& controlStrip() { return strip; }
     SegmentedSwitch& viewSwitch() { return picture.viewSwitch(); }
     SegmentedSwitch& channelSwitch() { return channels; }
-    HeroControl& timeControl() { return timeHero; }
-    HeroControl& feedbackControl() { return feedbackHero; }
-    HeroControl& mixControl() { return mixHero; }
-    // Time, Feedback and Mix, with the Duck & Gate panel on Mix.
-    staple::HeroRow& mainRow() { return heroRow; }
+    staple::Wheel& timeControl() { return wheel; }
+    staple::Knob& feedbackControl() { return *wheel.satellite(); }
+    LabelledKnob& mixControl() { return *mixKnob; }
+    staple::SectionTab& duckGateTab() { return duckGateRow; }
     staple::SlideOutPanel& duckGatePanel() { return duckGate; }
     staple::ChoiceChip& keyChoice() { return keyChip; }
     // The small knob on the host parameter with this ID (Tone, Drive, Wow, Diffuse, Feel).
     LabelledKnob& labelledKnob (const juce::String& parameterId);
-    // The ring on a knob that sets the host parameter with this ID (Spread on Time, Cross on Feedback, Width on Mix, Low
-    // Cut on Tone).
+    // Spread and Cross share Time's outer lane. Width surrounds Mix, Low Cut surrounds Tone.
     staple::ParameterRing& ring (const juce::String& parameterId);
     // The ID of the host parameter the Time knob sets now: Note Value Left or Right while Sync is on, else Time Left or
     // Right.
@@ -98,17 +78,13 @@ private:
     juce::RangedAudioParameter& parameter (const juce::String& id);
     // Attaches the Time knob to the parameter it sets now, if that changed.
     void attachTime (const Settings& settings);
+    juce::Rectangle<int> cardArea() const;
 
     PluginProcessor& processor;
     Visualizer picture;
     plugkit::ui::OutputMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
-    ControlSlab slab { ControlSlab::Shape::bell };
-
-    HeroControl timeHero, feedbackHero, mixHero;
-    std::unique_ptr<juce::SliderParameterAttachment> timeAttachment;
-    juce::String timeAttachedTo;
-    juce::SliderParameterAttachment feedbackAttachment, mixAttachment;
+    staple::ControlStrip strip;
     staple::IconButton sync { "Sync", staple::Icon::note };
     SegmentedSwitch channels;
     int timeChannel = 0;
@@ -123,15 +99,18 @@ private:
     // Pitch Mirror, an icon left of In Loop: lit, Right shifts the other way.
     staple::IconButton pitchMirror { "Pitch Mirror", staple::Icon::mirror };
     std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, pitchLoopAttachment, pitchMirrorAttachment;
-    staple::HeroRow heroRow;
+    staple::Wheel wheel;
+    juce::String timeAttachedTo;
+    bool heldAtLimit = false, cardRestored = false;
     staple::SlideOutPanel duckGate;
+    staple::SectionTab duckGateRow { "Duck & Gate" };
     staple::ChoiceChip keyChip;
     std::unique_ptr<plugkit::ui::WetGateBinding> wetGate;
     // The key's level as last read, for the Gate's fader.
     double keyDb = plugkit::levelFloorDb;
     std::vector<std::unique_ptr<LabelledKnob>> knobs;
     LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr, *diffuseKnob = nullptr;
-    LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr, *resonanceKnob = nullptr;
+    LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr, *resonanceKnob = nullptr, *mixKnob = nullptr;
     std::unique_ptr<staple::ParameterRing> spreadRing, widthRing, lowCutRing, crossRing;
 
     Settings shown;

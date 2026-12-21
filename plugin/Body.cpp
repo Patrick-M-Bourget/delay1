@@ -1,20 +1,15 @@
 #include "plugkit/ui/TimeEffectActions.h"
 #include "plugkit/ui/DelayControls.h"
 #include "plugkit/ui/TimeEffectView.h"
-#include "plugkit/ui/staple/LookAndFeel.h"
 #include "Body.h"
 
 #include "Parameters.h"
-#include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
-#include "plugkit/ui/staple/Layout.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/ParseValue.h"
 
-#include <algorithm>
+#include <cstddef>
 #include <cmath>
-#include <numeric>
-#include <tuple>
 
 namespace delay1
 {
@@ -23,49 +18,31 @@ namespace colour = staple::tokens::colour;
 namespace ids = parameters;
 
 namespace layout = staple::tokens::layout;
+namespace refined = staple::tokens::knob::refined;
+namespace controls = plugkit::ui::delay;
 
-namespace
-{
-constexpr float smallKnob = 44.0f;
-
-// What each control does, in the help strip under the footer (staple::setHelp), from the plan Pat picked on 2026-12-13.
-const char* timeHelp = "How far apart the echoes are. Tap sets it from your taps, Sync locks it to the beat.";
-} // namespace
+using plugkit::ui::delay::timeHelp;
 
 Body::Body (PluginProcessor& p)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p),
       picture (p),
       output (p),
-      timeHero ("Time", timeHelp, staple::tokens::knob::gain),
-      feedbackHero ("Feedback", "How many times the echoes repeat.", staple::tokens::knob::gain),
-      mixHero ("Mix", "How loud the echoes are against your dry sound.", staple::tokens::knob::gain),
-      feedbackAttachment (parameter (ids::feedbackId), feedbackHero.knob()),
-      mixAttachment (parameter (ids::mixId), mixHero.knob()),
       channels ("Time Channel", { "Left", "Right" }, [this] (int choice) {
           timeChannel = choice;
           attachTime (processor.heldSettings());
       }),
+      wheel (parameter (ids::timeLeftId), "Time", refined::wheelCompact, {}, timeHelp),
       duckGate (parameterRanges::gateThresholdDb.low, parameterRanges::gateThresholdDb.high, "Duck", "Duck", "Gate Release", "Release"),
       keyChip (parameter (ids::keySourceId), p.session().editHistory(), {})
 {
     setName ("Body");
-    for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&output),
-                                static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&slab),
-                                static_cast<juce::Component*> (&heroRow),
-                                static_cast<juce::Component*> (&freeze), static_cast<juce::Component*> (&tapsButton) })
+    for (auto* c : std::initializer_list<juce::Component*> { &picture, &output, &outputLabel, &strip, &wheel, &freeze, &tapsButton, &duckGateRow })
         addAndMakeVisible (*c);
     addChildComponent (channels);
-
-    // The heroes' knobs carry their parameters' names, as the small knobs do, so a screen reader and a test find them
-    // by it; the Time knob's follows the parameter it sets (attachTime).
-    for (auto [hero, id] : { std::pair { &feedbackHero, ids::feedbackId }, std::pair { &mixHero, ids::mixId } })
-    {
-        const auto name = parameter (id).getName (64);
-        hero->knob().setName (name);
-        hero->knob().setTitle (name);
-    }
-
+    controls::configureWheel (wheel, parameter (ids::feedbackId), parameter (ids::styleId), tap, sync);
+    wheel.choiceDots()->onPick = [&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); };
+    mixKnob = &addKnob (ids::mixId, "Mix", "How loud the echoes are against your dry sound.");
     toneKnob = &addKnob (ids::toneId, "Tone", "Darker to brighter echoes.");
     driveKnob = &addKnob (ids::driveId, "Drive", "Adds grit to the echoes.");
     wowKnob = &addKnob (ids::wowId, "Wow", "Adds tape wobble to the echoes.");
@@ -87,8 +64,6 @@ Body::Body (PluginProcessor& p)
                      "Pitch Mirror");
     pitchMirrorAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::pitchMirrorId), pitchMirror);
 
-    // The multi-function knobs: Spread on Time's ring, Cross on Feedback's, Width on Mix's, Low Cut on Tone's, each read
-    // as its readout says.
     using Fill = staple::ParameterRing::Fill;
     const auto makeRing = [this] (staple::Knob& dial, const char* id, const juce::String& help, Fill fill = Fill::fromStart) {
         auto made = std::make_unique<staple::ParameterRing> (dial, parameter (id), fill);
@@ -98,22 +73,19 @@ Body::Body (PluginProcessor& p)
         staple::setHelp (*made, help, parameter (id).getName (64));
         return made;
     };
-    spreadRing = makeRing (timeHero.knob(), ids::spreadId,
+    spreadRing = makeRing (wheel.knob(), ids::spreadId,
                            "Offset the left and right echoes in Single mode.");
-    crossRing = makeRing (feedbackHero.knob(), ids::crossId,
+    crossRing = makeRing (wheel.knob(), ids::crossId,
                           "Set how much of each repeat crosses to the other side in Ping-pong mode.");
-    widthRing = makeRing (mixHero.knob(), ids::widthId, "Set the stereo width of the echoes. At 0% they meet in the centre.");
+    widthRing = makeRing (mixKnob->knob(), ids::widthId, "Set the stereo width of the echoes. At 0% they meet in the centre.");
     lowCutRing = makeRing (toneKnob->knob(), ids::lowCutId, "Remove bass from each repeat. Turn fully left for Off.", Fill::band);
     // Low Cut and Tone on one scale, so the lit band is the echoes you hear, from Low Cut up to Tone. Off at either end
     // (Low Cut at 20 Hz, Tone at 20 kHz) leaves that end open.
     lowCutRing->setBandScale (juce::NormalisableRange<double> { 20.0, 20000.0,
                                                                 [] (double s, double e, double p) { return s * std::pow (e / s, p); },
                                                                 [] (double s, double e, double v) { return std::log (v / s) / std::log (e / s); } });
-    for (auto* hero : { &timeHero, &feedbackHero, &mixHero })
-        hero->knob().setLook (staple::Knob::Look::refined);
-    feedbackHero.knob().setGlyph (staple::Icon::restart);
-    mixHero.knob().setGlyph (staple::Icon::mix);
-    for (auto* ring : { spreadRing.get(), crossRing.get(), widthRing.get(), lowCutRing.get() })
+    mixKnob->setLook (staple::Knob::Look::refined, staple::Icon::mix);
+    for (auto* ring : { widthRing.get(), lowCutRing.get() })
         ring->setStyle (staple::ParameterRing::Style::hairline);
     toneKnob->setLook (staple::Knob::Look::refined, staple::Icon::tone);
     driveKnob->setLook (staple::Knob::Look::refined, staple::Icon::clip);
@@ -126,13 +98,10 @@ Body::Body (PluginProcessor& p)
         dial->knob().setNumericFace ([dial] (double) { return dial->valueText(); });
     }
     channels.setRefined (true);
-    timeHero.addRing (*spreadRing);
-    feedbackHero.addRing (*crossRing);
-    mixHero.addRing (*widthRing);
+    addAndMakeVisible (*widthRing);
     addAndMakeVisible (*lowCutRing);
-    timeHero.setTopIcons ({ &tap, &sync });
-    staple::useUnitEntry (feedbackHero.knob(), "%");
-    staple::useUnitEntry (mixHero.knob(), "%");
+    staple::useUnitEntry (feedbackControl(), "%");
+    staple::useUnitEntry (mixKnob->knob(), "%");
 
     namespace action = plugkit::ui::timeEffect;
     syncAttachment = action::bindSync (sync, parameter (ids::syncId), action::Target::delay);
@@ -145,20 +114,15 @@ Body::Body (PluginProcessor& p)
                                  "double-click to add or remove one, right-click for patterns.", "Taps");
     tapsAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::tapsId), tapsButton);
 
-    // Time, Feedback and Mix in plugkit's HeroRow, with Duck & Gate as eq1's slide-out panel on Mix: the Gate's
-    // threshold fader over the key's level, its on switch at the top, the Key choice under it, and Duck and the Gate's
-    // release as the panel's knobs. Its » lights while Duck is up or the Gate is on, closed or open.
-    for (auto* hero : { &timeHero, &feedbackHero })
-        heroRow.add (*hero);
-    heroRow.add (mixHero, &duckGate, "Duck & Gate", "Opens Duck and the Gate: they turn the echoes down while you play, or stop them when the key stops.");
-    heroRow.setSectionOn (
-        mixHero, [this] {
-            const auto settings = processor.heldSettings();
-            return settings.duck > 0.0 || settings.gateOn;
-        },
-        colour::dynRange);
-    heroRow.onWidthChange = [this] { resized(); };
-    heroRow.onPanelShown = [this] (HeroControl&, bool open) { processor.setDuckGateOpen (open); };
+    duckGateRow.isOn = [this] {
+        const auto settings = processor.heldSettings();
+        return settings.duck > 0.0 || settings.gateOn;
+    };
+    duckGateRow.setOpener ([this] (bool open) { processor.setDuckGateOpen (open); });
+    for (auto* button : { &duckGateRow.face(), static_cast<juce::Button*> (duckGateRow.openButton()) })
+        staple::setHelp (*button, "Opens Duck and the Gate: they turn the echoes down while you play, or stop them when the key stops.", "Duck & Gate");
+    addChildComponent (duckGate);
+    duckGateRow.setCard (duckGate, duckGateRow, [this] { return cardArea(); });
     using Binding = plugkit::ui::WetGateBinding;
     wetGate = std::make_unique<Binding> (duckGate, gateOn,
                                          Binding::Parameters { parameter (ids::gateId), parameter (ids::gateThresholdId),
@@ -172,20 +136,20 @@ Body::Body (PluginProcessor& p)
 
     // Follow the face order, including the two pitch actions.
     int order = 0;
-    for (auto* c : std::initializer_list<juce::Component*> { &picture, &freeze, &tapsButton, feelKnob, &channels, &heroRow,
-                                                             toneKnob, lowCutRing.get(), resonanceKnob, driveKnob, wowKnob,
-                                                             diffuseKnob, &pitchMirror, &pitchLoop, pitchKnob })
+    for (auto* c : std::initializer_list<juce::Component*> { &picture, &freeze, &tapsButton, &pitchMirror, &pitchLoop, pitchKnob,
+                                                             wowKnob, diffuseKnob, feelKnob, &channels, &wheel, toneKnob, lowCutRing.get(),
+                                                             resonanceKnob, driveKnob, &duckGateRow, mixKnob, widthRing.get(), &duckGate })
         c->setExplicitFocusOrder (++order);
 
     picture.onViewPicked = [this] (int choice) { setView (static_cast<PluginProcessor::View> (juce::jlimit (0, 2, choice))); };
-    attachTime (processor.heldSettings());
     setView (processor.view());
-    if (processor.duckGateOpen())
-        heroRow.showPanel (mixHero, true, false);
     tick (0.0);
 }
 
-Body::~Body() = default;
+Body::~Body()
+{
+    duckGateRow.setOpener (nullptr);
+}
 
 juce::RangedAudioParameter& Body::parameter (const juce::String& id)
 {
@@ -196,7 +160,8 @@ juce::RangedAudioParameter& Body::parameter (const juce::String& id)
 
 LabelledKnob& Body::addKnob (const juce::String& parameterId, const juce::String& label, const juce::String& hint)
 {
-    knobs.push_back (std::make_unique<LabelledKnob> (parameter (parameterId), label, smallKnob,
+    const float diameter = parameterId == ids::feelId || parameterId == ids::toneId ? refined::medium : refined::small;
+    knobs.push_back (std::make_unique<LabelledKnob> (parameter (parameterId), label, diameter,
                                                      [parameterId] (double plain) { return readoutText (parameterId, plain); }, hint));
     addAndMakeVisible (*knobs.back());
     return *knobs.back();
@@ -228,13 +193,12 @@ void Body::attachTime (const Settings& settings)
 {
     const bool right = settings.delayMode == DelayMode::dual && timeChannel == 1;
     const juce::String id = settings.sync ? (right ? ids::noteRightId : ids::noteLeftId) : (right ? ids::timeRightId : ids::timeLeftId);
+    if (timeAttachedTo.isEmpty() || settings.delayMode != shown.delayMode)
+        controls::selectRing (wheel, *spreadRing, *crossRing, settings.delayMode == DelayMode::single, settings.delayMode == DelayMode::pingPong);
     if (id == timeAttachedTo)
         return;
-    timeAttachment.reset();
-    auto& p = parameter (id);
-    auto& dial = timeHero.knob();
-    timeAttachment = std::make_unique<juce::SliderParameterAttachment> (p, dial);
-    plugkit::ui::timeEffect::configureTime (dial, p, settings.sync, true);
+    controls::attachTime (wheel, parameter (id), settings.sync);
+    heldAtLimit = false;
     timeAttachedTo = id;
 }
 
@@ -265,58 +229,55 @@ void Body::tick (double seconds)
         resized();
     }
 
-    // The main row's readings: the Time knob's channel, as its Note Value or in ms, marked where a long note is held at
-    // the longest the line holds.
-    const int channel = dual ? timeChannel : 0;
-    const auto bpm = processor.tempo();
-    const auto note = channel == 1 ? settings.noteRight : settings.noteLeft;
-    timeHero.setValueText (settings.sync ? plugkit::ui::valueText::noteValue (note)
-                                         : plugkit::ui::valueText::time (channel == 1 ? settings.timeRightMs : settings.timeLeftMs));
-    const bool held = settings.sync && plugkit::noteSeconds (note, bpm) > longestDelaySeconds;
-    timeHero.setHint (held ? "Held at " + plugkit::ui::valueText::time (longestDelaySeconds * 1000.0) + ", the longest the line holds. " + timeHelp
-                           : juce::String (timeHelp));
-    feedbackHero.setValueText (readoutText (ids::feedbackId, settings.feedback * parameters::percent));
-    mixHero.setValueText (readoutText (ids::mixId, settings.mix * parameters::percent));
-
-    // Spread applies in Single and Cross applies in Ping-Pong.
-    const bool single = settings.delayMode == DelayMode::single;
-    if (spreadRing->isEnabled() != single)
-        spreadRing->setEnabled (single);
-    crossRing->setEnabled (settings.delayMode == DelayMode::pingPong);
+    // The tempo can change without a parameter edit.
+    const auto note = dual && timeChannel == 1 ? settings.noteRight : settings.noteLeft;
+    const bool held = settings.sync && plugkit::noteSeconds (note, processor.tempo()) > longestDelaySeconds;
+    if (held != heldAtLimit)
+    {
+        heldAtLimit = held;
+        const auto hint = held ? "Held at " + plugkit::ui::valueText::time (longestDelaySeconds * 1000.0) + ", the longest the line holds. " + timeHelp
+                               : juce::String (timeHelp);
+        staple::setHelp (wheel.knob(), hint, wheel.knob().getName());
+    }
     if (! (settings == shown))
     {
         for (auto& k : knobs)
             k->repaint();
+        duckGateRow.repaint();
         shown = settings;
     }
+}
+
+juce::Rectangle<int> Body::cardArea() const
+{
+    return juce::Rectangle<int>::leftTopRightBottom (picture.getX() + layout::gap, freeze.getBottom() + layout::gap,
+                                                     picture.getRight() - layout::gap, strip.getY() + juce::roundToInt (strip.bulgeHeight()));
 }
 
 void Body::resized()
 {
     auto area = getLocalBounds();
-    plugkit::ui::delay::layOut (area, slab, heroRow, { feelKnob, toneKnob, resonanceKnob, driveKnob, wowKnob, diffuseKnob, pitchKnob },
-                                 *lowCutRing, sync, channels, pitchMirror, pitchLoop);
-    const auto slabBounds = slab.getBounds();
-    // The visualizer runs on behind the bell, its lower edge dissolving under it.
-    area = area.withBottom (ControlSlab::displayBottom (slabBounds));
+    if (area.isEmpty())
+        return;
+    const auto display = controls::layOut (area, strip, wheel,
+                                           { pitchKnob, wowKnob, diffuseKnob, feelKnob, toneKnob, resonanceKnob, driveKnob, mixKnob },
+                                           *lowCutRing, *widthRing, channels, pitchMirror, pitchLoop, duckGateRow);
+    outputLabel.place (output, area.removeFromRight (layout::meterWidth).withBottom (strip.getY()));
+    picture.setCoveredBottom (staple::ControlStrip::coveredDisplay (wheel.knob().getDiameter()));
+    picture.setBounds (display);
 
-    // The visualizer, and the Output meter at its right, which stops above the slab's bell. The key's level shows in the
-    // Gate's fader in the Duck & Gate panel.
-    auto meters = area.removeFromRight (layout::meterWidth).withTrimmedBottom (ControlSlab::bell + ControlSlab::underBell);
-    area.removeFromRight (layout::gap);
-    outputLabel.place (output, meters);
-    // It knows how much of it the slab covers, and keeps its labels and Field's floor above that.
-    picture.setCoveredBottom (ControlSlab::coveredDisplay);
-    picture.setBounds (area);
+    using View = plugkit::ui::TimeEffectView;
+    freeze.setBounds (View::freezeBounds (picture.viewSwitch().getBounds() + picture.getPosition()));
+    tapsButton.setBounds (freeze.getBounds().translated (freeze.getWidth() + View::lightGap / 2, 0));
 
-    // Freeze, compact, on the visualizer's top bar right after the View Switch (TimeEffectView::afterSwitch): there is
-    // no State Light, the button lit while Freeze holds says which it is (Pat, 2026-12-13). reverb1 places its Freeze
-    // the same way.
+    if (! cardRestored)
     {
-        const auto& views = picture.viewSwitch();
-        freeze.setBounds (plugkit::ui::TimeEffectView::freezeBounds (views.getBounds() + picture.getPosition()));
-        tapsButton.setBounds (freeze.getBounds().translated (freeze.getWidth() + plugkit::ui::TimeEffectView::lightGap / 2, 0));
+        cardRestored = true;
+        if (processor.duckGateOpen())
+            duckGateRow.setOpen (true);
     }
+    else if (duckGate.isCard())
+        duckGate.showAsCard (duckGateRow, cardArea(), &duckGateRow);
 }
 
 } // namespace delay1

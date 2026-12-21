@@ -164,9 +164,7 @@ Body::Body (PluginProcessor& p)
                                          Binding::Parameters { parameter (ids::gateId), parameter (ids::gateThresholdId),
                                                                parameter (ids::gateReleaseId), &parameter (ids::duckId) },
                                          processor.session().editHistory());
-    duckGate.threshold().readLevel = [this] { return keyDb; };
-    duckGate.setMiddle (&keyChip);
-    staple::setHelp (keyChip, "What Duck and the Gate listen to: your input, or a sidechain from your DAW.", "Key");
+    Binding::configureKey (duckGate, keyChip, [this] { return keyDb; });
     tap.setTitle ("Tap");
     staple::setHelp (tap, "Tap the beat: the time between your taps sets Time.", "Tap");
     tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };

@@ -67,7 +67,6 @@ PluginEditor::PluginEditor (PluginProcessor& p)
 {
     content().addAndMakeVisible (bodyComponent);
     bodyComponent.setExplicitFocusOrder (firstFocusOrder);
-    footerComponent.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
     open (footerComponent);
 }
 

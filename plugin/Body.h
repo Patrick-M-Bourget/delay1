@@ -3,7 +3,7 @@
 #include "plugkit/ui/WetGateBinding.h"
 
 // The same curved strip as Reverb1. Time and its Feedback satellite sit between
-// the character and filtering controls. Duck & Gate opens over the display.
+// the character and filtering controls. Gate opens over the display.
 
 #include "Controls.h"
 #include "PluginProcessor.h"
@@ -48,13 +48,11 @@ public:
     SegmentedSwitch& channelSwitch() { return channels; }
     staple::Wheel& timeControl() { return wheel; }
     staple::Knob& feedbackControl() { return *wheel.satellite(); }
-    LabelledKnob& mixControl() { return *mixKnob; }
     staple::SectionTab& duckGateTab() { return duckGateRow; }
     staple::SlideOutPanel& duckGatePanel() { return duckGate; }
-    staple::ChoiceChip& keyChoice() { return keyChip; }
-    // The small knob on the host parameter with this ID (Tone, Drive, Wow, Diffuse, Feel).
+    // The small knob on the host parameter with this ID (Tone, Drive, Width, Diffuse, Feel, Pitch).
     LabelledKnob& labelledKnob (const juce::String& parameterId);
-    // Spread and Cross share Time's outer lane. Width surrounds Mix, Low Cut surrounds Tone.
+    // Spread and Cross share Time's outer lane. Width carries Duck, Drive carries Wow and Tone carries Low Cut.
     staple::ParameterRing& ring (const juce::String& parameterId);
     // The ID of the host parameter the Time knob sets now: Note Value Left or Right while Sync is on, else Time Left or
     // Right.
@@ -102,15 +100,14 @@ private:
     juce::String timeAttachedTo;
     bool heldAtLimit = false, cardRestored = false;
     staple::SlideOutPanel duckGate;
-    staple::SectionTab duckGateRow { "Duck & Gate" };
-    staple::ChoiceChip keyChip;
+    staple::SectionTab duckGateRow { "Gate" };
     std::unique_ptr<plugkit::ui::WetGateBinding> wetGate;
     // The key's level as last read, for the Gate's fader.
     double keyDb = plugkit::levelFloorDb;
     std::vector<std::unique_ptr<LabelledKnob>> knobs;
-    LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *wowKnob = nullptr, *diffuseKnob = nullptr;
-    LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr, *resonanceKnob = nullptr, *mixKnob = nullptr;
-    std::unique_ptr<staple::ParameterRing> spreadRing, widthRing, lowCutRing, crossRing;
+    LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *diffuseKnob = nullptr;
+    LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr, *widthKnob = nullptr;
+    std::unique_ptr<staple::ParameterRing> spreadRing, wowRing, duckRing, lowCutRing, crossRing;
 
     Settings shown;
 };

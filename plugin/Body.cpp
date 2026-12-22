@@ -33,8 +33,7 @@ Body::Body (PluginProcessor& p)
           attachTime (processor.heldSettings());
       }),
       wheel (parameter (ids::timeLeftId), "Time", refined::wheelCompact, {}, timeHelp),
-      duckGate (parameterRanges::gateThresholdDb.low, parameterRanges::gateThresholdDb.high, "Duck", "DUCK", "Gate Release", "REL"),
-      keyChip (parameter (ids::keySourceId), p.session().editHistory(), {})
+      duckGate (parameterRanges::gateThresholdDb.low, parameterRanges::gateThresholdDb.high, "Gate Release", "RELEASE", "Unused", "")
 {
     setName ("Body");
     for (auto* c : std::initializer_list<juce::Component*> { &picture, &output, &outputLabel, &strip, &wheel, &freeze, &tapsButton, &duckGateRow })
@@ -42,14 +41,12 @@ Body::Body (PluginProcessor& p)
     addChildComponent (channels);
     controls::configureWheel (wheel, parameter (ids::feedbackId), parameter (ids::styleId), tap, sync);
     wheel.choiceDots()->onPick = [&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); };
-    mixKnob = &addKnob (ids::mixId, "Mix", "How loud the echoes are against your dry sound.");
-    toneKnob = &addKnob (ids::toneId, "Tone", "Darker to brighter echoes.");
+    widthKnob = &addKnob (ids::widthId, "Width", "Set the stereo width of the echoes. Turn the ring to duck them.");
+    toneKnob = &addKnob (ids::toneId, "Tone", "Filter the repeats. Drag Tone vertically in Frequency to set Resonance.");
     driveKnob = &addKnob (ids::driveId, "Drive", "Adds grit to the echoes.");
-    wowKnob = &addKnob (ids::wowId, "Wow", "Adds tape wobble to the echoes.");
     diffuseKnob = &addKnob (ids::diffuseId, "Diffuse", "Smears each repeat a little more, from crisp echoes to a wash.");
     feelKnob = &addKnob (ids::feelId, "Feel", "Pushes the echoes ahead of the beat or drags them behind.");
     feelKnob->knob().setBipolar (true);
-    resonanceKnob = &addKnob (ids::resonanceId, "Resonance", "Makes Tone ring at its frequency, a little more on each repeat.");
     pitchKnob = &addKnob (ids::pitchId, "Pitch", "Shifts the repeats up or down, in semitones.");
     pitchKnob->knob().setBipolar (true);
     addAndMakeVisible (pitchLoop);
@@ -77,31 +74,27 @@ Body::Body (PluginProcessor& p)
                            "Offset the left and right echoes in Single mode.");
     crossRing = makeRing (wheel.knob(), ids::crossId,
                           "Set how much of each repeat crosses to the other side in Ping-pong mode.");
-    widthRing = makeRing (mixKnob->knob(), ids::widthId, "Set the stereo width of the echoes. At 0% they meet in the centre.");
+    wowRing = makeRing (driveKnob->knob(), ids::wowId, "Add tape wobble to the echoes.");
+    duckRing = makeRing (widthKnob->knob(), ids::duckId, "Turn down the echoes while the key plays.");
     lowCutRing = makeRing (toneKnob->knob(), ids::lowCutId, "Remove bass from each repeat. Turn fully left for Off.", Fill::band);
     // Low Cut and Tone on one scale, so the lit band is the echoes you hear, from Low Cut up to Tone. Off at either end
     // (Low Cut at 20 Hz, Tone at 20 kHz) leaves that end open.
     lowCutRing->setBandScale (juce::NormalisableRange<double> { 20.0, 20000.0,
                                                                 [] (double s, double e, double p) { return s * std::pow (e / s, p); },
                                                                 [] (double s, double e, double v) { return std::log (v / s) / std::log (e / s); } });
-    mixKnob->setLook (staple::Knob::Look::refined, staple::Icon::mix);
-    for (auto* ring : { widthRing.get(), lowCutRing.get() })
-        ring->setStyle (staple::ParameterRing::Style::hairline);
+    controls::configureDrive (*driveKnob, *wowRing);
+    plugkit::ui::WetGateBinding::configureWidth (*widthKnob, *duckRing);
+    lowCutRing->setStyle (staple::ParameterRing::Style::hairline);
     toneKnob->setLook (staple::Knob::Look::refined, staple::Icon::tone);
-    driveKnob->setLook (staple::Knob::Look::refined, staple::Icon::clip);
-    wowKnob->setLook (staple::Knob::Look::refined, staple::Icon::character);
     diffuseKnob->setLook (staple::Knob::Look::refined, staple::Icon::shimmer);
     feelKnob->setLook (staple::Knob::Look::refined, staple::Icon::lookahead);
-    for (auto* dial : { pitchKnob, resonanceKnob })
-    {
-        dial->setLook (staple::Knob::Look::refined);
-        dial->knob().setNumericFace ([dial] (double) { return dial->valueText(); });
-    }
+    pitchKnob->setLook (staple::Knob::Look::refined);
+    pitchKnob->knob().setNumericFace ([this] (double) { return pitchKnob->valueText(); });
     channels.setRefined (true);
-    addAndMakeVisible (*widthRing);
+    addAndMakeVisible (*wowRing);
+    addAndMakeVisible (*duckRing);
     addAndMakeVisible (*lowCutRing);
     staple::useUnitEntry (feedbackControl(), "%");
-    staple::useUnitEntry (mixKnob->knob(), "%");
 
     namespace action = plugkit::ui::timeEffect;
     syncAttachment = action::bindSync (sync, parameter (ids::syncId), action::Target::delay);
@@ -109,26 +102,24 @@ Body::Body (PluginProcessor& p)
     controls::configureTaps (tapsButton);
     tapsAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::tapsId), tapsButton);
 
-    duckGateRow.isOn = [this] {
-        const auto settings = processor.heldSettings();
-        return settings.duck > 0.0 || settings.gateOn;
-    };
+    duckGateRow.isOn = [this] { return processor.heldSettings().gateOn; };
+    duckGate.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     addChildComponent (duckGate);
     using Binding = plugkit::ui::WetGateBinding;
     Binding::attachTab (duckGateRow, duckGate, picture, [this] (bool open) { processor.setDuckGateOpen (open); });
     wetGate = std::make_unique<Binding> (duckGate, gateOn,
                                          Binding::Parameters { parameter (ids::gateId), parameter (ids::gateThresholdId),
-                                                               parameter (ids::gateReleaseId), &parameter (ids::duckId) },
+                                                               parameter (ids::gateReleaseId), nullptr },
                                          processor.session().editHistory());
-    Binding::configureKey (duckGate, keyChip, [this] { return keyDb; });
+    duckGate.threshold().readLevel = [this] { return keyDb; };
     tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
     staple::setHelp (channels, "Which channel's Time the knob sets, in Dual.", "Time Channel");
 
     // Follow the face order, including the two pitch actions.
     int order = 0;
     for (auto* c : std::initializer_list<juce::Component*> { &picture, &freeze, &tapsButton, &pitchMirror, &pitchLoop, pitchKnob,
-                                                             wowKnob, diffuseKnob, feelKnob, &channels, &wheel, toneKnob, lowCutRing.get(),
-                                                             resonanceKnob, driveKnob, &duckGateRow, mixKnob, widthRing.get(), &duckGate })
+                                                             diffuseKnob, feelKnob, &channels, &wheel, toneKnob, lowCutRing.get(),
+                                                             driveKnob, wowRing.get(), &duckGateRow, widthKnob, duckRing.get(), &duckGate })
         c->setExplicitFocusOrder (++order);
 
     picture.onViewPicked = [this] (int choice) { setView (static_cast<PluginProcessor::View> (juce::jlimit (0, 2, choice))); };
@@ -161,8 +152,10 @@ staple::ParameterRing& Body::ring (const juce::String& parameterId)
 {
     if (parameterId == ids::spreadId)
         return *spreadRing;
-    if (parameterId == ids::widthId)
-        return *widthRing;
+    if (parameterId == ids::wowId)
+        return *wowRing;
+    if (parameterId == ids::duckId)
+        return *duckRing;
     if (parameterId == ids::crossId)
         return *crossRing;
     jassert (parameterId == ids::lowCutId);
@@ -220,6 +213,7 @@ void Body::tick (double seconds)
     const auto levels = processor.readLevels();
     picture.update (levels, seconds);
     keyDb = levels.keyDb;
+    duckRing->setLiveAmount (levels.duckReductionDb / Engine::fullDuckDb);
 
     const auto settings = processor.heldSettings();
     plugkit::ui::timeEffect::showFreeze (freeze, settings.freeze);
@@ -246,8 +240,8 @@ void Body::resized()
     if (area.isEmpty())
         return;
     const auto display = controls::layOut (area, strip, wheel,
-                                           { pitchKnob, wowKnob, diffuseKnob, feelKnob, toneKnob, resonanceKnob, driveKnob, mixKnob },
-                                           *lowCutRing, *widthRing, channels, pitchMirror, pitchLoop, duckGateRow);
+                                           { pitchKnob, diffuseKnob, feelKnob, toneKnob, driveKnob, widthKnob },
+                                           *lowCutRing, *wowRing, *duckRing, channels, pitchMirror, pitchLoop, duckGateRow);
     outputLabel.place (output, area.removeFromRight (layout::meterWidth).withBottom (strip.getY()));
     picture.setCoveredBottom (staple::ControlStrip::coveredDisplay (wheel.knob().getDiameter()));
     picture.setBounds (display);

@@ -117,6 +117,9 @@ public:
     // How far Duck lowers the wet signal at Duck 100%, in dB.
     static constexpr double fullDuckDb = 24.0;
 
+    // Audio thread only, after process(). The editor receives a separate atomic snapshot.
+    double lastDuckReductionDb() const { return ducker.lastGainReductionDb(); }
+
     // The echoes' peak since the last read, over every channel, as read from the line before Width and Mix, so it
     // shows the repeats at any Mix; this read resets it. The audio thread raises it once a piece; one reader thread
     // (the editor's) takes it. Lock-free, allocating nothing.

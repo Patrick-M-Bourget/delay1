@@ -22,7 +22,7 @@ The signal flow, in order: the input goes into the loop on Left and Right after 
 - **Feedback**: plugkit's Feedback, from 0% to 200%. Above 100% the echoes grow until the Loop Stage's soft limit holds them.
 - **Mix**: plugkit's Dry and Wet balance, 0% to 100%: the Dry signal at 1 less Mix and the Wet at Mix.
 - **Tone**: the Loop Stage's high cut, from 1 kHz to 20 kHz. At 20 kHz it reads Off.
-- **Resonance**: how far Tone rings at its frequency, 0% (the default, Tone's gentle one-pole) to 100% (plugkit's Loop Stage Resonance: a 2-pole low-pass at Q 4, +12 dB at Tone's frequency), so each repeat rings there a little more. With Feedback above about 25% at the top, the loop sings at Tone's frequency by itself, held by the Loop Stage's soft limit, and the tail is then the longest. It does nothing while Tone is Off. Its knob sits beside Tone.
+- **Resonance**: how far Tone rings at its frequency, 0% (the default, Tone's gentle one-pole) to 100% (plugkit's Loop Stage Resonance: a 2-pole low-pass at Q 4, +12 dB at Tone's frequency), so each repeat rings there a little more. With Feedback above about 25% at the top, the loop sings at Tone's frequency by itself, held by the Loop Stage's soft limit, and the tail is then the longest. It does nothing while Tone is Off. Drag Tone vertically in Frequency to adjust it.
 - **Low Cut**: the Loop Stage's low cut, from 20 Hz to 2 kHz. At 20 Hz it reads Off.
 - **Drive**: the Loop Stage's saturation, from 0 dB to 24 dB, plus the Style's own.
 - **Wow**: how far the Style's LFO moves each channel's read, 0% to 100%, up to 2 ms either way. It bends the echoes' pitch, as a tape machine's wow does.
@@ -38,13 +38,13 @@ The signal flow, in order: the input goes into the loop on Left and Right after 
 - **Freeze**: plugkit's Freeze on the loop: the input fades out of it and the echo goes back round as it is, at 100%, so it neither fades nor changes, while the Dry signal plays on. It is no host parameter and is never saved: loading a Preset or restoring a session turns it off.
 - **Duck**: plugkit's Duck Depth as a share, 0% to 100% of 24 dB, on the wet signal, keyed by Key Source.
 - **Gate**: plugkit's Wet Gate on the wet signal, keyed by Key Source, with its on switch, Gate Threshold (-60 dB to 0 dB) and Gate Release (10 ms to 1 s).
-- **Key Source**: plugkit's Key Source for Duck and the Gate, shown in Duck & Gate as the Key selector: Input (the default) or Sidechain.
+- **Key Source** selects the signal for Duck and Gate. The footer Key menu shows Internal for Input (default) and External for Sidechain.
 
 ## The editor (`plugin/`)
 
-The header holds presets, comparison, undo, redo and bypass. The visualizer fades behind the curved control panel. Output metering stays on the right. The footer holds Input, Style, Stereo, Time Change, the Ping-Pong Start side, Output and UI Scale. Contextual help sits below it.
+The header holds presets, comparison, undo, redo and bypass. The visualizer fades behind the curved control panel. Output metering stays on the right. The footer holds Input, Style, Stereo, Time Change, Key, the Ping-Pong Start side, Output and UI Scale. Contextual help sits below it.
 
-- **Main row** places Pitch, Wow, Diffuse and Feel to the left of Time and Tone, Resonance, Drive and Mix to its right. The rings on Tone and Mix adjust Low Cut and Width. Open Duck & Gate above Mix for Duck, Gate, Threshold, Release and Key.
+- **Main row** places Pitch, Diffuse and Feel to the left of Time and Tone, Drive and Width to its right. Turn the rings around Tone, Drive and Width for Low Cut, Wow and Duck. Open Gate above Width for Gate power, Threshold and Release. Drag Tone vertically in Frequency to adjust Resonance. Open Out to adjust Mix.
 - **Time wheel** shows milliseconds or a Note Value. Tap sits at the lower left and Sync at the lower right. Turn the smaller dial at the upper right for Feedback. Picking a Style dot sets Low Cut and Tone in the same undo step as choosing Style in the footer.
 - **View**: what the visualizer draws, picked on plugkit's View Switch in its top-left corner: **Trail**, **Field** or **Frequency**. It is saved with the session, in no Preset or A/B side and no undo step.
 - **Trail**: the echoes as bars on the host's beat grid, over plugkit's Input History of the input travelling along it. Each bar is as tall as its echo's level. In Ping-Pong the left echoes stand above the centre line and the right ones below it. Later echoes darken as Tone works on them. Dragging the first echo sideways sets Time, and dragging the tail's Handle up or down sets Feedback.

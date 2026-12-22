@@ -54,7 +54,7 @@ TEST_CASE ("The Output readout reads Output Gain, and greys out under Global Byp
     CHECK (output.isNotApplied());
 }
 
-TEST_CASE ("Input and Output leave room for Ping-Pong Start at minimum width")
+TEST_CASE ("Input and Output leave room for Key and Ping-Pong Start at minimum width")
 {
     Editor host;
     auto& footer = dynamic_cast<delay1::PluginEditor&> (*host.editor).footer();
@@ -62,6 +62,10 @@ TEST_CASE ("Input and Output leave room for Ping-Pong Start at minimum width")
     host.editor->setSize (size.x, size.y);
     host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
     host.settle();
+    CHECK (footer.getWidth() <= 960);
+    REQUIRE (footer.keySelector().isShowing());
+    CHECK (footer.keySelector().getWidth() >= footer.keySelector().getIdealWidth());
+    CHECK (footer.keySelector().getRight() < footer.startSelector().getX());
     REQUIRE (footer.startSelector().isShowing());
     CHECK (footer.startSelector().getWidth() >= footer.startSelector().getIdealWidth());
     CHECK (footer.startSelector().getRight() < footer.outputReadout().getX());

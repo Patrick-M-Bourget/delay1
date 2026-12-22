@@ -163,7 +163,7 @@ TEST_CASE ("The window's snapshots: Single panel, Freeze on", "[.screens]")
     playHits (host, 0.8);
     shot (host, "tone-band-both-off");
 
-    // Duck & Gate open beside Mix, Duck up and the Gate on, in Trail and in Field.
+    // Gate open above Width, Duck up and the Gate on, in Trail and in Field.
     host.set (delay1::parameters::duckId, 40.0f);
     host.set (delay1::parameters::gateId, 1.0f);
     body.duckGateTab().setOpen (true);

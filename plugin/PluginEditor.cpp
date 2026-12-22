@@ -32,6 +32,7 @@ Footer::Footer (PluginProcessor& p)
       stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Stereo"),
       timeChange (*p.parameterState().getParameter (parameters::timeChangeId), p.session().editHistory(), "Time Change"),
       start (*p.parameterState().getParameter (parameters::startSideId), p.session().editHistory(), "Start"),
+      key (*p.parameterState().getParameter (parameters::keySourceId), p.session().editHistory(), "Key", plugkit::ui::WetGateBinding::keyConfig()),
       mode (*p.parameterState().getParameter (parameters::delayModeId), [this] (float value) {
           start.setVisible (juce::roundToInt (value) == static_cast<int> (DelayMode::pingPong));
       })
@@ -39,7 +40,9 @@ Footer::Footer (PluginProcessor& p)
     addLeft (style);
     addLeft (stereo);
     addLeft (timeChange);
+    addLeft (key);
     addLeft (start);
+    plugkit::ui::WetGateBinding::helpKey (key.chip());
     mode.sendInitialUpdate();
     staple::setHelp (timeChange, "Glide to a new time, jump immediately or follow the selected style.", "Time Change");
     staple::setHelp (start, "Choose which side plays the first Ping-Pong repeat.", "Start Side");

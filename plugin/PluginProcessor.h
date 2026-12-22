@@ -112,8 +112,7 @@ public:
     };
     // Takes the peaks, which this read resets. One reader thread (the editor's).
     Levels readLevels();
-    // Whether a Sidechain is connected: the host gives the Sidechain bus channels, and something other than silence
-    // has arrived on it since playback was prepared. Any thread.
+    // The host enabled the sidechain bus. Its send can still be silent or unrouted.
     bool sidechainConnected() const;
 
     // The Output Meter's source (plugkit::ui::OutputLevelSource), on the message thread: the main bus's channels.
@@ -161,7 +160,6 @@ private:
     static void raise (std::atomic<float>& peak, float value);
     std::atomic<bool> heldKeyListen { false };
     std::atomic<float> inputPeak { 0.0f }, keyPeak { 0.0f }, duckReduction { 0.0f };
-    std::atomic<bool> sidechainHeard { false };
     std::array<plugkit::OutputLevelTap, plugkit::ui::ClipLights::numChannels> outputLevels;
     plugkit::ui::ClipLights clipLights;
     std::atomic<View> heldView { View::trail };

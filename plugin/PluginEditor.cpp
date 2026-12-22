@@ -30,7 +30,7 @@ Footer::Footer (PluginProcessor& p)
       stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Stereo"),
       timeChange (*p.parameterState().getParameter (parameters::timeChangeId), p.session().editHistory(), "Time Change"),
       start (*p.parameterState().getParameter (parameters::startSideId), p.session().editHistory(), "Start"),
-      key (*p.parameterState().getParameter (parameters::keySourceId), p.session().editHistory(), "Key", plugkit::ui::WetGateBinding::keyConfig()),
+      key (*p.parameterState().getParameter (parameters::keySourceId), p.session().editHistory(), "Key", plugkit::ui::FooterSelector::sidechainKey (p)),
       mode (*p.parameterState().getParameter (parameters::delayModeId), [this] (float value) {
           start.setVisible (juce::roundToInt (value) == static_cast<int> (DelayMode::pingPong));
       })

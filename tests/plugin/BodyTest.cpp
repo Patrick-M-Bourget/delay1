@@ -1239,9 +1239,10 @@ TEST_CASE ("With Key on Sidechain and no Sidechain connected, the visualizer say
     host.settle();
     CHECK (picture.message().isEmpty());
     host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::sidechain));
-    host.settleUntil ([&] { return picture.message().isNotEmpty(); });
-    CHECK (picture.message() == "No sidechain connected. Send one from your DAW, or set Key to Internal.");
-    // Once something arrives on the Sidechain, it is connected.
+    // An enabled sidechain with no audio yet is a valid external key.
+    playHits (host, 0.2, 0.0);
+    CHECK (picture.message().isEmpty());
+    CHECK (editorOf (host).footer().keySelector().chip().getButtonText() == "External");
     playHits (host, 0.2, 0.5);
     host.settleUntil ([&] { return picture.message().isEmpty(); });
     CHECK (picture.message().isEmpty());
@@ -1251,6 +1252,7 @@ TEST_CASE ("With Key on Sidechain and no Sidechain connected, the visualizer say
     removeSidechain (host);
     reopen (host);
     playHits (host, 0.2, 0.5);
+    CHECK (editorOf (host).footer().keySelector().chip().getButtonText() == "No bus");
     CHECK (juce::String (bodyOf (host).visualizer().message()) == delay1::Visualizer::missingSidechainText);
     CHECK (bodyOf (host).duckGatePanel().threshold().levelShown() < -59.0);
     host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::input));

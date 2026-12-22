@@ -172,6 +172,9 @@ struct Settings
     double feelMs = 0.0;
     double spreadMs = 0.0;
     TimeChange timeChange = TimeChange::byStyle;
+    // Trim and balance before dry/wet split and internal key detection.
+    double inputGainDb = 0.0;
+    double inputPan = 0.0;
     // The Output section, plugkit's and eq1's: Output Gain (-infinity to +36 dB), Output Pan, Pan Mode and Phase
     // Invert, last of all (plugkit's OutputStage).
     plugkit::OutputSettings output;

@@ -100,8 +100,6 @@ plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::F
     // file keeps both.
     config.presetFileExtension = ".delay1preset";
     config.factoryPresets = factoryPresets (config.presetFileExtension);
-    // Mix is the session's Mix, so the Preset Bar offers Lock Mix: browsing Presets on an aux keeps the blend.
-    config.mixParameterId = parameters::mixId;
     config.stateVersion = PluginProcessor::stateVersion;
     config.migrate = [freezeOff = std::move (freezeOff)] (juce::ValueTree& state) {
         migrate (state);
@@ -181,7 +179,7 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     const auto sidechainBuffer = getBusBuffer (buffer, true, 1);
     const ConstAudioBlock sidechain { sidechainBuffer.getArrayOfReadPointers(), sidechainBuffer.getNumChannels(), sidechainBuffer.getNumSamples() };
 
-    // The level feed: the input's peak before the Engine plays it, and the key's (getMagnitude allocates nothing).
+    // Measure the external key separately. Input trim applies only to the main signal.
     const int samples = main.getNumSamples();
     const auto magnitude = [samples] (const juce::AudioBuffer<float>& audio) {
         float peak = 0.0f;
@@ -189,16 +187,14 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
             peak = std::max (peak, audio.getMagnitude (ch, 0, samples));
         return std::isfinite (peak) ? peak : 0.0f;
     };
-    const float inputLevel = magnitude (main);
     const float sidechainLevel = sidechain.numChannels > 0 ? magnitude (sidechainBuffer) : 0.0f;
     if (sidechainLevel > 0.0f && ! sidechainHeard.load (std::memory_order_relaxed))
         sidechainHeard.store (true, std::memory_order_relaxed);
-    // Keyed by the Sidechain, the key is the Sidechain's, silent while none is connected.
-    raise (inputPeak, inputLevel);
-    raise (keyPeak, settings.keySource == KeySource::sidechain ? sidechainLevel : inputLevel);
-
     engine.process ({ main.getArrayOfWritePointers(), main.getNumChannels(), samples },
                     sidechain.numChannels > 0 ? &sidechain : nullptr);
+    const float inputLevel = engine.lastInputPeak();
+    raise (inputPeak, inputLevel);
+    raise (keyPeak, settings.keySource == KeySource::sidechain ? sidechainLevel : inputLevel);
     for (int ch = 0; ch < std::min (main.getNumChannels(), static_cast<int> (outputLevels.size())); ++ch)
         outputLevels[static_cast<std::size_t> (ch)].process (main.getReadPointer (ch), samples);
 }

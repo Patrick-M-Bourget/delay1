@@ -50,6 +50,8 @@ inline constexpr const char* tapCountId = "tap_count";
 juce::String tapTimeId (int index);
 juce::String tapLevelId (int index);
 juce::String tapPanId (int index);
+inline constexpr const char* inputGainId = "input_gain";
+inline constexpr const char* inputPanId = "input_pan";
 // The Output section's, plugkit's and eq1's (plugkit/ui/OutputParameters.h): Auto Gain, Output Gain, Output Pan, Pan
 // Mode and Phase Invert. Output Gain keeps the ID it shipped with, now -inf to +36 dB.
 inline constexpr const char* autoGainId = "auto_gain";
@@ -117,6 +119,8 @@ private:
     std::atomic<float>* taps;
     std::atomic<float>* tapCount;
     std::array<std::atomic<float>*, plugkit::maxTaps> tapTime {}, tapLevel {}, tapPan {};
+    std::atomic<float>* inputGain;
+    std::atomic<float>* inputPan;
     plugkit::ui::OutputParameterReader output;
     std::atomic<float>* globalBypass;
     std::atomic<bool> freeze { false };

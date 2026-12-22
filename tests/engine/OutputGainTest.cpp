@@ -60,10 +60,20 @@ TEST_CASE ("Output Gain glides to a new level, with no jump")
         CHECK (samples[i] >= samples[i - 1]);
 }
 
-TEST_CASE ("Global Bypass plays the input at unity, whatever Output Gain and Mix are")
+TEST_CASE ("Input trim and balance affect the direct signal before Mix")
 {
     delay1::Engine engine;
-    engine.setSettings ({ .output = { .gainDb = -24.0 }, .globalBypass = true });
+    engine.setSettings ({ .mix = 0.0, .inputGainDb = -6.0 });
+    engine.prepare (48000.0, 512, 2);
+    CHECK_THAT (playOnes (engine, 1), WithinAbs (std::pow (10.0, -6.0 / 20.0), 1.0e-6));
+    engine.setSettings ({ .mix = 0.0, .inputPan = 1.0 });
+    CHECK_THAT (playOnes (engine, 32), WithinAbs (0.0, 1.0e-6));
+}
+
+TEST_CASE ("Global Bypass plays the input at unity, whatever Input, Output Gain and Mix are")
+{
+    delay1::Engine engine;
+    engine.setSettings ({ .inputGainDb = -12.0, .inputPan = 1.0, .output = { .gainDb = -24.0 }, .globalBypass = true });
     engine.prepare (48000.0, 512, 2);
     CHECK_THAT (playOnes (engine, 1), WithinAbs (1.0f, 1.0e-6f));
 }

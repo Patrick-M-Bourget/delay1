@@ -11,7 +11,6 @@ namespace delay1
 
 namespace
 {
-// eq1's output popover, with no Output Meter toggle (delay1's meters always show), and Auto Gain's tooltip for a delay.
 plugkit::ui::OutputPopover::Options outputPopoverOptions()
 {
     plugkit::ui::OutputPopover::Options options;

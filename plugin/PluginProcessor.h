@@ -101,7 +101,7 @@ public:
     double tempo() const { return lastTempo.load(); }
 
     // The level feed's peaks since the last readLevels(), each over every channel, in dBFS down to plugkit's
-    // levelFloorDb: the input, before the Engine; the echoes, before Width and Mix (Engine::readEchoPeak); and the key
+    // levelFloorDb: the input, after trim and balance; the echoes, before Width and Mix (Engine::readEchoPeak); and the key
     // Duck and the Gate listen to: the input, or the Sidechain on Key Source Sidechain (silent while none is connected).
     struct Levels
     {

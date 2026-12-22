@@ -1,8 +1,4 @@
-// The Factory Presets (presets/factory, the spec's Factory presets): Default, and twelve more in six groups by job, each
-// listed by its name in its group (Factory/Group in the Preset browser), in the spec's order, with its Try note. Each loads and sets every host parameter it names
-// to the value it holds, and every other one to its default, so loading one never leaves a setting behind. None holds
-// Freeze or Global Bypass, and Freeze never comes back on from a Preset or a restored session, so a Preset always
-// plays.
+// Factory Presets recall their processing settings including Mix. The input and output routing stays in place.
 
 #include "Parameters.h"
 #include "TemporaryProcessor.h"
@@ -115,7 +111,7 @@ TEST_CASE ("Default and twelve Factory Presets in six groups by job are bundled,
     CHECK (folders == expected);
 }
 
-TEST_CASE ("Every Factory Preset loads each parameter it holds exactly, and the rest to their defaults")
+TEST_CASE ("Factory Presets restore processing parameters while preserving input and output routing")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
@@ -140,6 +136,9 @@ TEST_CASE ("Every Factory Preset loads each parameter it holds exactly, and the 
         }
 
         moveEverything (processor);
+        std::map<juce::String, float> routing;
+        for (const auto* id : { ids::inputGainId, ids::inputPanId, ids::outputGainId, ids::outputPanId, ids::panModeId, ids::phaseInvertId })
+            routing[id] = plainValue (*parameter (processor, id));
         REQUIRE (session.loadPreset (preset.preset, preset.name));
         CHECK (session.loadedPresetName() == preset.name);
         for (auto* raw : processor.getParameters())
@@ -148,6 +147,11 @@ TEST_CASE ("Every Factory Preset loads each parameter it holds exactly, and the 
             if (p == nullptr || p->getParameterID() == ids::globalBypassId)
                 continue;
             CAPTURE (p->getParameterID());
+            if (const auto saved = routing.find (p->getParameterID()); saved != routing.end())
+            {
+                CHECK_THAT (plainValue (*p), WithinAbs (saved->second, 1.0e-5));
+                continue;
+            }
             const auto found = settings.find (p->getParameterID());
             const float expected = found != settings.end() ? found->second : plainDefault (*p);
             const float loaded = plainValue (*p);
@@ -313,31 +317,26 @@ TEST_CASE ("Freeze never comes back on: not from a Factory Preset, a User Preset
     CHECK_THAT (plainValue (*parameter (other, ids::feedbackId)), WithinRel (70.0f, 1.0e-4f));
 }
 
-TEST_CASE ("With Lock Mix on, every Factory Preset keeps Mix; off, each loads its own Mix")
+TEST_CASE ("A user preset recalls its Mix and Auto Gain while preserving signal routing")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
     auto& session = processor.session();
-    REQUIRE (session.offersLockMix());
-    auto& mix = *parameter (processor, ids::mixId);
-    const auto mixOf = [&mix] { return mix.convertFrom0to1 (mix.getValue()); };
-    for (const auto& preset : session.presetLibrary().factoryPresets())
-    {
-        CAPTURE (preset.name);
-        session.setMixLocked (false);
-        set (processor, ids::mixId, 42.0f);
-        REQUIRE (session.loadPreset (preset.preset, preset.name));
-        const float own = mixOf();
-
-        session.setMixLocked (true);
-        set (processor, ids::mixId, 42.0f);
-        REQUIRE (session.loadPreset (preset.preset, preset.name));
-        CHECK_THAT (mixOf(), WithinAbs (42.0, 1.0e-3));
-        CHECK_FALSE (session.isLoadedPresetModified());
-        // The rest is the Preset's: loaded again unlocked, only Mix moves.
-        session.setMixLocked (false);
-        REQUIRE (session.loadPreset (preset.preset, preset.name));
-        CHECK_THAT (mixOf(), WithinAbs (own, 1.0e-3));
-    }
-    session.setMixLocked (false);
+    set (processor, ids::mixId, 38.0f);
+    set (processor, ids::autoGainId, 1.0f);
+    const auto preset = session.presetState();
+    set (processor, ids::mixId, 100.0f);
+    set (processor, ids::autoGainId, 0.0f);
+    set (processor, ids::inputGainId, -6.0f);
+    set (processor, ids::outputPanId, 27.0f);
+    REQUIRE (session.loadPreset (preset, "Blend"));
+    CHECK_THAT (plainValue (*parameter (processor, ids::mixId)), WithinAbs (38.0, 1.0e-4));
+    CHECK_THAT (plainValue (*parameter (processor, ids::autoGainId)), WithinAbs (1.0, 1.0e-4));
+    CHECK_THAT (plainValue (*parameter (processor, ids::inputGainId)), WithinAbs (-6.0, 1.0e-4));
+    CHECK_THAT (plainValue (*parameter (processor, ids::outputPanId)), WithinAbs (27.0, 1.0e-4));
+    CHECK_FALSE (session.isLoadedPresetModified());
+    set (processor, ids::outputGainId, -3.5f);
+    CHECK_FALSE (session.isLoadedPresetModified());
+    set (processor, ids::mixId, 47.0f);
+    CHECK (session.isLoadedPresetModified());
 }

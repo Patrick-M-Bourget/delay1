@@ -438,8 +438,8 @@ TEST_CASE ("The window's layout: the selectors in the footer, no side column, Ta
     auto& footer = editorOf (host).footer();
     host.settle();
 
-    // The footer keeps the mode selectors at left and the Output and UI Scale at right.
-    CHECK (footer.styleSelector().getX() == footerTokens::inset);
+    CHECK (footer.inputReadout().getX() == footerTokens::inset);
+    CHECK (footer.styleSelector().getX() >= footer.inputReadout().getRight() + footerTokens::gap);
     CHECK (footer.stereoSelector().getX() >= footer.styleSelector().getRight());
     CHECK (footer.timeChangeSelector().getX() > footer.stereoSelector().getRight());
     CHECK (footer.startSelector().getRight() + footerTokens::gap <= footer.outputReadout().getX());
@@ -1224,9 +1224,8 @@ TEST_CASE ("With Key on Sidechain and no Sidechain connected, the visualizer say
 TEST_CASE ("The level feed: the input's peak, and the key's (the input, or the Sidechain on Key Source Sidechain)")
 {
     Editor host;
+    host.set (ids::inputGainId, -6.0f);
     playHits (host, 0.6);
-
-    // The processor's feed, read directly once the editor no longer reads it.
     host.editor.reset();
     host.processor.readLevels();
     juce::AudioBuffer<float> buffer (4, 960);
@@ -1240,8 +1239,8 @@ TEST_CASE ("The level feed: the input's peak, and the key's (the input, or the S
     }
     host.processor.processBlock (buffer, midi);
     auto levels = host.processor.readLevels();
-    CHECK_THAT (levels.inputDb, WithinAbs (-12.04, 0.05));
-    CHECK_THAT (levels.keyDb, WithinAbs (-12.04, 0.05));
+    CHECK_THAT (levels.inputDb, WithinAbs (-18.04, 0.05));
+    CHECK_THAT (levels.keyDb, WithinAbs (-18.04, 0.05));
     host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::sidechain));
     for (int ch = 0; ch < 2; ++ch)
         buffer.clear (ch, 0, 960);

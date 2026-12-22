@@ -102,7 +102,8 @@ private:
     std::unique_ptr<juce::ButtonParameterAttachment> syncAttachment, pitchLoopAttachment, pitchMirrorAttachment;
     staple::Wheel wheel;
     juce::String timeAttachedTo;
-    bool heldAtLimit = false, cardRestored = false;
+    double lastNoteSeconds = 0.0;
+    bool cardRestored = false;
     staple::SlideOutPanel duckGate;
     staple::SectionTab duckGateRow { "Gate" };
     staple::IconButton holdSync { "Gate Hold Sync", staple::Icon::note };

@@ -297,6 +297,13 @@ TEST_CASE ("A synced Time longer than the line holds says it is held at the long
     playHits (host, 0.1);
     host.settleUntil ([&] { return staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("Limited"); });
     CHECK (staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("Limited to 8.00 s at this tempo"));
+    const auto hint = [&] { return staple::helpAt (&body.timeControl().knob(), &body).text; };
+    host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::quarter));
+    host.settleUntil ([&] { return hint().startsWith ("3.00 s at this tempo"); });
+    CHECK (hint().startsWith ("3.00 s at this tempo"));
+    host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::sixteenth));
+    host.settleUntil ([&] { return hint().startsWith ("750 ms at this tempo"); });
+    CHECK (hint().startsWith ("750 ms at this tempo"));
     host.set (ids::syncId, 0.0f);
     host.settleUntil ([&] { return staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("How far apart"); });
     CHECK (staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("How far apart"));

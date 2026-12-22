@@ -38,6 +38,11 @@ TEST_CASE ("Engine does not allocate while processing or taking new settings and
         settings.output = { .gainDb = 3.0 * (block % 17) - 24.0, .pan = (block % 3) - 1.0, .phaseInvert = block % 7 == 1 };
         settings.autoGain = block % 4 == 1;
         settings.globalBypass = block % 5 == 4;
+        settings.gateOn = block % 2 == 0;
+        settings.gateHoldSync = block % 3 == 0;
+        settings.gateAuto = block % 4 == 0;
+        settings.gateHoldMs = 10.0 + 15.0 * block;
+        engine.setKeyListen (block % 5 == 1);
         engine.setSettings (settings);
         plugkit::Transport transport;
         transport.bpm = 60.0 + block;

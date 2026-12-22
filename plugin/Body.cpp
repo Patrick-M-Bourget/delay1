@@ -36,7 +36,7 @@ Body::Body (PluginProcessor& p)
       duckGate (parameterRanges::gateThresholdDb.low, parameterRanges::gateThresholdDb.high, "Gate Release", "RELEASE", "Unused", "")
 {
     setName ("Body");
-    for (auto* c : std::initializer_list<juce::Component*> { &picture, &output, &outputLabel, &strip, &wheel, &freeze, &tapsButton, &duckGateRow })
+    for (auto* c : std::initializer_list<juce::Component*> { &picture, &output, &outputLabel, &strip, &wheel, &freeze, &keyListen, &tapsButton, &duckGateRow })
         addAndMakeVisible (*c);
     addChildComponent (channels);
     controls::configureWheel (wheel, parameter (ids::feedbackId), parameter (ids::styleId), tap, sync);
@@ -80,7 +80,7 @@ Body::Body (PluginProcessor& p)
     // Low Cut and Tone on one scale, so the lit band is the echoes you hear, from Low Cut up to Tone. Off at either end
     // (Low Cut at 20 Hz, Tone at 20 kHz) leaves that end open.
     lowCutRing->setBandScale (juce::NormalisableRange<double> { 20.0, 20000.0,
-                                                                [] (double s, double e, double p) { return s * std::pow (e / s, p); },
+                                                                [] (double s, double e, double fraction) { return s * std::pow (e / s, fraction); },
                                                                 [] (double s, double e, double v) { return std::log (v / s) / std::log (e / s); } });
     controls::configureDrive (*driveKnob, *wowRing);
     plugkit::ui::WetGateBinding::configureWidth (*widthKnob, *duckRing);
@@ -99,6 +99,7 @@ Body::Body (PluginProcessor& p)
     namespace action = plugkit::ui::timeEffect;
     syncAttachment = action::bindSync (sync, parameter (ids::syncId), action::Target::delay);
     action::bindFreeze (freeze, "Holds the echoes playing now.", processor.freezeOn(), [this] (bool on) { processor.setFreeze (on); });
+    action::bindKeyListen (keyListen, [&p] (bool held) { p.setKeyListen (held); });
     controls::configureTaps (tapsButton);
     tapsAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::tapsId), tapsButton);
 
@@ -109,15 +110,19 @@ Body::Body (PluginProcessor& p)
     Binding::attachTab (duckGateRow, duckGate, picture, [this] (bool open) { processor.setDuckGateOpen (open); });
     wetGate = std::make_unique<Binding> (duckGate, gateOn,
                                          Binding::Parameters { parameter (ids::gateId), parameter (ids::gateThresholdId),
-                                                               parameter (ids::gateReleaseId), nullptr },
+                                                               parameter (ids::gateReleaseId), nullptr, &parameter (ids::gateAutoId) },
                                          processor.session().editHistory());
     duckGate.threshold().readLevel = [this] { return keyDb; };
+    auto& release = duckGate.firstKnob();
+    holdRing = std::make_unique<staple::ParameterRing> (release, parameter (ids::gateHoldId));
+    holdNoteRing = std::make_unique<staple::ParameterRing> (release, parameter (ids::gateHoldNoteId));
+    wetGate->bindHold (*holdRing, *holdNoteRing, holdSync, parameter (ids::gateHoldSyncId), parameter (ids::gateHoldNoteId));
     tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
     staple::setHelp (channels, "Which channel's Time the knob sets, in Dual.", "Time Channel");
 
     // Follow the face order, including the two pitch actions.
     int order = 0;
-    for (auto* c : std::initializer_list<juce::Component*> { &picture, &freeze, &tapsButton, &pitchMirror, &pitchLoop, pitchKnob,
+    for (auto* c : std::initializer_list<juce::Component*> { &picture, &freeze, &keyListen, &tapsButton, &pitchMirror, &pitchLoop, pitchKnob,
                                                              diffuseKnob, feelKnob, &channels, &wheel, toneKnob, lowCutRing.get(),
                                                              driveKnob, wowRing.get(), &duckGateRow, widthKnob, duckRing.get(), &duckGate })
         c->setExplicitFocusOrder (++order);
@@ -129,6 +134,7 @@ Body::Body (PluginProcessor& p)
 
 Body::~Body()
 {
+    processor.setKeyListen (false);
     duckGateRow.setOpener (nullptr);
 }
 
@@ -150,6 +156,10 @@ LabelledKnob& Body::addKnob (const juce::String& parameterId, const juce::String
 
 staple::ParameterRing& Body::ring (const juce::String& parameterId)
 {
+    if (parameterId == ids::gateHoldId)
+        return *holdRing;
+    if (parameterId == ids::gateHoldNoteId)
+        return *holdNoteRing;
     if (parameterId == ids::spreadId)
         return *spreadRing;
     if (parameterId == ids::wowId)
@@ -205,6 +215,15 @@ void Body::setView (PluginProcessor::View v)
     picture.setView (v);
 }
 
+void Body::visibilityChanged()
+{
+    if (! isShowing())
+    {
+        keyListen.setState (juce::Button::buttonNormal);
+        processor.setKeyListen (false);
+    }
+}
+
 void Body::tick (double seconds)
 {
     if (picture.viewSwitch().chosen() != static_cast<int> (processor.view()))
@@ -217,6 +236,12 @@ void Body::tick (double seconds)
 
     const auto settings = processor.heldSettings();
     plugkit::ui::timeEffect::showFreeze (freeze, settings.freeze);
+    if (settings.globalBypass)
+        processor.setKeyListen (false);
+    keyListen.setEnabled (! settings.globalBypass);
+    const bool listening = processor.keyListen();
+    if (keyListen.getToggleState() != listening)
+        keyListen.setToggleState (listening, juce::dontSendNotification);
     attachTime (settings);
     const bool dual = settings.delayMode == DelayMode::dual;
     if (channels.isVisible() != dual)
@@ -248,6 +273,7 @@ void Body::resized()
 
     freeze.setBounds (picture.freezeTarget());
     tapsButton.setBounds (picture.tapsTarget());
+    keyListen.setBounds (picture.keyListenTarget());
 
     if (! cardRestored)
     {

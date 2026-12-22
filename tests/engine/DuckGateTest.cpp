@@ -211,3 +211,63 @@ TEST_CASE ("Key Source Sidechain: the Sidechain keys Duck and the Gate, stereo o
         CHECK (std::abs (20.0 * std::log10 (rms (d[0], 24000, 48000) / rms (e[0], 24000, 48000)) + 24.0) < 0.5);
     }
 }
+
+TEST_CASE ("Gate Hold follows transport independently of Time Sync, with the manual duration preserved")
+{
+    auto levelAfterKey = [] (bool sync, double bpm, double holdMs) {
+        auto settings = echo (0.8);
+        settings.gateOn = true;
+        settings.gateReleaseMs = 10.0;
+        settings.gateHoldSync = sync;
+        settings.gateHoldMs = holdMs;
+        auto engine = prepared (settings);
+        plugkit::Transport transport;
+        transport.bpm = bpm;
+        engine->setTransport (transport);
+        auto audio = tone (48000, 0.5f);
+        for (auto& channel : audio)
+            std::fill (channel.begin() + 24000, channel.end(), 0.0f);
+        play (*engine, audio);
+        return peak (audio[0], 42240, 43200); // 380–400 ms into the tail.
+    };
+    CHECK (levelAfterKey (false, 60, 10) < 1.0e-5f);
+    CHECK (levelAfterKey (false, 120, 500) > 0.05f);
+    CHECK (levelAfterKey (true, 60, 10) > 0.05f); // Eighth note, 500 ms.
+    CHECK (levelAfterKey (true, 120, 500) < 1.0e-5f);
+}
+
+TEST_CASE ("Key Listen follows trimmed Input and External, leaves echoes running and yields to bypass")
+{
+    auto settings = echo (0.5);
+    settings.inputGainDb = -6.020599913;
+    auto engine = prepared (settings);
+    auto reference = prepared (settings);
+    engine->setKeyListen (true);
+    const auto external = tone (24000, 0.75f, 440.0);
+    auto render = [&] (bool connected = true) {
+        auto audio = tone (24000, 0.5f);
+        engine->setSettings (settings);
+        play (*engine, audio, connected ? &external : nullptr);
+        return audio;
+    };
+    auto input = render();
+    CHECK (std::abs (peak (input[0], 18000, 24000) - 0.25f) < 1.0e-4f);
+    settings.keySource = delay1::KeySource::sidechain;
+    auto side = render();
+    CHECK (std::equal (side[0].begin() + 18000, side[0].end(), external[0].begin() + 18000));
+    CHECK (peak (render (false)[0], 18000, 24000) == 0.0f);
+    engine->setKeyListen (false);
+    auto released = render();
+    for (int block = 0; block < 4; ++block)
+    {
+        auto audio = tone (24000, 0.5f);
+        play (*reference, audio);
+        if (block == 3)
+            CHECK (std::equal (released[0].begin() + 18000, released[0].end(), audio[0].begin() + 18000));
+    }
+    engine->setKeyListen (true);
+    settings.globalBypass = true;
+    settings.mix = 0.0;
+    auto bypassed = render();
+    CHECK (std::abs (peak (bypassed[0], 18000, 24000) - 0.5f) < 1.0e-4f);
+}

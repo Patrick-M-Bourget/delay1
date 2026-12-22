@@ -90,9 +90,9 @@ std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> factoryPresets (const
         factoryPresetInfo());
 }
 
-// freezeOff turns Freeze off: Freeze never comes back on, so a Preset always plays when it loads, and a restored
-// session, whose echoes are gone, doesn't hold silence. Both run the migration, so it turns Freeze off after it.
-plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder, std::function<void()> freezeOff)
+// Preset loads and session restores both run migration. Stop the key audition and release Freeze
+// so the recalled delay plays immediately, even when the previous patch held silence.
+plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder, std::function<void()> clearActions)
 {
     plugkit::ui::Session::Config config;
     config.productName = "delay1";
@@ -101,9 +101,9 @@ plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::F
     config.presetFileExtension = ".delay1preset";
     config.factoryPresets = factoryPresets (config.presetFileExtension);
     config.stateVersion = PluginProcessor::stateVersion;
-    config.migrate = [freezeOff = std::move (freezeOff)] (juce::ValueTree& state) {
+    config.migrate = [clear = std::move (clearActions)] (juce::ValueTree& state) {
         migrate (state);
-        freezeOff();
+        clear();
     };
     config.window = PluginProcessor::window;
     config.userSettingsFile = std::move (userSettingsFile);
@@ -121,7 +121,10 @@ PluginProcessor::PluginProcessor (juce::File userSettingsFile, juce::File preset
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       parameters (*this, nullptr, "delay1", parameters::createLayout()),
-      sessionState (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), [this] { setFreeze (false); }))
+      sessionState (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), [this] {
+          setFreeze (false);
+          setKeyListen (false);
+      }))
 {
 }
 
@@ -163,6 +166,8 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     // only when they differ from the last. The host's bypass rides along, as Global Bypass.
     auto settings = reader.read();
     settings.globalBypass = settings.globalBypass || hostBypassed;
+    if (settings.globalBypass)
+        setKeyListen (false);
     if (! publishedSincePrepare || settings != publishedSettings)
     {
         publishedSettings = settings;
@@ -191,6 +196,7 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     const float sidechainLevel = sidechain.numChannels > 0 ? magnitude (sidechainBuffer) : 0.0f;
     if (sidechainLevel > 0.0f && ! sidechainHeard.load (std::memory_order_relaxed))
         sidechainHeard.store (true, std::memory_order_relaxed);
+    engine.setKeyListen (keyListen());
     engine.process ({ main.getArrayOfWritePointers(), main.getNumChannels(), samples },
                     sidechain.numChannels > 0 ? &sidechain : nullptr);
     duckReduction.store (settings.globalBypass ? 0.0f : static_cast<float> (engine.lastDuckReductionDb()), std::memory_order_relaxed);

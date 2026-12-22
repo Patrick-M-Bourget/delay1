@@ -110,6 +110,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     layout.add (table::make (table::Bool { globalBypassId, "Global Bypass", false }));
     // Append new host parameters to keep all existing automation indices stable.
     plugkit::ui::addInputParameters (layout);
+    table::addTo (layout, {
+        table::Float { gateHoldId, "Gate Hold", table::logarithmic (ranges::gateHoldMs), defaults.gateHoldMs, table::fixedText (0, "ms") },
+        table::Bool { gateAutoId, "Gate Auto", defaults.gateAuto },
+        table::Bool { gateHoldSyncId, "Gate Hold Sync", defaults.gateHoldSync },
+        table::Choice { gateHoldNoteId, "Gate Hold Note Value", plugkit::ui::valueText::noteValueNames (gateHoldNoteCount),
+                        plugkit::noteValueIndex (defaults.gateHoldNote, gateHoldNoteCount) } });
     return layout;
 }
 
@@ -133,6 +139,10 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       gate (parameters.getRawParameterValue (gateId)),
       gateThreshold (parameters.getRawParameterValue (gateThresholdId)),
       gateRelease (parameters.getRawParameterValue (gateReleaseId)),
+      gateHold (parameters.getRawParameterValue (gateHoldId)),
+      gateAuto (parameters.getRawParameterValue (gateAutoId)),
+      gateHoldSync (parameters.getRawParameterValue (gateHoldSyncId)),
+      gateHoldNote (parameters.getRawParameterValue (gateHoldNoteId)),
       keySource (parameters.getRawParameterValue (keySourceId)),
       width (parameters.getRawParameterValue (widthId)),
       cross (parameters.getRawParameterValue (crossId)),
@@ -196,6 +206,10 @@ Settings SettingsReader::read() const
              .gateOn = isOn (gate),
              .gateThresholdDb = static_cast<double> (gateThreshold->load()),
              .gateReleaseMs = static_cast<double> (gateRelease->load()),
+             .gateHoldMs = static_cast<double> (gateHold->load()),
+             .gateAuto = isOn (gateAuto),
+             .gateHoldSync = isOn (gateHoldSync),
+             .gateHoldNote = plugkit::noteValueAt (indexOf (gateHoldNote), gateHoldNoteCount),
              .keySource = choiceOf (keySource, keySources),
              .width = table::shareOfPercent (width),
              .cross = table::shareOfPercent (cross),

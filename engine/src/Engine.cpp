@@ -104,6 +104,7 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
     dryWet.prepare (sampleRate, channels, plugkit::runSamples, 0);
     ducker.prepare (sampleRate);
     wetGate.prepare (sampleRate, channels);
+    monitor.prepare (sampleRate);
     output.prepare (sampleRate, channels);
     autoGain.prepare (sampleRate, channels, channels);
     autoGainNow.store (0.0, std::memory_order_relaxed);
@@ -121,7 +122,10 @@ void Engine::setSettings (const Settings& settings)
 
 void Engine::setTransport (const plugkit::Transport& newTransport)
 {
+    const bool retimeGate = current.gateHoldSync && transport.tempo() != newTransport.tempo();
     transport = newTransport;
+    if (retimeGate)
+        updateGate (false);
     for (std::size_t ch = 0; ch < times.size(); ++ch)
         times[ch].setTarget (targetSamples (static_cast<int> (ch)));
     wowLfo.beginBlock (transport);
@@ -300,10 +304,7 @@ void Engine::apply (bool snap)
     plugkit::dynamics::DuckerSettings duck;
     duck.depthDb = current.duck * fullDuckDb;
     ducker.setSettings (duck, snap);
-    wetGate.setSettings (plugkit::dynamics::wetGateSettings (current.gateOn, current.gateThresholdDb, current.gateReleaseMs),
-                         plugkit::dynamics::DetectionSource::External,
-                         {},
-                         snap);
+    updateGate (snap);
 
     if (snap)
     {
@@ -311,6 +312,15 @@ void Engine::apply (bool snap)
             stage.reset();
         ducker.reset();
     }
+}
+
+void Engine::updateGate (bool snap)
+{
+    const auto& range = parameterRanges::gateHoldMs;
+    const double ms = current.gateHoldSync ? 1000.0 * plugkit::noteSeconds (current.gateHoldNote, transport.tempo()) : current.gateHoldMs;
+    wetGate.setSettings (plugkit::dynamics::wetGateSettings (current.gateOn, current.gateThresholdDb, current.gateReleaseMs,
+                                                             std::clamp (ms, range.low, range.high), current.gateAuto),
+                         plugkit::dynamics::DetectionSource::External, {}, snap);
 }
 
 void Engine::InsertFade::want (bool on, int fill, int runoutSamples, bool snap)
@@ -451,7 +461,7 @@ void Engine::process (AudioBlock main, const ConstAudioBlock* sidechain)
     blockInputPeak = inputStage.processAndMeasurePeak (main);
     // Auto Gain measures the input here and what Mix gives at the end, while Global Bypass is off, so the repeats
     // ringing out over the dry signal under it never move the correction.
-    const bool measuring = ! current.globalBypass;
+    const bool measuring = ! current.globalBypass && ! listening && ! monitor.active();
     if (measuring)
         autoGain.measureInput (ConstAudioBlock { main.channels, main.numChannels, main.numSamples });
     for (int start = 0; start < main.numSamples;)
@@ -630,6 +640,9 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
 
     wetAnalysis.push (ConstAudioBlock { main.channels, main.numChannels, main.numSamples });
     dryWet.sum (main);
+    monitor.process (main.channels, main.numChannels, main.numSamples, input.channels, input.numChannels,
+                     sidechain ? sidechain->channels : nullptr, sidechain ? sidechain->numChannels : 0,
+                     current.keySource == KeySource::sidechain, listening && ! current.globalBypass);
 
     // The echo tap: raised to this piece's peak, unless a reader has yet to take a higher one.
     float held = echoPeak.load (std::memory_order_relaxed);

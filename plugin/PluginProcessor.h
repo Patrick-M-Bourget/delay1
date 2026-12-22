@@ -86,6 +86,8 @@ public:
     // a session turns it off. Any thread.
     void setFreeze (bool on) { reader.setFreeze (on); }
     bool freezeOn() const { return reader.freezeOn(); }
+    void setKeyListen (bool held) { heldKeyListen.store (held, std::memory_order_relaxed); }
+    bool keyListen() const { return heldKeyListen.load (std::memory_order_relaxed); }
     // Brings the latency the host has up to the Engine's for the settings last played. Message thread: a timer does it
     // every plugkit::ui::LatencyReporter::intervalMs, and a test calls it as the timer would.
     void reportLatency() { latency.report(); }
@@ -157,6 +159,7 @@ private:
 
     // The level feed: peaks raised on the audio thread and taken by the editor, lock-free.
     static void raise (std::atomic<float>& peak, float value);
+    std::atomic<bool> heldKeyListen { false };
     std::atomic<float> inputPeak { 0.0f }, keyPeak { 0.0f }, duckReduction { 0.0f };
     std::atomic<bool> sidechainHeard { false };
     std::array<plugkit::OutputLevelTap, plugkit::ui::ClipLights::numChannels> outputLevels;

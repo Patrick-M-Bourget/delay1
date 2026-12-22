@@ -37,6 +37,7 @@ public:
     ~Body() override;
 
     void resized() override;
+    void visibilityChanged() override;
 
     PluginProcessor::View view() const;
     void setView (PluginProcessor::View view);
@@ -52,7 +53,7 @@ public:
     staple::SlideOutPanel& duckGatePanel() { return duckGate; }
     // The small knob on the host parameter with this ID (Tone, Drive, Width, Diffuse, Feel, Pitch).
     LabelledKnob& labelledKnob (const juce::String& parameterId);
-    // Spread and Cross share Time's outer lane. Width carries Duck, Drive carries Wow and Tone carries Low Cut.
+    // Spread and Cross share Time's outer lane. Width carries Duck, Drive carries Wow, Tone carries Low Cut and Release carries Hold.
     staple::ParameterRing& ring (const juce::String& parameterId);
     // The ID of the host parameter the Time knob sets now: Note Value Left or Right while Sync is on, else Time Left or
     // Right.
@@ -61,6 +62,8 @@ public:
     staple::IconButton& tapButton() { return tap; }
     staple::IconButton& freezeButton() { return freeze; }
     staple::IconButton& tapsToggle() { return tapsButton; }
+    staple::IconButton& holdSyncButton() { return holdSync; }
+    staple::IconButton& keyListenButton() { return keyListen; }
     staple::IconButton& gateButton() { return gateOn; }
     staple::IconButton& pitchLoopButton() { return pitchLoop; }
     staple::IconButton& pitchMirrorButton() { return pitchMirror; }
@@ -86,6 +89,7 @@ private:
     SegmentedSwitch channels;
     int timeChannel = 0;
     staple::IconButton tap { "Tap", staple::Icon::tap };
+    staple::IconButton keyListen { "Key Listen", staple::Icon::headphones };
     staple::IconButton freeze { "Freeze", staple::Icon::freeze };
     // Taps, compact beside Freeze: turns on the extra taps between the echoes, drawn on Trail (Tap Lane).
     staple::IconButton tapsButton { "Taps", staple::Icon::predelay };
@@ -101,6 +105,8 @@ private:
     bool heldAtLimit = false, cardRestored = false;
     staple::SlideOutPanel duckGate;
     staple::SectionTab duckGateRow { "Gate" };
+    staple::IconButton holdSync { "Gate Hold Sync", staple::Icon::note };
+    std::unique_ptr<staple::ParameterRing> holdRing, holdNoteRing;
     std::unique_ptr<plugkit::ui::WetGateBinding> wetGate;
     // The key's level as last read, for the Gate's fader.
     double keyDb = plugkit::levelFloorDb;

@@ -61,6 +61,7 @@
 #include "plugkit/TapSet.h"
 #include "plugkit/Transport.h"
 #include "plugkit/KeySource.h"
+#include "plugkit/KeyListen.h"
 #include "plugkit/WetGate.h"
 
 #include <array>
@@ -89,6 +90,8 @@ public:
     // The host's tempo and play head for the next block, at its first sample. A synced time follows the tempo by the
     // Time Change mode. Audio thread; allocates nothing.
     void setTransport (const plugkit::Transport& transport);
+    // Momentary audition, set on the audio thread. Never feeds back into the loop.
+    void setKeyListen (bool held) { listening = held; }
 
     // How long the output rings on after the input stops, in seconds, with these settings at bpm (the host's tempo, for
     // a synced time): the time the repeats take to fall 60 dB, the delay times (plus the Diffuser's own ring at
@@ -139,6 +142,7 @@ private:
     plugkit::MeanTap inputAnalysis, wetAnalysis;
     // Hands the current settings and transport to every stage, at once with snap.
     void apply (bool snap);
+    void updateGate (bool snap);
     // Hands the Output stage its settings and Auto Gain's correction: where it changes nothing under Global Bypass.
     void applyOutput (bool snap);
     // A piece of at most a run, from the run grid's runPosition.
@@ -220,6 +224,8 @@ private:
     std::atomic<double> autoGainNow { 0.0 };
     plugkit::dynamics::Ducker ducker;
     plugkit::dynamics::GateStage wetGate;
+    plugkit::KeyListen monitor;
+    bool listening = false;
     std::array<std::array<float, plugkit::runSamples>, maxChannels> keyCopy {}; // a piece's dry input, the Input key
     std::atomic<float> echoPeak { 0.0f };
     static_assert (std::atomic<float>::is_always_lock_free);

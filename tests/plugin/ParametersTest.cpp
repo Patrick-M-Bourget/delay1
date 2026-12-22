@@ -43,6 +43,7 @@ TEST_CASE ("The host parameters are the spec's, under IDs that never change")
     std::set<juce::String> expected { "style",    "delay_mode", "sync",       "note_left",      "note_right",
                                             "time_left", "time_right", "feedback",   "mix",            "drive",
                                             "wow",      "diffuse",    "resonance",    "low_cut",    "tone",       "duck",           "gate",
+                                            "gate_hold", "gate_auto", "gate_hold_sync", "gate_hold_note",
                                             "gate_threshold", "gate_release", "key_source", "width",      "cross",      "start_side",
                                             "feel",     "spread",     "time_change", "pitch", "pitch_in_loop", "pitch_mirror", "output_gain",   "global_bypass",
                                             // The Output section's, plugkit's and eq1's.

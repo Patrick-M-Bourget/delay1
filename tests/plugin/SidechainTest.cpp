@@ -69,3 +69,39 @@ TEST_CASE ("The Sidechain is never heard: a loud one leaves the output as it is"
             processor.releaseResources();
         }
 }
+
+TEST_CASE ("Key Listen releases on the audio block when External is unavailable or bypassed, without an editor")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    const auto stereo = juce::AudioChannelSet::stereo();
+    for (const auto& bus : { juce::AudioChannelSet::disabled(), stereo })
+    {
+        CAPTURE (bus.getDescription());
+        host::TemporaryProcessor processor;
+        REQUIRE (processor.setBusesLayout (layoutOf (stereo, bus)));
+        processor.prepareToPlay (48000.0, 64);
+        juce::AudioBuffer<float> audio (2 + bus.size(), 64);
+        audio.clear();
+        juce::MidiBuffer midi;
+        processor.setKeyListen (true);
+        processor.processBlock (audio, midi);
+        CHECK (processor.keyListen());
+
+        auto& state = processor.parameterState();
+        state.getParameter (delay1::parameters::keySourceId)->setValueNotifyingHost (1.0f);
+        processor.processBlock (audio, midi);
+        CHECK (processor.keyListen() == (bus == stereo));
+        state.getParameter (delay1::parameters::keySourceId)->setValueNotifyingHost (0.0f);
+        processor.processBlock (audio, midi);
+        CHECK (processor.keyListen() == (bus == stereo));
+
+        processor.setKeyListen (true);
+        processor.processBlockBypassed (audio, midi);
+        CHECK_FALSE (processor.keyListen());
+        processor.setKeyListen (true);
+        state.getParameter (delay1::parameters::globalBypassId)->setValueNotifyingHost (1.0f);
+        processor.processBlock (audio, midi);
+        CHECK_FALSE (processor.keyListen());
+        processor.releaseResources();
+    }
+}

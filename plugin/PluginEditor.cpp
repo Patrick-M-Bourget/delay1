@@ -35,9 +35,9 @@ Footer::Footer (PluginProcessor& p)
           start.setVisible (juce::roundToInt (value) == static_cast<int> (DelayMode::pingPong));
       })
 {
+    addLeft (key);
     addLeft (stereo);
     addLeft (timeChange);
-    addLeft (key);
     addLeft (start);
     plugkit::ui::WetGateBinding::helpKey (key.chip());
     mode.sendInitialUpdate();

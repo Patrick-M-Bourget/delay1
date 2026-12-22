@@ -63,17 +63,17 @@ void migrate (juce::ValueTree& state)
 const std::vector<plugkit::ui::PresetLibrary::FactoryPresetInfo>& factoryPresetInfo()
 {
     static const std::vector<plugkit::ui::PresetLibrary::FactoryPresetInfo> info {
-        { "Vocals", "Slapback", "Try: Time, then Mix." },
-        { "Vocals", "Vocal Throw", "Try: Duck, then Mix." },
-        { "Vocals", "Gated Echo", "Try: drag the Gate line on the Key meter." },
+        { "Vocals", "Slapback", "Try: Time, then Mix in Out." },
+        { "Vocals", "Vocal Throw", "Try: Duck on Width, then Mix in Out." },
+        { "Vocals", "Gated Echo", "Try: open Gate above Width and drag Threshold." },
         { "Guitar", "Dotted Eighth", "Try: Tap, then Feedback." },
-        { "Guitar", "Tape Echo", "Try: Drive and Wow." },
+        { "Guitar", "Tape Echo", "Try: Drive and its Wow ring." },
         { "Keys & Synths", "Ping-Pong Synth", "Try: Width, by the edge arrows in Field view." },
         { "Keys & Synths", "Ambient Wash", "Try: Diffuse, then Feedback." },
         { "Keys & Synths", "Freeze Pad", "Try: play a chord, then press Freeze." },
-        { "Drums", "Gated Drums", "Try: send a kick to the sidechain, then drag the Gate line." },
+        { "Drums", "Gated Drums", "Try: send a kick to the sidechain, then set Gate Threshold." },
         { "Drums", "Tap Rhythm", "Try: drag the taps on Trail, or right-click them for a pattern." },
-        { "Creative", "Lo-Fi Haze", "Try: Wow, then Freeze." },
+        { "Creative", "Lo-Fi Haze", "Try: Wow on Drive, then Freeze." },
         { "Creative", "Runaway", "Try: ride Feedback and turn Time for pitch swoops." },
         { "Creative", "Shimmer", "Try: turn Pitch up 7 st for a fifth or 12 st for an octave." },
         { "Creative", "Scattered Taps", "Try: right-click the taps on Trail and pick Random." },
@@ -131,6 +131,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int maximumExpectedSampl
     for (auto& tap : outputLevels)
         tap.prepare (sampleRate);
     sidechainHeard.store (false);
+    duckReduction.store (0.0f, std::memory_order_relaxed);
     publishedSincePrepare = false;
     latency.reportNow (Engine::latencySamplesFor (reader.read(), sampleRate));
 }
@@ -192,6 +193,7 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
         sidechainHeard.store (true, std::memory_order_relaxed);
     engine.process ({ main.getArrayOfWritePointers(), main.getNumChannels(), samples },
                     sidechain.numChannels > 0 ? &sidechain : nullptr);
+    duckReduction.store (settings.globalBypass ? 0.0f : static_cast<float> (engine.lastDuckReductionDb()), std::memory_order_relaxed);
     const float inputLevel = engine.lastInputPeak();
     raise (inputPeak, inputLevel);
     raise (keyPeak, settings.keySource == KeySource::sidechain ? sidechainLevel : inputLevel);
@@ -211,7 +213,8 @@ PluginProcessor::Levels PluginProcessor::readLevels()
 {
     return { .inputDb = peakDb (inputPeak.exchange (0.0f, std::memory_order_relaxed)),
              .echoDb = peakDb (engine.readEchoPeak()),
-             .keyDb = peakDb (keyPeak.exchange (0.0f, std::memory_order_relaxed)) };
+             .keyDb = peakDb (keyPeak.exchange (0.0f, std::memory_order_relaxed)),
+             .duckReductionDb = duckReduction.load (std::memory_order_relaxed) };
 }
 
 bool PluginProcessor::sidechainConnected() const

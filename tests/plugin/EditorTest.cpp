@@ -65,7 +65,9 @@ TEST_CASE ("Input and Output leave room for Key and Ping-Pong Start at minimum w
     CHECK (footer.getWidth() <= 960);
     REQUIRE (footer.keySelector().isShowing());
     CHECK (footer.keySelector().getWidth() >= footer.keySelector().getIdealWidth());
-    CHECK (footer.keySelector().getRight() < footer.startSelector().getX());
+    CHECK (footer.inputReadout().getRight() < footer.keySelector().getX());
+    CHECK (footer.keySelector().getRight() < footer.stereoSelector().getX());
+    CHECK (footer.keySelector().getExplicitFocusOrder() < footer.stereoSelector().getExplicitFocusOrder());
     REQUIRE (footer.startSelector().isShowing());
     CHECK (footer.startSelector().getWidth() >= footer.startSelector().getIdealWidth());
     CHECK (footer.startSelector().getRight() < footer.outputReadout().getX());

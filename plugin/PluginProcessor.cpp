@@ -165,8 +165,6 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     // only when they differ from the last. The host's bypass rides along, as Global Bypass.
     auto settings = reader.read();
     settings.globalBypass = settings.globalBypass || hostBypassed;
-    if (settings.globalBypass)
-        setKeyListen (false);
     if (! publishedSincePrepare || settings != publishedSettings)
     {
         publishedSettings = settings;
@@ -193,7 +191,13 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
         return std::isfinite (peak) ? peak : 0.0f;
     };
     const float sidechainLevel = sidechain.numChannels > 0 ? magnitude (sidechainBuffer) : 0.0f;
-    engine.setKeyListen (keyListen());
+    bool listen = keyListen();
+    if (listen && (settings.globalBypass || (settings.keySource == KeySource::sidechain && sidechain.numChannels == 0)))
+    {
+        setKeyListen (false);
+        listen = false;
+    }
+    engine.setKeyListen (listen);
     engine.process ({ main.getArrayOfWritePointers(), main.getNumChannels(), samples },
                     sidechain.numChannels > 0 ? &sidechain : nullptr);
     duckReduction.store (settings.globalBypass ? 0.0f : static_cast<float> (engine.lastDuckReductionDb()), std::memory_order_relaxed);

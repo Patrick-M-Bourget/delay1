@@ -1241,6 +1241,7 @@ TEST_CASE ("With Key on Sidechain and no Sidechain connected, the visualizer say
     host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::sidechain));
     // An enabled sidechain with no audio yet is a valid external key.
     playHits (host, 0.2, 0.0);
+    CHECK (bodyOf (host).keyListenButton().isEnabled());
     CHECK (picture.message().isEmpty());
     CHECK (editorOf (host).footer().keySelector().chip().getButtonText() == "External");
     playHits (host, 0.2, 0.5);
@@ -1253,11 +1254,22 @@ TEST_CASE ("With Key on Sidechain and no Sidechain connected, the visualizer say
     reopen (host);
     playHits (host, 0.2, 0.5);
     CHECK (editorOf (host).footer().keySelector().chip().getButtonText() == "No bus");
+    auto& listen = bodyOf (host).keyListenButton();
+    CHECK_FALSE (listen.isEnabled());
+    CHECK (staple::helpTextOf (listen).contains ("Enable the sidechain"));
     CHECK (juce::String (bodyOf (host).visualizer().message()) == delay1::Visualizer::missingSidechainText);
     CHECK (bodyOf (host).duckGatePanel().threshold().levelShown() < -59.0);
     host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::input));
     host.settleUntil ([&] { return bodyOf (host).visualizer().message().isEmpty(); });
     CHECK (bodyOf (host).visualizer().message().isEmpty());
+    REQUIRE (listen.isEnabled());
+    CHECK (staple::helpTextOf (listen).contains ("Hold to hear"));
+    listen.setState (juce::Button::buttonDown);
+    REQUIRE (host.processor.keyListen());
+    host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::sidechain));
+    host.settleUntil ([&] { return ! listen.isEnabled(); });
+    CHECK_FALSE (host.processor.keyListen());
+    CHECK_FALSE (listen.getToggleState());
 }
 
 TEST_CASE ("The Duck meter reports the processed key and clears in bypass")

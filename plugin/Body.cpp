@@ -236,9 +236,9 @@ void Body::tick (double seconds)
 
     const auto settings = processor.heldSettings();
     plugkit::ui::timeEffect::showFreeze (freeze, settings.freeze);
-    if (settings.globalBypass)
+    const bool missingKey = settings.keySource == KeySource::sidechain && ! processor.sidechainConnected();
+    if (! plugkit::ui::detector::updateAuditionAvailability (keyListen, settings.globalBypass, missingKey))
         processor.setKeyListen (false);
-    keyListen.setEnabled (! settings.globalBypass);
     const bool listening = processor.keyListen();
     if (keyListen.getToggleState() != listening)
         keyListen.setToggleState (listening, juce::dontSendNotification);

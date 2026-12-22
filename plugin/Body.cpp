@@ -198,12 +198,12 @@ void Body::attachTime (const Settings& settings)
 
     // Switching modes can leave the same parameter attached. Tempo can also change independently.
     const auto note = right ? settings.noteRight : settings.noteLeft;
-    const bool held = settings.sync && plugkit::noteSeconds (note, processor.tempo()) > longestDelaySeconds;
-    if (targetChanged || modeChanged || held != heldAtLimit)
+    const double seconds = settings.sync ? plugkit::noteSeconds (note, processor.tempo()) : 0.0;
+    if (targetChanged || modeChanged || ! juce::approximatelyEqual (seconds, lastNoteSeconds))
     {
-        heldAtLimit = held;
+        lastNoteSeconds = seconds;
         const auto* hint = controls::timeHint (settings.delayMode == DelayMode::dual, right, settings.delayMode == DelayMode::pingPong);
-        plugkit::ui::timeEffect::showTimeHelp (wheel.knob(), hint, held, longestDelaySeconds);
+        plugkit::ui::timeEffect::showTimeHelp (wheel.knob(), hint, seconds > longestDelaySeconds, longestDelaySeconds, seconds);
     }
 }
 

@@ -17,20 +17,19 @@
 namespace delay1
 {
 
-// Style, Stereo, Time Change, Key and Ping-Pong Start sit between PlugKit's Input and Output readouts.
+// Stereo, Time Change, Key and Ping-Pong Start sit between PlugKit's Input and Output readouts.
 class Footer final : public plugkit::ui::PluginFooter
 {
 public:
     explicit Footer (PluginProcessor& processor);
 
-    plugkit::ui::FooterSelector& styleSelector() { return style; }
     plugkit::ui::FooterSelector& timeChangeSelector() { return timeChange; }
     plugkit::ui::FooterSelector& startSelector() { return start; }
     plugkit::ui::FooterSelector& keySelector() { return key; }
     plugkit::ui::FooterSelector& stereoSelector() { return stereo; }
 
 private:
-    plugkit::ui::FooterSelector style, stereo, timeChange, start, key;
+    plugkit::ui::FooterSelector stereo, timeChange, start, key;
     juce::ParameterAttachment mode;
 };
 

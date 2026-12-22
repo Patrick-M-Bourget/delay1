@@ -352,26 +352,26 @@ TEST_CASE ("The Time knob sets the Note Value while Sync is on, the time in ms w
     CHECK (hint().contains ("Spread"));
 }
 
-TEST_CASE ("The Style selector chooses the Style with its Low Cut and Tone as one undo step; the Stereo selector picks its own")
+TEST_CASE ("Arrow keys on the Style dots apply a voicing in one undo step independently of footer Stereo")
 {
     Editor host;
     auto& footer = editorOf (host).footer();
+    auto* dots = bodyOf (host).timeControl().choiceDots();
+    REQUIRE (dots != nullptr);
     host.settle();
-    CHECK (footer.styleSelector().getLabel() == "Style");
+    CHECK (dots->chosenName() == "Tape");
     CHECK (footer.stereoSelector().getLabel() == "Stereo");
-    CHECK (footer.styleSelector().chip().getButtonText() == "Tape");
     CHECK (footer.stereoSelector().chip().getButtonText() == "Single");
-    host.set (ids::toneId, 15000.0f);
     const int steps = host.processor.session().editHistory().undoSteps();
-    footer.styleSelector().chip().pick (static_cast<int> (delay1::Style::loFi));
-    const auto voicing = delay1::voicing (delay1::Style::loFi);
+    REQUIRE (dots->keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
+    host.settle();
+    const auto voicing = delay1::voicing (delay1::Style::analog);
     const auto held = host.processor.heldSettings();
-    CHECK (held.style == delay1::Style::loFi);
+    CHECK (held.style == delay1::Style::analog);
     CHECK_THAT (held.lowCutHz, WithinAbs (voicing.lowCutHz, 0.5));
     CHECK_THAT (held.toneHz, WithinAbs (voicing.toneHz, 0.5));
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
-    host.settleUntil ([&] { return footer.styleSelector().chip().getButtonText() == "Lo-Fi"; });
-    CHECK (footer.styleSelector().chip().getButtonText() == "Lo-Fi");
+    CHECK (dots->chosenName() == "Analog");
 
     footer.stereoSelector().chip().pick (static_cast<int> (delay1::DelayMode::pingPong));
     host.settleUntil ([&] { return footer.stereoSelector().chip().getButtonText() == "Ping-Pong"; });
@@ -440,8 +440,7 @@ TEST_CASE ("The window's layout: the selectors in the footer, no side column, Ta
     host.settle();
 
     CHECK (footer.inputReadout().getX() == footerTokens::inset);
-    CHECK (footer.styleSelector().getX() >= footer.inputReadout().getRight() + footerTokens::gap);
-    CHECK (footer.stereoSelector().getX() >= footer.styleSelector().getRight());
+    CHECK (footer.stereoSelector().getX() >= footer.inputReadout().getRight() + footerTokens::gap);
     CHECK (footer.timeChangeSelector().getX() > footer.stereoSelector().getRight());
     CHECK (footer.startSelector().getRight() + footerTokens::gap <= footer.outputReadout().getX());
     CHECK (footer.outputReadout().getRight() < footer.uiScaleMenu().getX());
@@ -453,7 +452,7 @@ TEST_CASE ("The window's layout: the selectors in the footer, no side column, Ta
     CHECK (wheel.getLook() == staple::Knob::Look::refined);
     CHECK (wheel.satellite() == &body.feedbackControl());
     REQUIRE (wheel.choiceDots() != nullptr);
-    CHECK (wheel.choiceDots()->chosenName() == footer.styleSelector().chip().getButtonText());
+    CHECK (wheel.choiceDots()->chosenName() == "Tape");
     CHECK (wheel.cornerIcon (staple::Wheel::Corner::lowerLeft) == &body.tapButton());
     CHECK (wheel.cornerIcon (staple::Wheel::Corner::lowerRight) == &body.syncButton());
     const auto time = body.getLocalArea (&wheel, wheel.getLocalBounds());
@@ -610,7 +609,7 @@ TEST_CASE ("Time routes outer drags to the active stereo setting without changin
     CHECK (host.value (ids::crossId) == cross);
 }
 
-TEST_CASE ("Style dots apply the same voicing as the footer in a single undo step")
+TEST_CASE ("Style dots apply voicing in a single undo step")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -623,7 +622,7 @@ TEST_CASE ("Style dots apply the same voicing as the footer in a single undo ste
     dots->pick (static_cast<int> (delay1::Style::loFi));
     host.settle();
     CHECK (history.undoSteps() == steps + 1);
-    CHECK (editorOf (host).footer().styleSelector().chip().getButtonText() == "Lo-Fi");
+    CHECK (dots->chosenName() == "Lo-Fi");
     const auto voice = delay1::voicing (delay1::Style::loFi);
     CHECK_THAT (host.value (ids::toneId), WithinAbs (voice.toneHz, 0.5));
     CHECK_THAT (host.value (ids::lowCutId), WithinAbs (voice.lowCutHz, 0.5));
@@ -888,6 +887,38 @@ TEST_CASE ("The Gate's fader shows the key's level, and its threshold and releas
     playHits (host, 0.6);
     CHECK (panel.threshold().levelShown() > -20.0);
     CHECK (panel.threshold().levelShown() < 0.0);
+}
+
+TEST_CASE ("Gate Auto keeps Hold available, Sync swaps its ring and manual values survive")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    body.duckGateTab().setOpen (true);
+    host.set (ids::gateId, 1.0f);
+    host.settle();
+    auto& panel = body.duckGatePanel();
+    auto& time = body.ring (ids::gateHoldId);
+    auto& note = body.ring (ids::gateHoldNoteId);
+    REQUIRE (time.isShowing());
+    CHECK_FALSE (note.isShowing());
+    CHECK (panel.firstKnob().isEnabled());
+    host.set (ids::gateAutoId, 1.0f);
+    host.settle();
+    CHECK_FALSE (panel.threshold().isEnabled());
+    CHECK_FALSE (panel.firstKnob().isEnabled());
+    CHECK (time.isEnabled());
+    CHECK (body.holdSyncButton().isEnabled());
+    click (body.holdSyncButton());
+    host.settle();
+    CHECK (host.processor.heldSettings().gateHoldSync);
+    CHECK_FALSE (time.isShowing());
+    CHECK (note.isShowing());
+    CHECK (note.isEnabled());
+    host.set (ids::gateAutoId, 0.0f);
+    host.settle();
+    CHECK (panel.threshold().isEnabled());
+    CHECK (panel.firstKnob().isEnabled());
+    CHECK_THAT (host.value (ids::gateReleaseId), WithinAbs (150.0, 0.01));
 }
 
 TEST_CASE ("Tab reaches Gate, Width and Duck in visual order")
@@ -1304,7 +1335,6 @@ TEST_CASE ("Tap sets the time between taps on both channels: in ms with Sync off
 TEST_CASE ("The editor's snapshots: Trail, Field, Field frozen on Lo-Fi, Ping-Pong with the Gate, a missing Sidechain, the preset menu")
 {
     Editor host;
-    auto& footer = editorOf (host).footer();
     // A vocal throw: 1/4 at 120 BPM, Feedback 35%, Mix 35%, Tone 4 kHz, Drive 2 dB, Wow 15%, Duck 60%, Ping-Pong.
     host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::quarter));
     host.set (ids::feedbackId, 35.0f);
@@ -1320,7 +1350,7 @@ TEST_CASE ("The editor's snapshots: Trail, Field, Field frozen on Lo-Fi, Ping-Po
 
 
     // A lo-fi haze in Field: 1/4 dotted, Feedback 55%, Wow 40%, Tone 3 kHz, no Duck, still Ping-Pong.
-    footer.styleSelector().chip().pick (static_cast<int> (delay1::Style::loFi));
+    bodyOf (host).timeControl().choiceDots()->pick (static_cast<int> (delay1::Style::loFi));
     host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::quarter, plugkit::NoteFeel::dotted));
     host.set (ids::feedbackId, 55.0f);
     host.set (ids::wowId, 40.0f);
@@ -1337,7 +1367,7 @@ TEST_CASE ("The editor's snapshots: Trail, Field, Field frozen on Lo-Fi, Ping-Po
 
     // Gated drums in Trail: Clean, 1/8, Feedback 40%, Mix 40%, Tone 12 kHz, the Gate on at -30 dB, Ping-Pong.
     bodyOf (host).setView (View::trail);
-    footer.styleSelector().chip().pick (static_cast<int> (delay1::Style::clean));
+    bodyOf (host).timeControl().choiceDots()->pick (static_cast<int> (delay1::Style::clean));
     host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::eighth));
     host.set (ids::feedbackId, 40.0f);
     host.set (ids::mixId, 40.0f);
@@ -1418,4 +1448,45 @@ TEST_CASE ("The view's hints show only while the pointer is over it: at rest Tra
     host.settleUntil ([&] { return view.hintAlpha() <= 0.0f; });
     CHECK (view.hintAlpha() == 0.0f);
     view.pointerOnScreen = nullptr;
+}
+
+TEST_CASE ("Key Listen is momentary across pointer, keyboard, focus changes and closing the editor")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    auto& listen = body.keyListenButton();
+    CHECK (listen.isShowing());
+    CHECK_FALSE (listen.getBounds().intersects (body.freezeButton().getBounds()));
+    host.processor.setKeyListen (true);
+    host.settleUntil ([&] { return listen.getToggleState(); });
+    CHECK (listen.getToggleState());
+    host.set (ids::globalBypassId, 1.0f);
+    host.settle();
+    CHECK_FALSE (host.processor.keyListen());
+    host.set (ids::globalBypassId, 0.0f);
+    host.settle();
+    CHECK_FALSE (listen.getToggleState());
+    listen.grabKeyboardFocus();
+    REQUIRE (host.hold (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK (host.processor.keyListen());
+    host.release();
+    CHECK_FALSE (host.processor.keyListen());
+    REQUIRE (host.hold (juce::KeyPress (juce::KeyPress::spaceKey)));
+    body.tapButton().grabKeyboardFocus();
+    CHECK_FALSE (host.processor.keyListen());
+    host.release();
+    listen.setState (juce::Button::buttonDown);
+    REQUIRE (host.processor.keyListen());
+    listen.setState (juce::Button::buttonOver);
+    CHECK_FALSE (host.processor.keyListen());
+    listen.setState (juce::Button::buttonDown);
+    REQUIRE (host.processor.keyListen());
+    body.setVisible (false);
+    CHECK_FALSE (host.processor.keyListen());
+    body.setVisible (true);
+    listen.setState (juce::Button::buttonDown);
+    REQUIRE (host.processor.keyListen());
+    host.editor.reset();
+    CHECK_FALSE (host.processor.keyListen());
 }

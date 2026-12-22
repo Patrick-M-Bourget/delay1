@@ -36,6 +36,7 @@ inline constexpr ParameterRange lowCutHz { 20.0, 2000.0 };
 inline constexpr ParameterRange toneHz { 1000.0, 20000.0 };
 // Gate Threshold, in dBFS, and Gate Release, in ms.
 inline constexpr ParameterRange gateThresholdDb { -60.0, 0.0 };
+inline constexpr ParameterRange gateHoldMs { 10.0, 1000.0 };
 inline constexpr ParameterRange gateReleaseMs { 10.0, 1000.0 };
 // Feel, in ms, early (negative) or late.
 inline constexpr ParameterRange feelMs { -20.0, 20.0 };
@@ -112,6 +113,7 @@ const char* keySourceName (KeySource source);
 // three feels of each in turn, so a choice parameter stores the index (plugkit's noteValueAt and noteValueIndex, with
 // this count).
 inline constexpr int noteValueCount = 8 * 3;
+inline constexpr int gateHoldNoteCount = 6 * 3; // 1/64 through 1/2, as in reverb1.
 
 struct Settings
 {
@@ -159,6 +161,10 @@ struct Settings
     bool gateOn = false;
     double gateThresholdDb = -40.0;
     double gateReleaseMs = 150.0;
+    double gateHoldMs = 10.0; // Same hold as sessions recorded before Hold was adjustable.
+    bool gateAuto = false;
+    bool gateHoldSync = false;
+    plugkit::NoteValue gateHoldNote { plugkit::NoteLength::eighth, plugkit::NoteFeel::straight };
     KeySource keySource = KeySource::input;
     // The wet signal's stereo width: 1 as it is, 0 mono.
     double width = 1.0;

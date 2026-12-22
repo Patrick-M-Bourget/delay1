@@ -44,6 +44,7 @@ TEST_CASE ("A saved session restores every parameter in a new instance, with Fre
         { ids::timeRightId, 1234.5f },    { ids::feedbackId, 150.0f }, { ids::mixId, 62.5f },
         { ids::driveId, 9.5f },           { ids::wowId, 40.0f },       { ids::lowCutId, 300.0f },
         { ids::toneId, 2500.0f },         { ids::duckId, 35.0f },      { ids::gateId, 1.0f },
+        { ids::gateHoldId, 660.0f }, { ids::gateAutoId, 1.0f }, { ids::gateHoldSyncId, 1.0f }, { ids::gateHoldNoteId, 3.0f },
         { ids::gateThresholdId, -22.5f }, { ids::gateReleaseId, 400.0f }, { ids::keySourceId, 1.0f },
         { ids::widthId, 55.0f },          { ids::feelId, -7.5f },      { ids::crossId, 40.0f },
         { ids::startSideId, 1.0f },
@@ -103,7 +104,7 @@ TEST_CASE ("Freeze is no host parameter, so a host's saved state reloads exactly
     CHECK_FALSE (harness::savedNames (harness::savedState (resaved)).contains (ids::formerFreezeId));
 }
 
-TEST_CASE ("Older sessions restore the original Ping-Pong behaviour with neutral input trim and pan")
+TEST_CASE ("Older sessions restore manual Gate timing, original Ping-Pong routing and neutral input trim and pan")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     namespace ids = delay1::parameters;
@@ -116,19 +117,30 @@ TEST_CASE ("Older sessions restore the original Ping-Pong behaviour with neutral
     // Strip controls absent in older sessions.
     auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
     REQUIRE (xml != nullptr);
-    for (const auto* id : { ids::crossId, ids::startSideId, ids::inputGainId, ids::inputPanId })
+    for (const auto* id : { ids::crossId, ids::startSideId, ids::inputGainId, ids::inputPanId,
+                            ids::gateHoldId, ids::gateAutoId, ids::gateHoldSyncId, ids::gateHoldNoteId })
         while (auto* p = xml->getChildByAttribute ("id", id))
             xml->removeChildElement (p, true);
     juce::MemoryBlock older;
     juce::AudioProcessor::copyXmlToBinary (*xml, older);
 
     host::TemporaryProcessor restored;
+    restored.setKeyListen (true);
+    set (restored, ids::gateHoldId, 500.0f);
+    set (restored, ids::gateHoldSyncId, 1.0f);
+    set (restored, ids::gateAutoId, 1.0f);
+    set (restored, ids::gateHoldNoteId, 1.0f);
     set (restored, ids::inputGainId, 6.0f);
     set (restored, ids::inputPanId, 48.0f);
     set (restored, ids::crossId, 10.0f);
     set (restored, ids::startSideId, 1.0f);
     restored.setStateInformation (older.getData(), static_cast<int> (older.getSize()));
     const auto held = restored.heldSettings();
+    CHECK_FALSE (restored.keyListen());
+    CHECK_FALSE (held.gateAuto);
+    CHECK_FALSE (held.gateHoldSync);
+    CHECK (held.gateHoldMs == 10.0);
+    CHECK (held.gateHoldNote == delay1::Settings{}.gateHoldNote);
     CHECK (held.delayMode == delay1::DelayMode::pingPong);
     CHECK (held.cross == 1.0);
     CHECK_THAT (held.inputGainDb, Catch::Matchers::WithinAbs (0.0, 1.0e-5));

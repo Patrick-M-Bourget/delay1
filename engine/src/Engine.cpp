@@ -56,6 +56,7 @@ void Engine::prepare (double newSampleRate, int, int numChannels)
     assert (newSampleRate > 0.0 && numChannels >= 1 && numChannels <= maxChannels);
     sampleRate = newSampleRate;
     channels = std::clamp (numChannels, 1, maxChannels);
+    inputStage.prepare (sampleRate, channels);
     inputAnalysis.prepare (sampleRate);
     wetAnalysis.prepare (sampleRate);
     line.prepare (channels, lineSeconds, sampleRate);
@@ -229,6 +230,7 @@ void Engine::apply (bool snap)
     glideTo (width, current.width);
     glideTo (crossAmount, std::clamp (current.cross, 0.0, 1.0));
     glideTo (startRight, current.startSide == StartSide::right ? 1.0 : 0.0);
+    inputStage.setSettings (current.globalBypass ? plugkit::InputSettings {} : plugkit::InputSettings { current.inputGainDb, current.inputPan }, snap);
     applyOutput (snap);
 
     // The loop chain runs while Diffuse or Pitch in the loop wants it, its Diffuser gliding between nearly plain delays
@@ -446,6 +448,7 @@ void Engine::process (AudioBlock main, const ConstAudioBlock* sidechain)
     // A NaN or infinite input sample plays as silence, before anything reads it: once inside the loop, one would make
     // every sample after it NaN.
     plugkit::silenceNonFinite (main);
+    blockInputPeak = inputStage.processAndMeasurePeak (main);
     // Auto Gain measures the input here and what Mix gives at the end, while Global Bypass is off, so the repeats
     // ringing out over the dry signal under it never move the correction.
     const bool measuring = ! current.globalBypass;

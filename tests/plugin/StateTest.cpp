@@ -48,6 +48,7 @@ TEST_CASE ("A saved session restores every parameter in a new instance, with Fre
         { ids::widthId, 55.0f },          { ids::feelId, -7.5f },      { ids::crossId, 40.0f },
         { ids::startSideId, 1.0f },
         { ids::spreadId, 12.0f },         { ids::timeChangeId, 2.0f }, { ids::outputGainId, -7.5f },
+        { ids::inputGainId, -3.0f },      { ids::inputPanId, 25.0f },
         { ids::outputPanId, -40.0f },     { ids::panModeId, 1.0f },    { ids::phaseInvertId, 1.0f },
         { ids::autoGainId, 1.0f },        { ids::globalBypassId, 1.0f }, { ids::pitchId, -7.0f },
         { ids::pitchInLoopId, 0.0f },     { ids::pitchMirrorId, 1.0f },      { ids::resonanceId, 45.0f },
@@ -102,7 +103,7 @@ TEST_CASE ("Freeze is no host parameter, so a host's saved state reloads exactly
     CHECK_FALSE (harness::savedNames (harness::savedState (resaved)).contains (ids::formerFreezeId));
 }
 
-TEST_CASE ("A session saved before Cross and Start Side loads with Ping-Pong as it was: Cross 100%, starting left")
+TEST_CASE ("Older sessions restore the original Ping-Pong behaviour with neutral input trim and pan")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     namespace ids = delay1::parameters;
@@ -112,22 +113,26 @@ TEST_CASE ("A session saved before Cross and Start Side loads with Ping-Pong as 
     set (saved, ids::startSideId, 1.0f);
     juce::MemoryBlock state;
     saved.getStateInformation (state);
-    // Take the two out, as a session from before them has neither.
+    // Strip controls absent in older sessions.
     auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
     REQUIRE (xml != nullptr);
-    for (const auto* id : { ids::crossId, ids::startSideId })
+    for (const auto* id : { ids::crossId, ids::startSideId, ids::inputGainId, ids::inputPanId })
         while (auto* p = xml->getChildByAttribute ("id", id))
             xml->removeChildElement (p, true);
     juce::MemoryBlock older;
     juce::AudioProcessor::copyXmlToBinary (*xml, older);
 
     host::TemporaryProcessor restored;
+    set (restored, ids::inputGainId, 6.0f);
+    set (restored, ids::inputPanId, 48.0f);
     set (restored, ids::crossId, 10.0f);
     set (restored, ids::startSideId, 1.0f);
     restored.setStateInformation (older.getData(), static_cast<int> (older.getSize()));
     const auto held = restored.heldSettings();
     CHECK (held.delayMode == delay1::DelayMode::pingPong);
     CHECK (held.cross == 1.0);
+    CHECK_THAT (held.inputGainDb, Catch::Matchers::WithinAbs (0.0, 1.0e-5));
+    CHECK_THAT (held.inputPan, Catch::Matchers::WithinAbs (0.0, 1.0e-5));
     CHECK (held.startSide == delay1::StartSide::left);
 }
 
@@ -142,7 +147,7 @@ TEST_CASE ("A state of another plugin's type changes nothing")
     CHECK_THAT (value (processor, delay1::parameters::outputGainId), Catch::Matchers::WithinAbs (3.0f, 1.0e-4f));
 }
 
-TEST_CASE ("Every Factory Preset is bundled, and Default loads with Output Gain at 0 dB")
+TEST_CASE ("Every Factory Preset is bundled, and Default preserves Output Gain")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
@@ -155,7 +160,7 @@ TEST_CASE ("Every Factory Preset is bundled, and Default loads with Output Gain 
     const auto found = std::find_if (factory.begin(), factory.end(), [] (const auto& preset) { return preset.name == "Default"; });
     REQUIRE (found != factory.end());
     REQUIRE (session.loadPreset (found->preset, found->name));
-    CHECK (value (processor, delay1::parameters::outputGainId) == 0.0f);
+    CHECK_THAT (value (processor, delay1::parameters::outputGainId), Catch::Matchers::WithinAbs (6.0, 1.0e-4));
     CHECK (session.loadedPresetName() == "Default");
 }
 

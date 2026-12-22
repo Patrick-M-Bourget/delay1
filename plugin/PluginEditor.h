@@ -17,13 +17,7 @@
 namespace delay1
 {
 
-// The footer along the editor's bottom, laid out as every plugin's is (plugkit's design-system Footer): at its far
-// left the selectors in eq1's look: Style, a pick choosing the Style
-// with its Low Cut and Tone as one undo step (PluginProcessor::chooseStyle), and Stereo (Delay Mode). Key (Key Source) is
-// in the body's Duck & Gate panel.
-// Time Change and Ping-Pong Start follow Stereo. At the right, the Output
-// readout, draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output Gain, Pan
-// Mode, Output Pan, Phase Invert and Auto Gain), and the UI Scale menu. It reads the processor on the editor's tick.
+// Style, Stereo, Time Change and Ping-Pong Start sit between PlugKit's Input and Output readouts.
 class Footer final : public plugkit::ui::PluginFooter
 {
 public:

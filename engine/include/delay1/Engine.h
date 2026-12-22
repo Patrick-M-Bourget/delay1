@@ -55,6 +55,7 @@
 #include "plugkit/Lfo.h"
 #include "plugkit/PitchShifter.h"
 #include "plugkit/MeasuredAutoGain.h"
+#include "plugkit/InputStage.h"
 #include "plugkit/OutputStage.h"
 #include "plugkit/Smoother.h"
 #include "plugkit/TapSet.h"
@@ -127,6 +128,9 @@ public:
     // Auto Gain's correction now, in dB: what the Output stage adds to Output Gain while Auto Gain is on (and Global
     // Bypass off). Any thread.
     double autoGainDb() const { return autoGainNow.load (std::memory_order_relaxed); }
+
+    // Audio thread only, after process(). Includes input gain and balance.
+    float lastInputPeak() const { return blockInputPeak; }
 
 private:
     plugkit::MeanTap inputAnalysis, wetAnalysis;
@@ -206,6 +210,8 @@ private:
     int tapsRunout = 0; // samples the taps play on for, fading out once turned off
     InsertFade loopFade, heardFade;                         // the loop chain's, and Pitch on the echoes heard
     plugkit::DryWet dryWet;
+    plugkit::InputStage inputStage;
+    float blockInputPeak = 0.0f;
     plugkit::OutputStage output;
     plugkit::MeasuredAutoGain autoGain;
     std::atomic<double> autoGainNow { 0.0 };

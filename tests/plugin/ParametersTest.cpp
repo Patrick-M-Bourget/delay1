@@ -46,7 +46,7 @@ TEST_CASE ("The host parameters are the spec's, under IDs that never change")
                                             "gate_threshold", "gate_release", "key_source", "width",      "cross",      "start_side",
                                             "feel",     "spread",     "time_change", "pitch", "pitch_in_loop", "pitch_mirror", "output_gain",   "global_bypass",
                                             // The Output section's, plugkit's and eq1's.
-                                            "auto_gain", "output_pan", "pan_mode", "phase_invert",
+                                            "input_gain", "input_pan", "auto_gain", "output_pan", "pan_mode", "phase_invert",
                                             // Taps: on, Count, and each tap's Time, Level and Pan.
                                             "taps", "tap_count" };
     for (const auto* tap : { "1", "2", "3", "4", "5", "6", "7", "8" })
@@ -105,6 +105,8 @@ TEST_CASE ("A new instance holds the Engine's default Settings")
         CHECK (near (held.tapList[i].level, defaults.tapList[i].level));
         CHECK (near (held.tapList[i].pan, defaults.tapList[i].pan));
     }
+    CHECK (near (held.inputGainDb, defaults.inputGainDb));
+    CHECK (near (held.inputPan, defaults.inputPan));
     CHECK (held.output == defaults.output);
     CHECK (held.autoGain == defaults.autoGain);
     CHECK (held.globalBypass == defaults.globalBypass);
@@ -118,10 +120,12 @@ TEST_CASE ("Percent controls reach the Engine as shares, and Low Cut and Tone sw
     set (processor, ids::feedbackId, 150.0f);
     set (processor, ids::mixId, 50.0f);
     set (processor, ids::widthId, 25.0f);
+    set (processor, ids::inputPanId, -42.0f);
     auto settings = processor.heldSettings();
     CHECK (std::abs (settings.feedback - 1.5) < 1.0e-6);
     CHECK (std::abs (settings.mix - 0.5) < 1.0e-6);
     CHECK (std::abs (settings.width - 0.25) < 1.0e-6);
+    CHECK (std::abs (settings.inputPan + 0.42) < 1.0e-6);
 
     set (processor, ids::lowCutId, 20.0f);
     set (processor, ids::toneId, 20000.0f);

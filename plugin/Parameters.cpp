@@ -108,6 +108,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     }
     plugkit::ui::addOutputParameters (layout);
     layout.add (table::make (table::Bool { globalBypassId, "Global Bypass", false }));
+    // Append new host parameters to keep all existing automation indices stable.
+    plugkit::ui::addInputParameters (layout);
     return layout;
 }
 
@@ -143,6 +145,8 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
       pitchMirror (parameters.getRawParameterValue (pitchMirrorId)),
       taps (parameters.getRawParameterValue (tapsId)),
       tapCount (parameters.getRawParameterValue (tapCountId)),
+      inputGain (parameters.getRawParameterValue (inputGainId)),
+      inputPan (parameters.getRawParameterValue (inputPanId)),
       output (parameters),
       globalBypass (parameters.getRawParameterValue (globalBypassId))
 {
@@ -200,6 +204,8 @@ Settings SettingsReader::read() const
              .feelMs = static_cast<double> (feel->load()),
              .spreadMs = static_cast<double> (spread->load()),
              .timeChange = choiceOf (timeChange, timeChanges),
+             .inputGainDb = table::plainOf (inputGain),
+             .inputPan = table::plainOf (inputPan) / percent,
              .output = output.read(),
              .autoGain = output.autoGain(),
              .globalBypass = isOn (globalBypass) };

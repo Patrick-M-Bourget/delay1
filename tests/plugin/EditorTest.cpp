@@ -54,6 +54,30 @@ TEST_CASE ("The Output readout reads Output Gain, and greys out under Global Byp
     CHECK (output.isNotApplied());
 }
 
+TEST_CASE ("Input and Output leave room for Ping-Pong Start at minimum width")
+{
+    Editor host;
+    auto& footer = dynamic_cast<delay1::PluginEditor&> (*host.editor).footer();
+    const auto size = delay1::PluginProcessor::window.minimum;
+    host.editor->setSize (size.x, size.y);
+    host.set (delay1::parameters::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
+    host.settle();
+    REQUIRE (footer.startSelector().isShowing());
+    CHECK (footer.startSelector().getWidth() >= footer.startSelector().getIdealWidth());
+    CHECK (footer.startSelector().getRight() < footer.outputReadout().getX());
+    footer.inputReadout().onClick();
+    REQUIRE (footer.inputPopover().isOpen());
+    footer.outputReadout().onClick();
+    CHECK_FALSE (footer.inputPopover().isOpen());
+    CHECK (footer.outputPopover().isOpen());
+    auto* mix = footer.outputPopover().mixKnob();
+    REQUIRE (mix != nullptr);
+    mix->setValue (37.0, juce::sendNotificationSync);
+    CHECK (std::abs (host.value (delay1::parameters::mixId) - 37.0f) < 0.001f);
+    host.set (delay1::parameters::mixId, 62.0f);
+    CHECK (std::abs (mix->getValue() - 62.0) < 0.001);
+}
+
 TEST_CASE ("Cmd-B toggles Global Bypass, as one undo step")
 {
     Editor host;

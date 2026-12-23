@@ -1601,3 +1601,71 @@ TEST_CASE ("Key Listen is momentary across pointer, keyboard, focus changes and 
     host.editor.reset();
     CHECK_FALSE (host.processor.keyListen());
 }
+
+TEST_CASE ("Mono follows one interval and keeps Duck on the face without rewriting stored stereo settings")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& graph = body.visualizer();
+    auto& footer = editorOf (host).footer();
+    const auto layout = [&host] (juce::AudioChannelSet channels) {
+        auto buses = host.processor.getBusesLayout();
+        buses.inputBuses.set (0, channels);
+        buses.outputBuses.set (0, channels);
+        REQUIRE (host.processor.setBusesLayout (buses));
+        host.processor.prepareToPlay (48000.0, 512);
+    };
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::dual));
+    host.set (ids::syncId, 0.0f);
+    host.set (ids::timeLeftId, 250.0f);
+    host.set (ids::timeRightId, 780.0f);
+    host.set (ids::noteRightId, noteChoice (plugkit::NoteLength::sixteenth));
+    host.set (ids::widthId, 35.0f);
+    host.set (ids::pitchMirrorId, 1.0f);
+    REQUIRE (host.settleUntil ([&] { return body.channelSwitch().isShowing(); }));
+    click (body.channelSwitch().segment (1));
+    REQUIRE (host.settleUntil ([&] { return graph.timeReadout() == "R 780 ms"; }));
+    const int before = host.processor.session().editHistory().undoSteps();
+    layout (juce::AudioChannelSet::mono());
+    REQUIRE (host.settleUntil ([&] { return ! footer.stereoSelector().isShowing() && graph.timeReadout() == "250 ms"; }));
+    CHECK_FALSE (footer.startSelector().isShowing());
+    CHECK (footer.timeChangeSelector().isShowing());
+    CHECK_FALSE (body.channelSwitch().isShowing());
+    CHECK_FALSE (body.pitchMirrorButton().isShowing());
+    CHECK (body.pitchLoopButton().isShowing());
+    CHECK_FALSE (body.ring (ids::spreadId).isShowing());
+    CHECK_FALSE (body.ring (ids::crossId).isShowing());
+    CHECK_FALSE (body.labelledKnob (ids::widthId).isShowing());
+    CHECK_FALSE (body.ring (ids::duckId).isShowing());
+    CHECK (body.timeParameterId() == ids::timeLeftId);
+    CHECK (host.processor.session().editHistory().undoSteps() == before);
+    auto& duck = body.labelledKnob (ids::duckId);
+    REQUIRE (duck.isShowing());
+    CHECK (duck.labelText() == "Duck");
+    CHECK (duck.knob().commitTypedText ("27%"));
+    CHECK_THAT (host.value (ids::duckId), WithinAbs (27.0, 0.01));
+    CHECK_THAT (host.value (ids::widthId), WithinAbs (35.0, 0.01));
+    body.setView (View::field);
+    REQUIRE (host.settleUntil ([&] { return ! graph.widthControl (false).isShowing() && ! graph.widthControl (true).isShowing(); }));
+    CHECK_THAT (graph.firstEchoHandle().x, WithinAbs (graph.openArea().getCentreX(), 1.0));
+    host.processor.tap (10.0);
+    host.processor.tap (10.48);
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (480.0, 0.1));
+    CHECK_THAT (host.value (ids::timeRightId), WithinAbs (780.0, 0.1));
+    host.set (ids::syncId, 1.0f);
+    host.processor.tap (10.98);
+    CHECK (juce::roundToInt (host.value (ids::noteLeftId)) == noteIndex (plugkit::NoteLength::quarter));
+    CHECK (juce::roundToInt (host.value (ids::noteRightId)) == noteIndex (plugkit::NoteLength::sixteenth));
+    host.set (ids::syncId, 0.0f);
+    layout (juce::AudioChannelSet::stereo());
+    REQUIRE (host.settleUntil ([&] { return footer.stereoSelector().isShowing() && graph.timeReadout() == "R 780 ms"; }));
+    CHECK (body.channelSwitch().chosen() == 1);
+    CHECK (body.timeParameterId() == ids::timeRightId);
+    CHECK (body.pitchMirrorButton().isShowing());
+    CHECK (body.pitchMirrorButton().getToggleState());
+    CHECK (graph.widthControl (true).isShowing());
+    CHECK (body.labelledKnob (ids::widthId).isShowing());
+    CHECK (body.ring (ids::duckId).isShowing());
+    CHECK_THAT (body.ring (ids::duckId).getValue(), WithinAbs (27.0, 0.01));
+    CHECK_FALSE (duck.isShowing());
+}

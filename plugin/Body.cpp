@@ -43,6 +43,9 @@ Body::Body (PluginProcessor& p)
     controls::configureWheel (wheel, parameter (ids::feedbackId), parameter (ids::styleId), tap, sync);
     wheel.choiceDots()->onPick = [&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); };
     widthKnob = &addKnob (ids::widthId, plugkit::ui::WetGateBinding::widthCaption, "Set the stereo width of the echoes. Turn the ring to duck them.");
+    monoDuck = &addKnob (ids::duckId, "Duck", {});
+    controls::configureMonoDuck (*monoDuck);
+    monoDuck->setVisible (false);
     toneKnob = &addKnob (ids::toneId, "Tone", "Filter the repeats. Drag Tone vertically in Frequency to set Resonance.");
     driveKnob = &addKnob (ids::driveId, "Drive", "Adds grit to the echoes.");
     diffuseKnob = &addKnob (ids::diffuseId, "Diffuse", "Smears each repeat a little more, from crisp echoes to a wash.");
@@ -125,7 +128,7 @@ Body::Body (PluginProcessor& p)
     int order = 0;
     for (auto* c : std::initializer_list<juce::Component*> { &picture, &freeze, &keyListen, &tapsButton, &pitchMirror, &pitchLoop, pitchKnob,
                                                              diffuseKnob, feelKnob, &channels, &wheel, toneKnob, lowCutRing.get(),
-                                                             driveKnob, wowRing.get(), &duckGateRow, widthKnob, duckRing.get(), &duckGate })
+                                                             driveKnob, wowRing.get(), &duckGateRow, widthKnob, duckRing.get(), monoDuck, &duckGate })
         c->setExplicitFocusOrder (++order);
 
     picture.onViewPicked = [this] (int choice) { setView (static_cast<PluginProcessor::View> (juce::jlimit (0, 2, choice))); };
@@ -185,11 +188,29 @@ LabelledKnob& Body::labelledKnob (const juce::String& parameterId)
 
 void Body::attachTime (const Settings& settings)
 {
-    const bool right = settings.delayMode == DelayMode::dual && timeChannel == 1;
+    const bool oneChannel = processor.getMainBusNumOutputChannels() == 1;
+    const bool layoutChanged = mono != oneChannel;
+    if (layoutChanged)
+    {
+        mono = oneChannel;
+        pitchMirror.setVisible (! mono);
+        widthKnob->setVisible (! mono);
+        duckRing->setVisible (! mono);
+        monoDuck->setVisible (mono);
+        staple::setHelp (tap, mono ? controls::monoTapHelp : controls::tapHelp, "Tap tempo");
+        for (auto* button : { &duckGateRow.face(), static_cast<juce::Button*> (duckGateRow.openButton()) })
+            staple::setHelp (*button, mono ? controls::monoGateHelp : "Open the wet gate to set threshold and timing. Duck is on the Width ring.", "Gate");
+        resized();
+    }
+    const bool right = ! mono && settings.delayMode == DelayMode::dual && timeChannel == 1;
     const juce::String id = settings.sync ? (right ? ids::noteRightId : ids::noteLeftId) : (right ? ids::timeRightId : ids::timeLeftId);
-    const bool modeChanged = timeAttachedTo.isEmpty() || settings.delayMode != shown.delayMode;
+    const bool modeChanged = layoutChanged || timeAttachedTo.isEmpty() || settings.delayMode != shown.delayMode;
     if (modeChanged)
-        controls::selectRing (wheel, *spreadRing, *crossRing, settings.delayMode == DelayMode::single, settings.delayMode == DelayMode::pingPong);
+    {
+        controls::selectRing (wheel, *spreadRing, *crossRing, ! mono && settings.delayMode == DelayMode::single,
+                              ! mono && settings.delayMode == DelayMode::pingPong);
+        if (mono) spreadRing->setVisible (false);
+    }
     const bool targetChanged = id != timeAttachedTo;
     if (targetChanged)
     {
@@ -203,7 +224,7 @@ void Body::attachTime (const Settings& settings)
     if (targetChanged || modeChanged || ! juce::approximatelyEqual (seconds, lastNoteSeconds))
     {
         lastNoteSeconds = seconds;
-        const auto* hint = controls::timeHint (settings.delayMode == DelayMode::dual, right, settings.delayMode == DelayMode::pingPong);
+        const auto* hint = mono ? controls::monoTimeHelp : controls::timeHint (settings.delayMode == DelayMode::dual, right, settings.delayMode == DelayMode::pingPong);
         plugkit::ui::timeEffect::showTimeHelp (wheel.knob(), hint, seconds > longestDelaySeconds, longestDelaySeconds, seconds);
     }
 }
@@ -244,7 +265,7 @@ void Body::tick (double seconds)
     if (keyListen.getToggleState() != listening)
         keyListen.setToggleState (listening, juce::dontSendNotification);
     attachTime (settings);
-    const bool dual = settings.delayMode == DelayMode::dual;
+    const bool dual = ! mono && settings.delayMode == DelayMode::dual;
     if (channels.isVisible() != dual)
     {
         channels.setVisible (dual);
@@ -266,7 +287,7 @@ void Body::resized()
     if (area.isEmpty())
         return;
     const auto display = controls::layOut (area, strip, wheel,
-                                           { pitchKnob, diffuseKnob, feelKnob, toneKnob, driveKnob, widthKnob },
+                                           { pitchKnob, diffuseKnob, feelKnob, toneKnob, driveKnob, mono ? monoDuck : widthKnob },
                                            *lowCutRing, *wowRing, *duckRing, channels, pitchMirror, pitchLoop, duckGateRow);
     outputLabel.place (output, area.removeFromRight (layout::meterWidth).withBottom (strip.getY()));
     picture.setCoveredBottom (staple::ControlStrip::coveredDisplay (wheel.knob().getDiameter()));

@@ -103,7 +103,7 @@ private:
     staple::Wheel wheel;
     juce::String timeAttachedTo;
     double lastNoteSeconds = 0.0;
-    bool cardRestored = false;
+    bool cardRestored = false, mono = false;
     staple::SlideOutPanel duckGate;
     staple::SectionTab duckGateRow { "Gate" };
     staple::IconButton holdSync { "Gate Hold Sync", staple::Icon::note };
@@ -113,7 +113,7 @@ private:
     double keyDb = plugkit::levelFloorDb;
     std::vector<std::unique_ptr<LabelledKnob>> knobs;
     LabelledKnob *toneKnob = nullptr, *driveKnob = nullptr, *diffuseKnob = nullptr;
-    LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr, *widthKnob = nullptr;
+    LabelledKnob *feelKnob = nullptr, *pitchKnob = nullptr, *widthKnob = nullptr, *monoDuck = nullptr;
     std::unique_ptr<staple::ParameterRing> spreadRing, wowRing, duckRing, lowCutRing, crossRing;
 
     Settings shown;

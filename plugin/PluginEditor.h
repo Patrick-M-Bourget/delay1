@@ -29,6 +29,8 @@ public:
     plugkit::ui::FooterSelector& stereoSelector() { return stereo; }
 
 private:
+    bool tickItems (const Reading&) override;
+    PluginProcessor& owner;
     plugkit::ui::FooterSelector stereo, timeChange, start, key;
     juce::ParameterAttachment mode;
 };

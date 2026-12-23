@@ -85,6 +85,7 @@ public:
 
     // The settings for the next block onward. Audio thread; allocates nothing.
     void setSettings (const Settings& settings);
+    void clearAuditionFade() noexcept { monitor.reset(); }
     const Settings& settings() const { return current; }
 
     // The host's tempo and play head for the next block, at its first sample. A synced time follows the tempo by the

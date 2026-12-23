@@ -264,28 +264,6 @@ void PluginProcessor::tap (double nowSeconds)
     sessionState.editHistory().endTransaction();
 }
 
-void PluginProcessor::chooseStyle (Style style)
-{
-    // Repeating the current choice must preserve a custom voicing and any Redo.
-    if (reader.read().style == style)
-        return;
-
-    const auto v = voicing (style);
-    // Off is the bottom of Low Cut's range and the top of Tone's.
-    const std::vector<std::pair<const char*, double>> writes {
-        { parameters::styleId, static_cast<double> (style) },
-        { parameters::lowCutId, v.lowCutHz > 0.0 ? v.lowCutHz : parameterRanges::lowCutHz.low },
-        { parameters::toneId, v.toneHz > 0.0 ? v.toneHz : parameterRanges::toneHz.high },
-    };
-    std::vector<plugkit::ui::NewValue> values;
-    for (const auto& [id, plain] : writes)
-    {
-        auto* parameter = parameters.getParameter (id);
-        values.push_back ({ parameter, parameter->convertTo0to1 (static_cast<float> (plain)) });
-    }
-    sessionState.editHistory().setAsOneEdit (values);
-}
-
 juce::AudioProcessorEditor* PluginProcessor::createEditor()
 {
     return new PluginEditor (*this);

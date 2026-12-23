@@ -91,10 +91,6 @@ public:
     // Brings the latency the host has up to the Engine's for the settings last played. Message thread: a timer does it
     // every plugkit::ui::LatencyReporter::intervalMs, and a test calls it as the timer would.
     void reportLatency() { latency.report(); }
-    // A different Style writes its Low Cut and Tone in the same undo step as the choice, so the
-    // Style's starting colour can then be moved. Drive, Wow, Feedback, Time and Mix stay as they are. Message thread.
-    void chooseStyle (Style style);
-
     // The Tap button, tapped at nowSeconds (any clock that never goes back): from the second tap of a count on, the
     // time between taps (TapTempo) sets Left's and Right's time, both, as one undo step: with Sync on, the Note Value
     // nearest it at the host's tempo last played (nearestNoteValue), else the time in ms. Message thread.

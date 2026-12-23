@@ -202,11 +202,9 @@ struct Settings
 #endif
 };
 
-// What a Style sets. Choosing one writes its Low Cut and Tone into those controls (the Plugin Shell does that); the
-// rest it sets behind the panel, for as long as it is the Style.
+// A Style changes the delay's response. Low Cut and Tone belong to the user or preset.
 struct StyleVoicing
 {
-    double lowCutHz, toneHz;   // written into Low Cut and Tone on choosing the Style; 0 is Off
     double driveOffsetDb;      // added to Drive in the loop's saturation
     bool saturatesAtZeroDrive; // whether the saturation runs at Drive 0 (Clean's doesn't)
     plugkit::LfoShape wowShape;

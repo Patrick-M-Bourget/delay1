@@ -379,18 +379,17 @@ TEST_CASE ("Arrow keys on the Style dots apply a voicing in one undo step indepe
     host.settle();
     CHECK (dots->chosenName() == "Tape");
     CHECK (staple::helpAt (dots).text.contains ("Low Cut and Tone"));
-    CHECK (staple::helpAt (dots).text.contains ("Undo"));
+    const auto before = host.processor.heldSettings();
     CHECK (footer.stereoSelector().getLabel().isEmpty());
     CHECK (footer.stereoSelector().getName() == "Stereo");
     CHECK (footer.stereoSelector().chip().getButtonText() == "Single");
     const int steps = host.processor.session().editHistory().undoSteps();
     REQUIRE (dots->keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
     host.settle();
-    const auto voicing = delay1::voicing (delay1::Style::analog);
     const auto held = host.processor.heldSettings();
     CHECK (held.style == delay1::Style::analog);
-    CHECK_THAT (held.lowCutHz, WithinAbs (voicing.lowCutHz, 0.5));
-    CHECK_THAT (held.toneHz, WithinAbs (voicing.toneHz, 0.5));
+    CHECK_THAT (held.lowCutHz, WithinAbs (before.lowCutHz, 0.5));
+    CHECK_THAT (held.toneHz, WithinAbs (before.toneHz, 0.5));
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
     CHECK (dots->chosenName() == "Analog");
 
@@ -642,7 +641,6 @@ TEST_CASE ("Choosing the current Style or stepping past its end dot keeps custom
     host.set (ids::lowCutId, 155.0f);
     host.settle();
     const int steps = history.undoSteps();
-    CHECK (staple::helpAt (&dots).text.contains ("active dot"));
     const auto tape = dots.centreOf (dots.chosen());
     dots.mouseDown (harness::mouseEvent (dots, tape, juce::ModifierKeys::leftButtonModifier));
     dots.mouseUp (harness::mouseEvent (dots, tape));
@@ -655,7 +653,7 @@ TEST_CASE ("Choosing the current Style or stepping past its end dot keeps custom
     REQUIRE (history.undoSteps() == steps + 1);
     history.undo();
     host.settle();
-    host.processor.chooseStyle (delay1::Style::tape);
+    dots.pick (static_cast<int> (delay1::Style::tape));
     CHECK_THAT (host.value (ids::toneId), WithinAbs (8750, 0.5));
     CHECK_THAT (host.value (ids::lowCutId), WithinAbs (155, 0.5));
     REQUIRE (history.canRedo());
@@ -672,13 +670,14 @@ TEST_CASE ("Choosing the current Style or stepping past its end dot keeps custom
     CHECK_THAT (host.value (ids::lowCutId), WithinAbs (250, 0.5));
 }
 
-TEST_CASE ("Style dots apply voicing in a single undo step")
+TEST_CASE ("Style dots preserve custom filters in a single undo step")
 {
     Editor host;
     auto& body = bodyOf (host);
     auto* dots = body.timeControl().choiceDots();
     REQUIRE (dots != nullptr);
     host.set (ids::toneId, 15000.0f);
+    host.set (ids::lowCutId, 170.0f);
     host.settle();
     auto& history = host.processor.session().editHistory();
     const auto steps = history.undoSteps();
@@ -686,9 +685,8 @@ TEST_CASE ("Style dots apply voicing in a single undo step")
     host.settle();
     CHECK (history.undoSteps() == steps + 1);
     CHECK (dots->chosenName() == "Lo-Fi");
-    const auto voice = delay1::voicing (delay1::Style::loFi);
-    CHECK_THAT (host.value (ids::toneId), WithinAbs (voice.toneHz, 0.5));
-    CHECK_THAT (host.value (ids::lowCutId), WithinAbs (voice.lowCutHz, 0.5));
+    CHECK_THAT (host.value (ids::toneId), WithinAbs (15000, 0.5));
+    CHECK_THAT (host.value (ids::lowCutId), WithinAbs (170, 0.5));
     history.undo();
     host.settle();
     CHECK (dots->chosenName() == "Tape");

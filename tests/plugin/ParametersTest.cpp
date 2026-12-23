@@ -1,5 +1,5 @@
 // delay1's host parameters as a host and the Engine see them: the IDs sessions are saved by, the Settings read from
-// them (percent to share, Low Cut and Tone's Off ends), and choosing a Style, which writes its Low Cut and Tone.
+// them (percent to share, Low Cut and Tone's Off ends and Style).
 
 #include "Parameters.h"
 #include "TemporaryProcessor.h"
@@ -151,26 +151,23 @@ TEST_CASE ("The Note Values read as their names, 1/64 to 2 bars")
     CHECK (names[plugkit::noteValueIndex (delay1::Settings {}.noteLeft, delay1::noteValueCount)] == "1/8 dotted");
 }
 
-TEST_CASE ("Choosing a Style writes its Low Cut and Tone, as one undo step, and leaves the rest as it is")
+TEST_CASE ("Automating Style leaves filters and user controls unchanged")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
     namespace ids = delay1::parameters;
     set (processor, ids::driveId, 7.0f);
     set (processor, ids::feedbackId, 80.0f);
-    const int steps = processor.session().editHistory().undoSteps();
-
-    processor.chooseStyle (delay1::Style::loFi);
-    auto settings = processor.heldSettings();
-    CHECK (settings.style == delay1::Style::loFi);
-    CHECK (std::abs (settings.lowCutHz - 300.0) < 0.01);
-    CHECK (std::abs (settings.toneHz - 3000.0) < 0.1);
-    CHECK (value (processor, ids::driveId) == 7.0f);
-    CHECK (std::abs (value (processor, ids::feedbackId) - 80.0f) < 1.0e-4f);
-    CHECK (processor.session().editHistory().undoSteps() == steps + 1);
-
-    processor.chooseStyle (delay1::Style::clean);
-    settings = processor.heldSettings();
-    CHECK (settings.lowCutHz == 0.0);
-    CHECK (settings.toneHz == 0.0);
+    set (processor, ids::lowCutId, 155.0f);
+    set (processor, ids::toneId, 8750.0f);
+    for (const auto style : delay1::styles)
+    {
+        set (processor, ids::styleId, static_cast<float> (style));
+        const auto settings = processor.heldSettings();
+        CHECK (settings.style == style);
+        CHECK (std::abs (settings.lowCutHz - 155.0) < 0.01);
+        CHECK (std::abs (settings.toneHz - 8750.0) < 0.1);
+        CHECK (value (processor, ids::driveId) == 7.0f);
+        CHECK (std::abs (value (processor, ids::feedbackId) - 80.0f) < 1.0e-4f);
+    }
 }

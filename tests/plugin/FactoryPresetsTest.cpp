@@ -163,7 +163,7 @@ TEST_CASE ("Factory Presets restore processing parameters while preserving input
     }
 }
 
-TEST_CASE ("Each Factory Preset sets the spec's Style, Stereo mode and time, and its Style's cuts where it names none")
+TEST_CASE ("Each Factory Preset sets the spec's Style, Stereo mode and time, and both filters")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
@@ -217,7 +217,6 @@ TEST_CASE ("Each Factory Preset sets the spec's Style, Stereo mode and time, and
         }
         CHECK_FALSE (held.freeze);
         const auto settings = settingsOf (preset.preset);
-        // Each names its Low Cut and Tone: the spec's, or its Style's own on choosing.
         CHECK (settings.count (ids::lowCutId) == 1);
         CHECK (settings.count (ids::toneId) == 1);
         if (held.diffuse > 0.0)

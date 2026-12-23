@@ -301,6 +301,13 @@ TEST_CASE ("A synced Time longer than the line holds says it is held at the long
     const auto hint = [&] { return staple::helpAt (&body.timeControl().knob(), &body).text; };
     CHECK (hint().contains ("12.0 s"));
     CHECK (body.timeControl().valueText() == "1 bar");
+    // A vertical-only drag changes Feedback without quantising the stored 12-second note to 8 seconds.
+    auto& graph = body.visualizer();
+    const auto at = graph.firstEchoHandle();
+    const auto before = host.value (ids::feedbackId);
+    drag (graph, at, at.translated (0, -24));
+    CHECK (host.value (ids::feedbackId) > before);
+    CHECK (juce::roundToInt (host.value (ids::noteLeftId)) == noteIndex (plugkit::NoteLength::bar));
     host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::quarter));
     host.settleUntil ([&] { return hint().startsWith ("3.00 s at this tempo"); });
     CHECK (hint().startsWith ("3.00 s at this tempo"));
@@ -981,6 +988,81 @@ TEST_CASE ("In Trail, dragging the first echo sideways sets Time: to a Note Valu
     CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (523.0, 3.0));
     host.settle();
     CHECK (picture.timeReadout().endsWith (" ms"));
+}
+
+TEST_CASE ("Dual keeps the wheel and both graph handles on the selected channel while taps follow Left")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& graph = body.visualizer();
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::dual));
+    host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::eighth));
+    host.set (ids::noteRightId, noteChoice (plugkit::NoteLength::quarter));
+    host.set (ids::tapsId, 1.0f);
+    REQUIRE (host.settleUntil ([&] { return body.channelSwitch().isShowing() && graph.tapLane().isVisible(); }));
+    const auto left = graph.firstEchoHandle();
+    const auto taps = graph.tapLane().getBounds();
+    CHECK (graph.timeReadout().startsWith ("L 1/8"));
+    click (body.channelSwitch().segment (1));
+    REQUIRE (host.settleUntil ([&] { return body.timeParameterId() == ids::noteRightId; }));
+    REQUIRE (graph.timeReadout().startsWith ("R 1/4"));
+    CHECK (graph.timeControl().getTitle() == "Time Right");
+    CHECK (graph.tapLane().getBounds() == taps);
+    const auto right = graph.firstEchoHandle();
+    CHECK_THAT (right.x - graph.plotArea().getX(), WithinAbs (2 * (left.x - graph.plotArea().getX()), 0.1));
+    const auto steps = host.processor.session().editHistory().undoSteps();
+    drag (graph, right, right.translated (right.x - graph.plotArea().getX(), 0.0f));
+    CHECK (juce::roundToInt (host.value (ids::noteRightId)) == noteIndex (plugkit::NoteLength::half));
+    CHECK (juce::roundToInt (host.value (ids::noteLeftId)) == noteIndex (plugkit::NoteLength::eighth));
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+
+    host.set (ids::syncId, 0.0f);
+    host.set (ids::timeLeftId, 275.0f);
+    REQUIRE (host.settleUntil ([&] { return body.timeParameterId() == ids::timeRightId; }));
+    REQUIRE (body.timeControl().knob().commitTypedText ("0.4 s"));
+    REQUIRE (host.settleUntil ([&] { return graph.timeReadout() == "R 400 ms"; }));
+    const auto start = graph.firstEchoHandle();
+    drag (graph, start, start.translated ((start.x - graph.plotArea().getX()) / 2.0f, 0.0f));
+    CHECK_THAT (host.value (ids::timeRightId), WithinAbs (600.0, 3.0));
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (275.0, 0.1));
+
+    body.setView (View::field);
+    const auto field = graph.firstEchoHandle();
+    const auto previous = host.value (ids::timeRightId);
+    drag (graph, field, field.translated (0.0f, -20.0f));
+    CHECK (host.value (ids::timeRightId) > previous);
+    CHECK_THAT (host.value (ids::timeLeftId), WithinAbs (275.0, 0.1));
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
+    REQUIRE (host.settleUntil ([&] { return graph.timeReadout() == "275 ms"; }));
+    CHECK (graph.timeControl().getTitle() == "Time");
+    CHECK (&graph.timeControl().parameter() == host.processor.parameterState().getParameter (ids::timeLeftId));
+}
+
+TEST_CASE ("Automating Sync and routing during a Trail gesture never moves the edit to the other side")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& graph = body.visualizer();
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::dual));
+    host.set (ids::syncId, 0.0f);
+    host.set (ids::timeRightId, 400.0f);
+    REQUIRE (host.settleUntil ([&] { return body.channelSwitch().isShowing(); }));
+    click (body.channelSwitch().segment (1));
+    REQUIRE (host.settleUntil ([&] { return graph.timeReadout() == "R 400 ms"; }));
+    const auto noteBefore = host.value (ids::noteLeftId);
+    const auto first = graph.firstEchoHandle();
+    const auto to = first.translated (32, 0);
+    const auto held = juce::ModifierKeys::leftButtonModifier;
+    graph.mouseDown (harness::mouseEvent (graph, first, held, first));
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::single));
+    host.set (ids::syncId, 1.0f);
+    CHECK (host.settleUntil ([&] { return body.timeParameterId() == ids::noteLeftId; }));
+    CHECK (graph.timeReadout() == "R 400 ms");
+    graph.mouseDrag (harness::mouseEvent (graph, to, held, first));
+    graph.mouseUp (harness::mouseEvent (graph, to, {}, first));
+    CHECK (host.value (ids::timeRightId) > 400.0f);
+    CHECK (host.value (ids::noteLeftId) == noteBefore);
+    CHECK (&graph.timeControl().parameter() == host.processor.parameterState().getParameter (ids::noteLeftId));
 }
 
 TEST_CASE ("In Trail, dragging the tail up raises Feedback and down lowers it, one undo step each, and a double-click resets it")

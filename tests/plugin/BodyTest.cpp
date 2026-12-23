@@ -1030,6 +1030,49 @@ TEST_CASE ("In Trail, dragging the first echo sideways sets Time: to a Note Valu
     CHECK (picture.timeReadout().endsWith (" ms"));
 }
 
+TEST_CASE ("Trail and typed Time agree on a dotted eighth with a single right-hand repeat")
+{
+    struct PlayHead : juce::AudioPlayHead
+    {
+        juce::Optional<PositionInfo> getPosition() const override
+        {
+            PositionInfo position;
+            position.setBpm (90.0);
+            position.setIsPlaying (true);
+            return position;
+        }
+    } playHead;
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& graph = body.visualizer();
+    auto& wheel = body.timeControl();
+    host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
+    host.set (ids::startSideId, 1.0f);
+    host.set (ids::feedbackId, 0.0f);
+    host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::quarter));
+    REQUIRE (host.settleUntil ([&] { return graph.timeReadout().endsWith ("500 ms"); }));
+    const auto quarter = graph.firstEchoHandle();
+    drag (graph, quarter, quarter.translated ((graph.plotArea().getX() - quarter.x) * 0.25f, 0.0f));
+    REQUIRE (host.settleUntil ([&] { return wheel.valueText() == "1/8 dotted" && graph.timeReadout().endsWith ("375 ms"); }));
+    REQUIRE_FALSE (graph.drawnEchoes().empty());
+    CHECK (graph.drawnEchoes().front().channel == 1);
+    CHECK_THAT (graph.drawnEchoes().front().seconds, WithinAbs (0.375, 0.0001));
+    for (const auto& echo : graph.drawnEchoes())
+        if (echo.number > 1)
+            CHECK_THAT (echo.level, WithinAbs (0.0, 0.0001));
+
+    REQUIRE (wheel.knob().commitTypedText ("1/4"));
+    REQUIRE (wheel.knob().commitTypedText ("1/8d"));
+    REQUIRE (host.settleUntil ([&] { return graph.timeReadout().endsWith ("375 ms"); }));
+    host.processor.setPlayHead (&playHead);
+    playHits (host, 0.1);
+    REQUIRE (host.settleUntil ([&] { return graph.timeReadout().endsWith ("500 ms"); }));
+    CHECK (staple::helpAt (&wheel.knob()).text.startsWith ("500 ms"));
+    CHECK (wheel.valueText() == "1/8 dotted");
+    CHECK_THAT (graph.drawnEchoes().front().seconds, WithinAbs (0.5, 0.0001));
+    host.processor.setPlayHead (nullptr);
+}
+
 TEST_CASE ("Dual keeps the wheel and both graph handles on the selected channel while taps follow Left")
 {
     Editor host;

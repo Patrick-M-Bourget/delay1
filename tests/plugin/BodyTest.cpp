@@ -1334,6 +1334,20 @@ TEST_CASE ("With Key on Sidechain and no Sidechain connected, the visualizer say
     CHECK (bodyOf (host).keyListenButton().isEnabled());
     CHECK (picture.message().isEmpty());
     CHECK (editorOf (host).footer().keySelector().chip().getButtonText() == "External");
+    // Listening to a silent send is still an audition. The meter must
+    // identify the signal even with the helper closed and the bars empty.
+    auto& wet = bodyOf (host);
+    auto* caption = harness::findChild<plugkit::ui::MeterLabel> (wet, [] (auto& c) { return c.getName() == "OUT"; });
+    REQUIRE (caption != nullptr);
+    const auto bounds = caption->getBounds();
+    wet.keyListenButton().setState (juce::Button::buttonDown);
+    REQUIRE (host.processor.keyListen());
+    CHECK (host.settleUntil ([&] { return caption->getName() == "KEY"; }));
+    CHECK (wet.outputMeter().getTitle() == "Key Listen Output Meter");
+    CHECK (caption->getBounds() == bounds);
+    wet.keyListenButton().setState (juce::Button::buttonNormal);
+    CHECK (host.settleUntil ([&] { return caption->getName() == "OUT"; }));
+    CHECK (wet.outputMeter().getTitle() == "Output Meter");
     playHits (host, 0.2, 0.5);
     host.settleUntil ([&] { return picture.message().isEmpty(); });
     CHECK (picture.message().isEmpty());
@@ -1356,9 +1370,12 @@ TEST_CASE ("With Key on Sidechain and no Sidechain connected, the visualizer say
     CHECK (staple::helpTextOf (listen).contains ("Hold to hear"));
     listen.setState (juce::Button::buttonDown);
     REQUIRE (host.processor.keyListen());
+    REQUIRE (host.settleUntil ([&] { return bodyOf (host).outputMeter().getTitle() == "Key Listen Output Meter"; }));
     host.set (ids::keySourceId, static_cast<float> (delay1::KeySource::sidechain));
     host.settleUntil ([&] { return ! listen.isEnabled(); });
     CHECK_FALSE (host.processor.keyListen());
+    CHECK (bodyOf (host).outputMeter().getTitle() == "Output Meter");
+    CHECK (harness::findChild<plugkit::ui::MeterLabel> (bodyOf (host), [] (auto& c) { return c.getName() == "OUT"; }) != nullptr);
     CHECK_FALSE (listen.getToggleState());
 }
 

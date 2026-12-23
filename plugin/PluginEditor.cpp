@@ -1,7 +1,7 @@
 #include "PluginEditor.h"
 
 #include "Parameters.h"
-#include "plugkit/ui/staple/Help.h"
+#include "plugkit/ui/DelayControls.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -27,23 +27,19 @@ plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 
 Footer::Footer (PluginProcessor& p)
     : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)),
-      stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Stereo"),
+      stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), ""),
       timeChange (*p.parameterState().getParameter (parameters::timeChangeId), p.session().editHistory(), "Time Change"),
       start (*p.parameterState().getParameter (parameters::startSideId), p.session().editHistory(), "Start"),
       key (*p.parameterState().getParameter (parameters::keySourceId), p.session().editHistory(), "Key", plugkit::ui::FooterSelector::sidechainKey (p)),
       mode (*p.parameterState().getParameter (parameters::delayModeId), [this] (float value) {
-          start.setVisible (juce::roundToInt (value) == static_cast<int> (DelayMode::pingPong));
+          const bool pingPong = juce::roundToInt (value) == static_cast<int> (DelayMode::pingPong);
+          plugkit::ui::delay::showStartSide (stereo, start, pingPong);
       })
 {
     addLeft (key);
-    addLeft (stereo);
-    addLeft (timeChange);
-    addLeft (start);
+    plugkit::ui::delay::mountRouting (*this, timeChange, stereo, start);
     plugkit::ui::WetGateBinding::helpKey (key.chip());
     mode.sendInitialUpdate();
-    staple::setHelp (timeChange, "Glide to a new time, jump immediately or follow the selected style.", "Time Change");
-    staple::setHelp (start, "Choose which side plays the first Ping-Pong repeat.", "Start Side");
-    staple::setHelp (stereo, "Single: one delay. Dual: a Time per side. Ping-Pong: echoes bounce left and right.", "Delay Mode");
 }
 
 PluginEditor::PluginEditor (PluginProcessor& p)

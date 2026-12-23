@@ -141,7 +141,8 @@ TEST_CASE ("Up front: Time with Tap and Sync, Feedback and Width, Drive, Gate, a
     // What each control does is its help, which the help strip shows (Pat's plan of 2026-12-13): no hint line under it.
     const auto helpOf = [&body] (juce::Component& c) { return staple::helpAt (&c, &body).text; };
     CHECK (helpOf (body.timeControl().knob()).contains ("Spread"));
-    CHECK (helpOf (body.feedbackControl()) == "How many times the echoes repeat.");
+    CHECK (helpOf (body.feedbackControl()).contains ("first echo"));
+    CHECK (helpOf (body.feedbackControl()).contains ("sustain"));
     CHECK (helpOf (body.labelledKnob (ids::widthId).knob()).containsIgnoreCase ("duck"));
     CHECK (helpOf (body.labelledKnob (ids::toneId).knob()).contains ("Resonance"));
     CHECK (helpOf (body.labelledKnob (ids::driveId).knob()).containsIgnoreCase ("wow"));
@@ -298,6 +299,8 @@ TEST_CASE ("A synced Time longer than the line holds says it is held at the long
     host.settleUntil ([&] { return staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("Limited"); });
     CHECK (staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("Limited to 8.00 s at this tempo"));
     const auto hint = [&] { return staple::helpAt (&body.timeControl().knob(), &body).text; };
+    CHECK (hint().contains ("12.0 s"));
+    CHECK (body.timeControl().valueText() == "1 bar");
     host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::quarter));
     host.settleUntil ([&] { return hint().startsWith ("3.00 s at this tempo"); });
     CHECK (hint().startsWith ("3.00 s at this tempo"));
@@ -367,7 +370,10 @@ TEST_CASE ("Arrow keys on the Style dots apply a voicing in one undo step indepe
     REQUIRE (dots != nullptr);
     host.settle();
     CHECK (dots->chosenName() == "Tape");
-    CHECK (footer.stereoSelector().getLabel() == "Stereo");
+    CHECK (staple::helpAt (dots).text.contains ("Low Cut and Tone"));
+    CHECK (staple::helpAt (dots).text.contains ("Undo"));
+    CHECK (footer.stereoSelector().getLabel().isEmpty());
+    CHECK (footer.stereoSelector().getName() == "Stereo");
     CHECK (footer.stereoSelector().chip().getButtonText() == "Single");
     const int steps = host.processor.session().editHistory().undoSteps();
     REQUIRE (dots->keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
@@ -447,9 +453,11 @@ TEST_CASE ("The window's layout: the selectors in the footer, no side column, Ta
     host.settle();
 
     CHECK (footer.inputReadout().getX() == footerTokens::inset);
-    CHECK (footer.stereoSelector().getX() >= footer.inputReadout().getRight() + footerTokens::gap);
-    CHECK (footer.timeChangeSelector().getX() > footer.stereoSelector().getRight());
-    CHECK (footer.startSelector().getRight() + footerTokens::gap <= footer.outputReadout().getX());
+    CHECK (footer.keySelector().getX() >= footer.inputReadout().getRight() + footerTokens::gap);
+    CHECK (footer.timeChangeSelector().getX() > footer.keySelector().getRight());
+    CHECK (footer.stereoSelector().getX() > footer.timeChangeSelector().getRight());
+    CHECK_FALSE (footer.startSelector().isShowing());
+    CHECK (footer.stereoSelector().getRight() + footerTokens::gap <= footer.outputReadout().getX());
     CHECK (footer.outputReadout().getRight() < footer.uiScaleMenu().getX());
     CHECK (harness::findChild<juce::Button> (footer, [] (juce::Button& b) { return b.getButtonText().containsIgnoreCase ("advanced"); }) == nullptr);
 

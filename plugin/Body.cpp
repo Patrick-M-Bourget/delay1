@@ -199,8 +199,8 @@ void Body::attachTime (const Settings& settings)
         duckRing->setVisible (! mono);
         monoDuck->setVisible (mono);
         staple::setHelp (tap, mono ? controls::monoTapHelp : controls::tapHelp, "Tap tempo");
-        for (auto* button : { &duckGateRow.face(), static_cast<juce::Button*> (duckGateRow.openButton()) })
-            staple::setHelp (*button, mono ? controls::monoGateHelp : "Open the wet gate to set threshold and timing. Duck is on the Width ring.", "Gate");
+        if (mono) plugkit::ui::WetGateBinding::helpTab (duckGateRow, controls::monoGateHelp);
+        else plugkit::ui::WetGateBinding::helpTab (duckGateRow);
         resized();
     }
     const bool right = ! mono && settings.delayMode == DelayMode::dual && timeChannel == 1;
@@ -259,13 +259,9 @@ void Body::tick (double seconds)
 
     const auto settings = processor.heldSettings();
     plugkit::ui::timeEffect::showFreeze (freeze, settings.freeze);
-    const bool missingKey = settings.keySource == KeySource::sidechain && ! processor.sidechainConnected();
-    if (! plugkit::ui::detector::updateAuditionAvailability (keyListen, settings.globalBypass, missingKey))
-        processor.setKeyListen (false);
-    const bool listening = processor.keyListen();
+    const bool listening = plugkit::ui::timeEffect::updateKeyListen (keyListen, processor, settings.globalBypass,
+                                                                     settings.keySource == KeySource::sidechain);
     outputLabel.setKeyListen (output, listening);
-    if (keyListen.getToggleState() != listening)
-        keyListen.setToggleState (listening, juce::dontSendNotification);
     attachTime (settings);
     const bool dual = ! mono && settings.delayMode == DelayMode::dual;
     if (channels.isVisible() != dual)

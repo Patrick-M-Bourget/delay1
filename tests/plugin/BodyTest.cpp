@@ -15,6 +15,7 @@
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
@@ -1659,6 +1660,34 @@ TEST_CASE ("The view's hints show only while the pointer is over it: at rest Tra
     host.settleUntil ([&] { return view.hintAlpha() <= 0.0f; });
     CHECK (view.hintAlpha() == 0.0f);
     view.pointerOnScreen = nullptr;
+}
+
+TEST_CASE ("Loading a preset releases the pressed icon and key repeat cannot restart the hold")
+{
+    Editor host;
+    host.settle();
+    auto& body = bodyOf (host);
+    const bool freeze = GENERATE (false, true);
+    auto& button = freeze ? body.freezeButton() : body.keyListenButton();
+    const auto active = [&] { return freeze ? host.processor.freezeOn() : host.processor.keyListen(); };
+    const auto preset = host.processor.session().presetState();
+    const juce::KeyPress space (juce::KeyPress::spaceKey);
+    button.grabKeyboardFocus();
+    REQUIRE (host.hold (space));
+    REQUIRE (active());
+    REQUIRE (button.isDown());
+    REQUIRE (host.processor.session().loadPreset (preset, "Reset"));
+    host.settleUntil ([&] { return ! button.getToggleState(); });
+    CHECK_FALSE (button.isDown());
+    CHECK_FALSE (button.getToggleState());
+    CHECK_FALSE (active());
+    REQUIRE (host.hold (space));
+    CHECK_FALSE (active());
+    host.release();
+    CHECK_FALSE (active());
+    REQUIRE (host.hold (space));
+    CHECK (active());
+    host.release();
 }
 
 TEST_CASE ("Key Listen is momentary across pointer, keyboard, focus changes and closing the editor")

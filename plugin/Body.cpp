@@ -30,6 +30,7 @@ Body::Body (PluginProcessor& p)
       output (p),
       channels ("Time Channel", { "Left", "Right" }, [this] (int choice) {
           timeChannel = choice;
+          picture.setTimeChannel (choice);
           attachTime (processor.heldSettings());
       }),
       wheel (parameter (ids::timeLeftId), "Time", refined::wheelCompact, {}, timeHelp),
@@ -118,7 +119,7 @@ Body::Body (PluginProcessor& p)
     holdNoteRing = std::make_unique<staple::ParameterRing> (release, parameter (ids::gateHoldNoteId));
     wetGate->bindHold (*holdRing, *holdNoteRing, holdSync, parameter (ids::gateHoldSyncId), parameter (ids::gateHoldNoteId));
     tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
-    staple::setHelp (channels, "Which channel's Time the knob sets, in Dual.", "Time Channel");
+    staple::setHelp (channels, "Choose the side that Time, Trail and Field edit in Dual.", "Time Channel");
 
     // Follow the face order, including the two pitch actions.
     int order = 0;

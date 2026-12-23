@@ -27,19 +27,31 @@ plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 
 Footer::Footer (PluginProcessor& p)
     : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)),
-      stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), ""),
+      owner (p), stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), ""),
       timeChange (*p.parameterState().getParameter (parameters::timeChangeId), p.session().editHistory(), "Time Change"),
       start (*p.parameterState().getParameter (parameters::startSideId), p.session().editHistory(), "Start"),
       key (*p.parameterState().getParameter (parameters::keySourceId), p.session().editHistory(), "Key", plugkit::ui::FooterSelector::sidechainKey (p)),
       mode (*p.parameterState().getParameter (parameters::delayModeId), [this] (float value) {
           const bool pingPong = juce::roundToInt (value) == static_cast<int> (DelayMode::pingPong);
-          plugkit::ui::delay::showStartSide (stereo, start, pingPong);
+          plugkit::ui::delay::showStartSide (stereo, start, stereo.isVisible() && pingPong);
       })
 {
     addLeft (key);
     plugkit::ui::delay::mountRouting (*this, timeChange, stereo, start);
     plugkit::ui::WetGateBinding::helpKey (key.chip());
+    stereo.setVisible (owner.getMainBusNumOutputChannels() == 2);
     mode.sendInitialUpdate();
+}
+
+bool Footer::tickItems (const Reading&)
+{
+    const bool twoChannels = owner.getMainBusNumOutputChannels() == 2;
+    if (stereo.isVisible() == twoChannels) return false;
+    if (! twoChannels && (stereo.hasKeyboardFocus (true) || start.hasKeyboardFocus (true)))
+        timeChange.chip().grabKeyboardFocus();
+    stereo.setVisible (twoChannels);
+    mode.sendInitialUpdate();
+    return true;
 }
 
 PluginEditor::PluginEditor (PluginProcessor& p)

@@ -26,7 +26,8 @@ Display::Bindings bindDelay (PluginProcessor& processor)
             .tempo = processor.tempo(), .cross = s.cross, .feedback = s.feedback, .width = s.width, .wow = s.wow,
             .wowRateHz = voicing (s.style).wowRateHz, .duck = s.duck, .feelMs = s.feelMs, .spreadMs = s.spreadMs,
             .timeLeftMs = s.timeLeftMs, .timeRightMs = s.timeRightMs, .lowCutHz = s.lowCutHz, .toneHz = s.toneHz,
-            .gateThresholdDb = s.gateThresholdDb, .gateAuto = s.gateAuto, .noteLeft = s.noteLeft, .noteRight = s.noteRight };
+            .gateThresholdDb = s.gateThresholdDb, .gateAuto = s.gateAuto, .noteLeft = s.noteLeft, .noteRight = s.noteRight,
+            .mono = processor.getMainBusNumOutputChannels() == 1 };
     };
     const auto gain = [&processor, snapshot] (double hz) {
         const auto rate = processor.getSampleRate();

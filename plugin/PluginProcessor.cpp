@@ -251,13 +251,13 @@ void PluginProcessor::tap (double nowSeconds)
     {
         const auto note = static_cast<double> (plugkit::noteValueIndex (nearestNoteValue (*interval, lastTempo.load()), noteValueCount));
         write (parameters::noteLeftId, note);
-        write (parameters::noteRightId, note);
+        if (getMainBusNumOutputChannels() == 2) write (parameters::noteRightId, note);
     }
     else
     {
         const double ms = std::clamp (*interval * 1000.0, parameterRanges::timeMs.low, parameterRanges::timeMs.high);
         write (parameters::timeLeftId, ms);
-        write (parameters::timeRightId, ms);
+        if (getMainBusNumOutputChannels() == 2) write (parameters::timeRightId, ms);
     }
     sessionState.editHistory().beginTransaction();
     plugkit::ui::setTogether (values);

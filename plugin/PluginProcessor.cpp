@@ -266,6 +266,10 @@ void PluginProcessor::tap (double nowSeconds)
 
 void PluginProcessor::chooseStyle (Style style)
 {
+    // Repeating the current choice must preserve a custom voicing and any Redo.
+    if (reader.read().style == style)
+        return;
+
     const auto v = voicing (style);
     // Off is the bottom of Low Cut's range and the top of Tone's.
     const std::vector<std::pair<const char*, double>> writes {
@@ -279,10 +283,7 @@ void PluginProcessor::chooseStyle (Style style)
         auto* parameter = parameters.getParameter (id);
         values.push_back ({ parameter, parameter->convertTo0to1 (static_cast<float> (plain)) });
     }
-    // One transaction around the gestures, so the pick is one undo step however the host orders them.
-    sessionState.editHistory().beginTransaction();
-    plugkit::ui::setTogether (values);
-    sessionState.editHistory().endTransaction();
+    sessionState.editHistory().setAsOneEdit (values);
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor()

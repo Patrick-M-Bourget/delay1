@@ -631,6 +631,46 @@ TEST_CASE ("Time routes outer drags to the active stereo setting without changin
     CHECK (host.value (ids::crossId) == cross);
 }
 
+TEST_CASE ("Choosing the current Style or stepping past its end dot keeps custom filters and Redo")
+{
+    Editor host;
+    auto& dots = *bodyOf (host).timeControl().choiceDots();
+    auto& history = host.processor.session().editHistory();
+    const auto loFi = static_cast<int> (delay1::Style::loFi);
+    host.set (ids::toneId, 8750.0f);
+    host.set (ids::lowCutId, 155.0f);
+    host.settle();
+    const int steps = history.undoSteps();
+    CHECK (staple::helpAt (&dots).text.contains ("active dot"));
+    const auto tape = dots.centreOf (dots.chosen());
+    dots.mouseDown (harness::mouseEvent (dots, tape, juce::ModifierKeys::leftButtonModifier));
+    dots.mouseUp (harness::mouseEvent (dots, tape));
+    CHECK (history.undoSteps() == steps);
+    CHECK_THAT (host.value (ids::toneId), WithinAbs (8750, 0.5));
+    CHECK_THAT (host.value (ids::lowCutId), WithinAbs (155, 0.5));
+
+    dots.pick (loFi);
+    host.settle();
+    REQUIRE (history.undoSteps() == steps + 1);
+    history.undo();
+    host.settle();
+    host.processor.chooseStyle (delay1::Style::tape);
+    CHECK_THAT (host.value (ids::toneId), WithinAbs (8750, 0.5));
+    CHECK_THAT (host.value (ids::lowCutId), WithinAbs (155, 0.5));
+    REQUIRE (history.canRedo());
+    history.redo();
+    host.settle();
+    REQUIRE (dots.chosen() == loFi);
+    host.set (ids::toneId, 3250.0f);
+    host.set (ids::lowCutId, 250.0f);
+    host.settle();
+    const auto before = history.undoSteps();
+    CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
+    CHECK (history.undoSteps() == before);
+    CHECK_THAT (host.value (ids::toneId), WithinAbs (3250, 0.5));
+    CHECK_THAT (host.value (ids::lowCutId), WithinAbs (250, 0.5));
+}
+
 TEST_CASE ("Style dots apply voicing in a single undo step")
 {
     Editor host;

@@ -1686,3 +1686,43 @@ TEST_CASE ("Mono follows one interval and keeps Duck on the face without rewriti
     CHECK_THAT (body.ring (ids::duckId).getValue(), WithinAbs (27.0, 0.01));
     CHECK_FALSE (duck.isShowing());
 }
+
+TEST_CASE ("Freeze keeps a deliberate latch but releases an interrupted mouse hold")
+{
+    Editor host;
+    host.settle();
+    auto& body = bodyOf (host);
+    auto& freeze = body.freezeButton();
+    const auto centre = freeze.getLocalBounds().getCentre().toFloat();
+    const juce::ModifierKeys left { juce::ModifierKeys::leftButtonModifier };
+    const auto begin = [&] {
+        freeze.mouseDown (harness::mouseEvent (freeze, centre, left));
+        REQUIRE (host.processor.freezeOn());
+        REQUIRE (freeze.isHeldOn());
+    };
+    freeze.mouseDown (harness::mouseEvent (freeze, centre, juce::ModifierKeys::rightButtonModifier));
+    freeze.mouseUp (harness::mouseEvent (freeze, centre));
+    CHECK_FALSE (host.processor.freezeOn());
+
+    begin();
+    body.setVisible (false);
+    CHECK_FALSE (host.processor.freezeOn());
+    CHECK_FALSE (freeze.isHeldOn());
+    body.setVisible (true);
+    freeze.mouseUp (harness::mouseEvent (freeze, centre));
+    CHECK_FALSE (host.processor.freezeOn());
+
+    begin();
+    SECTION ("Interrupted hold")
+    {
+        host.editor.reset();
+        CHECK_FALSE (host.processor.freezeOn());
+    }
+    SECTION ("Completed latch")
+    {
+        freeze.mouseUp (harness::mouseEvent (freeze, centre));
+        REQUIRE (host.processor.freezeOn());
+        host.editor.reset();
+        CHECK (host.processor.freezeOn());
+    }
+}

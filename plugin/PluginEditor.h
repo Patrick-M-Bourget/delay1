@@ -17,7 +17,7 @@
 namespace delay1
 {
 
-// Key, Stereo, Time Change and Ping-Pong Start sit between PlugKit's Input and Output readouts.
+// Key follows Input. Time Change, Delay Mode and Ping-Pong Start sit beside Output.
 class Footer final : public plugkit::ui::PluginFooter
 {
 public:

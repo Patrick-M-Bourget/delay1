@@ -41,7 +41,7 @@ Body::Body (PluginProcessor& p)
     addChildComponent (channels);
     controls::configureWheel (wheel, parameter (ids::feedbackId), parameter (ids::styleId), tap, sync);
     wheel.choiceDots()->onPick = [&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); };
-    widthKnob = &addKnob (ids::widthId, "Width", "Set the stereo width of the echoes. Turn the ring to duck them.");
+    widthKnob = &addKnob (ids::widthId, plugkit::ui::WetGateBinding::widthCaption, "Set the stereo width of the echoes. Turn the ring to duck them.");
     toneKnob = &addKnob (ids::toneId, "Tone", "Filter the repeats. Drag Tone vertically in Frequency to set Resonance.");
     driveKnob = &addKnob (ids::driveId, "Drive", "Adds grit to the echoes.");
     diffuseKnob = &addKnob (ids::diffuseId, "Diffuse", "Smears each repeat a little more, from crisp echoes to a wash.");

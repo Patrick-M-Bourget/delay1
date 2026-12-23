@@ -66,9 +66,15 @@ TEST_CASE ("Input and Output leave room for Key and Ping-Pong Start at minimum w
     REQUIRE (footer.keySelector().isShowing());
     CHECK (footer.keySelector().getWidth() >= footer.keySelector().getIdealWidth());
     CHECK (footer.inputReadout().getRight() < footer.keySelector().getX());
-    CHECK (footer.keySelector().getRight() < footer.stereoSelector().getX());
-    CHECK (footer.keySelector().getExplicitFocusOrder() < footer.stereoSelector().getExplicitFocusOrder());
+    CHECK (footer.keySelector().getRight() < footer.timeChangeSelector().getX());
+    CHECK (footer.timeChangeSelector().getWidth() >= footer.timeChangeSelector().getIdealWidth());
+    CHECK (footer.timeChangeSelector().getRight() < footer.stereoSelector().getX());
+    CHECK (footer.stereoSelector().getWidth() >= footer.stereoSelector().getIdealWidth());
     REQUIRE (footer.startSelector().isShowing());
+    CHECK (footer.stereoSelector().getRight() < footer.startSelector().getX());
+    CHECK (footer.keySelector().getExplicitFocusOrder() < footer.timeChangeSelector().getExplicitFocusOrder());
+    CHECK (footer.timeChangeSelector().getExplicitFocusOrder() < footer.stereoSelector().getExplicitFocusOrder());
+    CHECK (footer.stereoSelector().getExplicitFocusOrder() < footer.startSelector().getExplicitFocusOrder());
     CHECK (footer.startSelector().getWidth() >= footer.startSelector().getIdealWidth());
     CHECK (footer.startSelector().getRight() < footer.outputReadout().getX());
     footer.inputReadout().onClick();

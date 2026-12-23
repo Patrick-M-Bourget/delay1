@@ -41,7 +41,6 @@ Body::Body (PluginProcessor& p)
         addAndMakeVisible (*c);
     addChildComponent (channels);
     controls::configureWheel (wheel, parameter (ids::feedbackId), parameter (ids::styleId), tap, sync);
-    wheel.choiceDots()->onPick = [&p] (int choice) { p.chooseStyle (styles[static_cast<std::size_t> (choice)]); };
     widthKnob = &addKnob (ids::widthId, plugkit::ui::WetGateBinding::widthCaption, "Set the stereo width of the echoes. Turn the ring to duck them.");
     monoDuck = &addKnob (ids::duckId, "Duck", {});
     controls::configureMonoDuck (*monoDuck);

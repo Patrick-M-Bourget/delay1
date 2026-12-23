@@ -64,10 +64,10 @@ StyleVoicing voicing (Style style)
     using plugkit::LfoShape;
     switch (style)
     {
-        case Style::clean: return { 0.0, 0.0, 0.0, false, LfoShape::sine, 0.5, 0.25, false };
-        case Style::tape: return { 80.0, 6000.0, 3.0, true, LfoShape::smoothRandom, 0.8, 0.0, true };
-        case Style::analog: return { 120.0, 3500.0, 1.5, true, LfoShape::triangle, 0.4, 0.25, true };
-        case Style::loFi: return { 300.0, 3000.0, 6.0, true, LfoShape::smoothRandom, 3.0, 0.0, false };
+        case Style::clean: return { 0.0, false, LfoShape::sine, 0.5, 0.25, false };
+        case Style::tape: return { 3.0, true, LfoShape::smoothRandom, 0.8, 0.0, true };
+        case Style::analog: return { 1.5, true, LfoShape::triangle, 0.4, 0.25, true };
+        case Style::loFi: return { 6.0, true, LfoShape::smoothRandom, 3.0, 0.0, false };
     }
     return voicing (Style::clean);
 }

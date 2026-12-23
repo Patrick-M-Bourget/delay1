@@ -91,7 +91,7 @@ public:
     // Brings the latency the host has up to the Engine's for the settings last played. Message thread: a timer does it
     // every plugkit::ui::LatencyReporter::intervalMs, and a test calls it as the timer would.
     void reportLatency() { latency.report(); }
-    // Chooses a Style: writes it, and its Low Cut and Tone into those knobs, as one undo step inside gestures, so the
+    // A different Style writes its Low Cut and Tone in the same undo step as the choice, so the
     // Style's starting colour can then be moved. Drive, Wow, Feedback, Time and Mix stay as they are. Message thread.
     void chooseStyle (Style style);
 

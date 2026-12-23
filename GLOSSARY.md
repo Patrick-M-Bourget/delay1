@@ -39,7 +39,7 @@ The signal flow, in order: the input goes into the loop on Left and Right after 
 - **Duck**: plugkit's Duck Depth as a share, 0% to 100% of 24 dB, on the wet signal, keyed by Key Source.
 - **Gate**: stops the repeats when the key drops below Threshold (−60 to 0 dB). Turn the outer ring to set Hold (10 ms to 1 s), then the face to set how quickly Release fades the repeats (10 ms to 1 s). The note icon switches Hold to beats independently of Time Sync. Hold follows the tempo up to one second. Auto (A) follows the key level and adapts Attack and Release to Hold. Switch it off to restore manual Threshold and Release. Existing sessions start in manual with a 10 ms Hold.
 - **Key Source** selects the signal for Duck and Gate. The footer Key menu shows Internal for Input (default) and External for Sidechain.
-- **Key Listen** auditions the selected key through Output. Hold the headphones above the visualizer or focus them and hold Space. Internal includes input trim and balance. External is silent without a sidechain. Release to hear the running delay again. Auto Gain holds its correction during audition. Bypass takes priority. Key Listen is never saved.
+- **Key Listen** auditions the selected key through Output. Hold the headphones above the visualizer or focus them and hold Space. Internal includes input trim and balance. External plays the DAW sidechain. A connected silent send can be auditioned. A disabled bus turns off Key Listen. The output meter reads KEY while held and OUT on release. Release to hear the running delay again. Auto Gain holds its correction during audition. Bypass takes priority. Key Listen is never saved.
 
 ## The editor (`plugin/`)
 

@@ -138,6 +138,7 @@ Body::Body (PluginProcessor& p)
 
 Body::~Body()
 {
+    freeze.cancelMomentaryHold();
     processor.setKeyListen (false);
     duckGateRow.setOpener (nullptr);
 }

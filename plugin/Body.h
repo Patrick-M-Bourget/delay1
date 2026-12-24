@@ -62,7 +62,7 @@ public:
     staple::IconButton& tapButton() { return tap; }
     staple::IconButton& freezeButton() { return freeze; }
     staple::IconButton& tapsToggle() { return tapsButton; }
-    staple::IconButton& holdSyncButton() { return holdSync; }
+    staple::IconButton& holdSyncButton() { return wetGate->holdSyncButton(); }
     staple::IconButton& keyListenButton() { return keyListen; }
     staple::IconButton& gateButton() { return gateOn; }
     staple::IconButton& pitchLoopButton() { return pitchLoop; }
@@ -106,8 +106,6 @@ private:
     bool cardRestored = false, mono = false;
     staple::SlideOutPanel duckGate;
     staple::SectionTab duckGateRow { "Gate" };
-    staple::IconButton holdSync { "Gate Hold Sync", staple::Icon::note };
-    std::unique_ptr<staple::ParameterRing> holdRing, holdNoteRing;
     std::unique_ptr<plugkit::ui::WetGateBinding> wetGate;
     // The key's level as last read, for the Gate's fader.
     double keyDb = plugkit::levelFloorDb;

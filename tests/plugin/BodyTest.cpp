@@ -266,7 +266,7 @@ TEST_CASE ("Every knob moves its own host parameter, and the buttons and Time Ch
         knob.setValue (knob.getMaximum(), juce::sendNotificationSync);
         CHECK_THAT (host.parameter (id).getValue(), WithinAbs (1.0, 1.0e-6));
     }
-    CHECK (editorOf (host).footer().timeChangeSelector().chip().getButtonText() == "By Style");
+    CHECK (editorOf (host).footer().timeChangeSelector().chip().getButtonText() == "Auto");
     click (body.syncButton());
     CHECK (host.value (ids::syncId) < 0.5f);
     click (body.gateButton());
@@ -370,7 +370,7 @@ TEST_CASE ("The Time knob sets the Note Value while Sync is on, the time in ms w
     CHECK (hint().contains ("Spread"));
 }
 
-TEST_CASE ("Arrow keys on the Style dots apply a voicing in one undo step independently of footer Stereo")
+TEST_CASE ("Arrow keys on the Style dots apply a voicing in one undo step independently of footer Mode")
 {
     Editor host;
     auto& footer = editorOf (host).footer();
@@ -380,8 +380,8 @@ TEST_CASE ("Arrow keys on the Style dots apply a voicing in one undo step indepe
     CHECK (dots->chosenName() == "Tape");
     CHECK (staple::helpAt (dots).text.contains ("Low Cut and Tone"));
     const auto before = host.processor.heldSettings();
-    CHECK (footer.stereoSelector().getLabel().isEmpty());
-    CHECK (footer.stereoSelector().getName() == "Stereo");
+    CHECK (footer.stereoSelector().getLabel() == "Mode");
+    CHECK (footer.stereoSelector().getName() == "Mode");
     CHECK (footer.stereoSelector().chip().getButtonText() == "Single");
     const int steps = host.processor.session().editHistory().undoSteps();
     REQUIRE (dots->keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
@@ -461,10 +461,10 @@ TEST_CASE ("The window's layout: the selectors in the footer, no side column, Ta
 
     CHECK (footer.inputReadout().getX() == footerTokens::inset);
     CHECK (footer.keySelector().getX() >= footer.inputReadout().getRight() + footerTokens::gap);
-    CHECK (footer.timeChangeSelector().getX() > footer.keySelector().getRight());
-    CHECK (footer.stereoSelector().getX() > footer.timeChangeSelector().getRight());
+    CHECK (footer.stereoSelector().getX() > footer.keySelector().getRight());
+    CHECK (footer.timeChangeSelector().getX() > footer.stereoSelector().getRight());
     CHECK_FALSE (footer.startSelector().isShowing());
-    CHECK (footer.stereoSelector().getRight() + footerTokens::gap <= footer.outputReadout().getX());
+    CHECK (footer.timeChangeSelector().getRight() + footerTokens::gap <= footer.outputReadout().getX());
     CHECK (footer.outputReadout().getRight() < footer.uiScaleMenu().getX());
     CHECK (harness::findChild<juce::Button> (footer, [] (juce::Button& b) { return b.getButtonText().containsIgnoreCase ("advanced"); }) == nullptr);
 
@@ -545,6 +545,14 @@ TEST_CASE ("Time Change edits one parameter without resizing the graph or moving
     auto& body = bodyOf (host);
     auto& change = editorOf (host).footer().timeChangeSelector();
     const auto graph = body.visualizer().getBounds();
+    CHECK (change.chip().getInlineLabel() == "Time Change");
+    CHECK (change.chip().getButtonText() == "Auto");
+    CHECK (change.chip().choiceNames()[0] == "By Style");
+    auto menu = change.chip().menu();
+    juce::PopupMenu::MenuItemIterator item (menu);
+    REQUIRE (item.next());
+    CHECK (item.getItem().text == "Auto");
+    CHECK (item.getItem().isTicked);
     const auto before = host.value (ids::timeChangeId);
     auto& history = host.processor.session().editHistory();
     const int steps = history.undoSteps();
@@ -775,7 +783,9 @@ TEST_CASE ("Cross on Time's ring and Start Side in the footer work in Ping-Pong"
     auto& body = bodyOf (host);
     host.settle();
     auto& cross = body.ring (ids::crossId);
-    auto& start = editorOf (host).footer().startSelector();
+    auto& footer = editorOf (host).footer();
+    auto& start = footer.startSelector();
+    const auto modeBounds = footer.stereoSelector().getBounds();
     CHECK (staple::helpAt (&cross, &body).text.endsWith ("in Ping-pong mode."));
     CHECK (staple::helpAt (&start).text.contains ("Ping-Pong"));
     // Single, the default: greyed.
@@ -785,6 +795,7 @@ TEST_CASE ("Cross on Time's ring and Start Side in the footer work in Ping-Pong"
     host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::pingPong));
     host.settleUntil ([&] { return cross.isEnabled(); });
     CHECK (start.isShowing());
+    CHECK (footer.stereoSelector().getBounds() == modeBounds);
     CHECK (cross.ringValue() == "100%");
 
     // Right starts on the right, as one undo step.
@@ -793,9 +804,12 @@ TEST_CASE ("Cross on Time's ring and Start Side in the footer work in Ping-Pong"
     CHECK (juce::roundToInt (host.value (ids::startSideId)) == 1);
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
 
+    start.chip().grabKeyboardFocus();
+    REQUIRE (start.hasKeyboardFocus (true));
     host.set (ids::delayModeId, static_cast<float> (delay1::DelayMode::dual));
     host.settleUntil ([&] { return ! cross.isEnabled(); });
     CHECK_FALSE (start.isShowing());
+    CHECK (footer.stereoSelector().chip().hasKeyboardFocus (false));
 }
 
 TEST_CASE ("Trail draws Ping-Pong from Start's side, and a Cross under 100% as an echo on each side")
@@ -969,12 +983,20 @@ TEST_CASE ("Gate Auto keeps Hold available, Sync swaps its ring and manual value
     CHECK_FALSE (panel.firstKnob().isEnabled());
     CHECK (time.isEnabled());
     CHECK (body.holdSyncButton().isEnabled());
+    REQUIRE (time.commitTypedText ("0.25 s"));
+    CHECK_FALSE (time.commitTypedText ("3 dB"));
     click (body.holdSyncButton());
     host.settle();
     CHECK (host.processor.heldSettings().gateHoldSync);
     CHECK_FALSE (time.isShowing());
     CHECK (note.isShowing());
     CHECK (note.isEnabled());
+    CHECK (note.commitTypedText ("1/8"));
+    click (body.holdSyncButton());
+    host.settle();
+    CHECK (time.isShowing());
+    CHECK_FALSE (note.isShowing());
+    CHECK_THAT (time.getValue(), WithinAbs (250.0, 0.01));
     host.set (ids::gateAutoId, 0.0f);
     host.settle();
     CHECK (panel.threshold().isEnabled());
@@ -1753,8 +1775,11 @@ TEST_CASE ("Mono follows one interval and keeps Duck on the face without rewriti
     click (body.channelSwitch().segment (1));
     REQUIRE (host.settleUntil ([&] { return graph.timeReadout() == "R 780 ms"; }));
     const int before = host.processor.session().editHistory().undoSteps();
+    footer.stereoSelector().chip().grabKeyboardFocus();
+    REQUIRE (footer.stereoSelector().hasKeyboardFocus (true));
     layout (juce::AudioChannelSet::mono());
     REQUIRE (host.settleUntil ([&] { return ! footer.stereoSelector().isShowing() && graph.timeReadout() == "250 ms"; }));
+    CHECK (footer.timeChangeSelector().chip().hasKeyboardFocus (false));
     CHECK_FALSE (footer.startSelector().isShowing());
     CHECK (footer.timeChangeSelector().isShowing());
     CHECK_FALSE (body.channelSwitch().isShowing());

@@ -107,19 +107,16 @@ Body::Body (PluginProcessor& p)
     tapsAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::tapsId), tapsButton);
 
     duckGateRow.isOn = [this] { return processor.heldSettings().gateOn; };
-    duckGate.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     addChildComponent (duckGate);
     using Binding = plugkit::ui::WetGateBinding;
     Binding::attachTab (duckGateRow, duckGate, picture, [this] (bool open) { processor.setDuckGateOpen (open); });
     wetGate = std::make_unique<Binding> (duckGate, gateOn,
                                          Binding::Parameters { parameter (ids::gateId), parameter (ids::gateThresholdId),
-                                                               parameter (ids::gateReleaseId), nullptr, &parameter (ids::gateAutoId) },
+                                                               parameter (ids::gateReleaseId), parameter (ids::gateAutoId),
+                                                               parameter (ids::gateHoldId), parameter (ids::gateHoldNoteId),
+                                                               parameter (ids::gateHoldSyncId) },
                                          processor.session().editHistory());
     duckGate.threshold().readLevel = [this] { return keyDb; };
-    auto& release = duckGate.firstKnob();
-    holdRing = std::make_unique<staple::ParameterRing> (release, parameter (ids::gateHoldId));
-    holdNoteRing = std::make_unique<staple::ParameterRing> (release, parameter (ids::gateHoldNoteId));
-    wetGate->bindHold (*holdRing, *holdNoteRing, holdSync, parameter (ids::gateHoldSyncId), parameter (ids::gateHoldNoteId));
     tap.onClick = [this] { processor.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0); };
     staple::setHelp (channels, "Choose the side that Time, Trail and Field edit in Dual.", "Time Channel");
 
@@ -161,9 +158,9 @@ LabelledKnob& Body::addKnob (const juce::String& parameterId, const juce::String
 staple::ParameterRing& Body::ring (const juce::String& parameterId)
 {
     if (parameterId == ids::gateHoldId)
-        return *holdRing;
+        return wetGate->holdRing();
     if (parameterId == ids::gateHoldNoteId)
-        return *holdNoteRing;
+        return wetGate->noteRing();
     if (parameterId == ids::spreadId)
         return *spreadRing;
     if (parameterId == ids::wowId)

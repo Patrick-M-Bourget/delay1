@@ -27,8 +27,9 @@ plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 
 Footer::Footer (PluginProcessor& p)
     : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)),
-      owner (p), stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), ""),
-      timeChange (*p.parameterState().getParameter (parameters::timeChangeId), p.session().editHistory(), "Time Change"),
+      owner (p), stereo (*p.parameterState().getParameter (parameters::delayModeId), p.session().editHistory(), "Mode"),
+      timeChange (*p.parameterState().getParameter (parameters::timeChangeId), p.session().editHistory(), "Time Change",
+                  plugkit::ui::delay::timeChangeLabels()),
       start (*p.parameterState().getParameter (parameters::startSideId), p.session().editHistory(), "Start"),
       key (*p.parameterState().getParameter (parameters::keySourceId), p.session().editHistory(), "Key", plugkit::ui::FooterSelector::sidechainKey (p)),
       mode (*p.parameterState().getParameter (parameters::delayModeId), [this] (float value) {

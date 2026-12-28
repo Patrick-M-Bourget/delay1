@@ -118,7 +118,7 @@ TEST_CASE ("The tail is the longest delay plus the time the repeats take to fall
     CHECK (Engine::tailSecondsFor ({ .sync = false, .timeLeftMs = 500.0, .feedback = 0.0 }) == 0.5);
     // Feedback 50%: each repeat 6 dB down, so 60 dB takes 10 repeats more than the first.
     CHECK (std::abs (Engine::tailSecondsFor ({ .sync = false, .timeLeftMs = 500.0, .feedback = 0.5 })
-                     - 0.5 * 3.0 / std::log10 (2.0)) < 1.0e-9);
+                     - 0.5 * (1.0 + 3.0 / std::log10 (2.0))) < 1.0e-9);
     // Synced at 120 BPM, dotted 1/8 is 375 ms.
     CHECK (std::abs (Engine::tailSecondsFor ({ .sync = true, .feedback = 0.0 }, 120.0) - 0.375) < 1.0e-9);
     // Dual takes the longer of the two times.
@@ -156,4 +156,25 @@ TEST_CASE ("The Engine has no latency at any setting or sample rate")
                                                                 .globalBypass = bypassed },
                                                               sampleRate)
                            == 0);
+}
+
+TEST_CASE ("The reported tail includes the first echo before feedback starts to decay")
+{
+    const double feedback = GENERATE (0.0001, 0.35, 0.5);
+    const delay1::Settings settings { .style = delay1::Style::clean, .sync = false, .timeLeftMs = 500.0,
+                                      .feedback = feedback, .mix = 1.0, .lowCutHz = 0.0, .toneHz = 0.0 };
+    delay1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, blockSize, 2);
+    std::vector<float> input (6 * 48000);
+    input.front() = 0.25f;
+    const auto output = play (engine, input);
+    REQUIRE (output[24000] > 0.24f);
+    const auto end = static_cast<std::size_t> (std::ceil (48000.0 * delay1::Engine::tailSecondsFor (settings)));
+    REQUIRE (end < output.size());
+    float peak = 0.0f;
+    for (auto i = end; i < output.size(); ++i)
+        peak = std::max (peak, std::abs (output[i]));
+    CAPTURE (feedback, end);
+    CHECK (peak < input.front() * 1.0e-3f);
 }

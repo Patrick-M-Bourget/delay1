@@ -541,6 +541,11 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
     // The offsets keep gliding after Wow reaches zero. Skip them only when all are at rest there.
     const auto atZero = [] (const plugkit::Smoother& glide) { return glide.isSettled() && glide.value() == 0.0; };
     const bool wowSilent = atZero (wowDepth) && atZero (wowOffset[0]) && atZero (wowOffset[1]);
+    // A stationary base time stays put even under Wow. A direct tap also
+    // requires no residual Wow and a whole-sample delay on each channel.
+    const bool fixed = times[0].isSettled() && (channels == 1 || times[1].isSettled());
+    const auto whole = [] (double delay) { return std::floor (delay) == delay; };
+    const bool direct = fixed && wowSilent && whole (times[0].delay()) && (channels == 1 || whole (times[1].delay()));
     float piecePeak = 0.0f;
     for (int i = 0; i < main.numSamples; ++i)
     {
@@ -559,7 +564,8 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         for (int ch = 0; ch < channels; ++ch)
         {
             const auto c = static_cast<std::size_t> (ch);
-            times[c].next();
+            if (! fixed)
+                times[c].next();
             if (! wowSilent)
             {
                 if (depth != 0.0 && (ch == 0 || wowLfo.settings().spreadCycles != 0.0))
@@ -567,7 +573,7 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
                 wowOffset[c].setTarget (offset);
                 wows[c] = wowOffset[c].next();
             }
-            echoes[c] = readEcho (ch, wows[c]);
+            echoes[c] = direct ? line.readWhole (ch, static_cast<int> (times[c].delay())) : readEcho (ch, wows[c]);
             staged[c] = static_cast<double> (echoes[c]);
         }
         wowLfo.advance();

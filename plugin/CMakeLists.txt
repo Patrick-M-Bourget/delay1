@@ -22,13 +22,8 @@ juce_add_plugin(delay1
     AAX_CATEGORY AAX_ePlugInCategory_Effect
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-target_sources(delay1 PRIVATE
-    Body.cpp
-    Controls.cpp
-    Parameters.cpp
-    PluginEditor.cpp
-    PluginProcessor.cpp
-    Visualizer.cpp)
+include(Sources.cmake)
+target_sources(delay1 PRIVATE ${plugin_sources})
 
 # The Factory Presets, bundled into the plugin: every file in presets/factory, found again at each build
 # (CONFIGURE_DEPENDS), so adding or removing one needs no edit here.
@@ -57,7 +52,7 @@ target_link_libraries(delay1
         delay1_factory_presets
         juce::juce_audio_utils
         # From the plugin target only, which compiles its sources (plugkit's README.md, "Linking plugkit-ui").
-        plugkit::ui
+        $<IF:$<TARGET_EXISTS:plugkit::ui_delay>,plugkit::ui_delay,plugkit::ui>
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)

@@ -315,6 +315,7 @@ TEST_CASE ("A synced Time longer than the line holds says it is held at the long
     host.set (ids::noteLeftId, noteChoice (plugkit::NoteLength::sixteenth));
     host.settleUntil ([&] { return hint().startsWith ("750 ms at this tempo"); });
     CHECK (hint().startsWith ("750 ms at this tempo"));
+    CHECK (body.timeControl().knob().getDescription() == hint());
     host.set (ids::syncId, 0.0f);
     host.settleUntil ([&] { return staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("How far apart"); });
     CHECK (staple::helpAt (&body.timeControl().knob(), &body).text.startsWith ("How far apart"));
@@ -1721,6 +1722,8 @@ TEST_CASE ("Key Listen is momentary across pointer, keyboard, focus changes and 
     host.processor.setKeyListen (true);
     host.settleUntil ([&] { return listen.getToggleState(); });
     CHECK (listen.getToggleState());
+    CHECK (staple::helpTextOf (listen).contains ("Release"));
+    CHECK (listen.getDescription() == staple::helpTextOf (listen));
     host.set (ids::globalBypassId, 1.0f);
     host.settle();
     CHECK_FALSE (host.processor.keyListen());
@@ -1834,6 +1837,7 @@ TEST_CASE ("Freeze keeps a deliberate latch but releases an interrupted mouse ho
         freeze.mouseDown (harness::mouseEvent (freeze, centre, left));
         REQUIRE (host.processor.freezeOn());
         REQUIRE (freeze.isHeldOn());
+        CHECK (staple::helpTextOf (freeze).contains ("Holding"));
     };
     freeze.mouseDown (harness::mouseEvent (freeze, centre, juce::ModifierKeys::rightButtonModifier));
     freeze.mouseUp (harness::mouseEvent (freeze, centre));
@@ -1857,6 +1861,7 @@ TEST_CASE ("Freeze keeps a deliberate latch but releases an interrupted mouse ho
     {
         freeze.mouseUp (harness::mouseEvent (freeze, centre));
         REQUIRE (host.processor.freezeOn());
+        CHECK (staple::helpTextOf (freeze).contains ("Latched"));
         host.editor.reset();
         CHECK (host.processor.freezeOn());
     }

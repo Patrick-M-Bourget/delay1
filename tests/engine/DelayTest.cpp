@@ -881,3 +881,29 @@ TEST_CASE ("Wow keeps phase at zero depth and follows each style's stereo spread
     CHECK (raised == echo (1.0));
     CHECK ((raised[0] == raised[1]) == (delay1::voicing (style).wowSpreadCycles == 0.0));
 }
+
+TEST_CASE ("Settled loop controls play the same echoes as glides stepped every sample")
+{
+    const auto render = [] (bool keepMoving)
+    {
+        auto settings = plain (8.25, 0.65);
+        delay1::Engine engine;
+        engine.setSettings (settings);
+        engine.prepare (48000.0, 512, 1);
+        std::vector<float> rendered;
+        for (int block = 0; block < 72; ++block)
+        {
+            // In mono, Width has no effect on the sound. Toggling it keeps the loop glides running.
+            settings.width = keepMoving && block % 2 == 0 ? 0.0 : 1.0;
+            settings.freeze = block >= 16 && block < 32;
+            settings.wow = block >= 18 && block < 36 ? 0.7 : 0.0;
+            settings.feedback = block < 56 ? 0.65 : 0.3;
+            engine.setSettings (settings);
+            auto audio = plugkit::test::noise (1, 509, 17);
+            play (engine, audio);
+            rendered.insert (rendered.end(), audio[0].begin(), audio[0].end());
+        }
+        return rendered;
+    };
+    CHECK (render (false) == render (true));
+}

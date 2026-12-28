@@ -534,15 +534,22 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
     const ConstAudioBlock* key = plugkit::dynamics::keyBlock (source, input, sidechain);
 
     const auto route = routing();
+    // Cross and Start are usually at rest, even while Feedback or Wow is being automated.
+    // Targets do not change within the piece. A settled smoother returns its current value exactly.
+    const bool routingSettled = crossAmount.isSettled() && startRight.isSettled();
+    const bool loopSettled = feedback.isSettled() && freeze.isSettled() && wowDepth.isSettled() && width.isSettled();
+    // The offsets keep gliding after Wow reaches zero. Skip them only when all are at rest there.
+    const auto atZero = [] (const plugkit::Smoother& glide) { return glide.isSettled() && glide.value() == 0.0; };
+    const bool wowSilent = atZero (wowDepth) && atZero (wowOffset[0]) && atZero (wowOffset[1]);
     float piecePeak = 0.0f;
     for (int i = 0; i < main.numSamples; ++i)
     {
-        const double fb = feedback.next();
-        const auto share = freeze.next();
-        const double depth = wowDepth.next();
-        const double wide = width.next();
-        const double crossing = crossAmount.next();
-        const double toRight = startRight.next();
+        const double fb = loopSettled ? feedback.value() : feedback.next();
+        const auto share = loopSettled ? freeze.shares() : freeze.next();
+        const double depth = loopSettled ? wowDepth.value() : wowDepth.next();
+        const double wide = loopSettled ? width.value() : width.next();
+        const double crossing = routingSettled ? crossAmount.value() : crossAmount.next();
+        const double toRight = routingSettled ? startRight.value() : startRight.next();
 
         std::array<float, maxChannels> echoes {};
         std::array<double, maxChannels> staged {}, wows {};
@@ -553,10 +560,13 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         {
             const auto c = static_cast<std::size_t> (ch);
             times[c].next();
-            if (depth != 0.0 && (ch == 0 || wowLfo.settings().spreadCycles != 0.0))
-                offset = depth * wowLfo.value (ch);
-            wowOffset[c].setTarget (offset);
-            wows[c] = wowOffset[c].next();
+            if (! wowSilent)
+            {
+                if (depth != 0.0 && (ch == 0 || wowLfo.settings().spreadCycles != 0.0))
+                    offset = depth * wowLfo.value (ch);
+                wowOffset[c].setTarget (offset);
+                wows[c] = wowOffset[c].next();
+            }
             echoes[c] = readEcho (ch, wows[c]);
             staged[c] = static_cast<double> (echoes[c]);
         }

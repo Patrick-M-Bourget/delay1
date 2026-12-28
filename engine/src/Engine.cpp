@@ -157,7 +157,7 @@ double Engine::tailSecondsFor (const Settings& settings, double bpm)
                + diffuserTailSeconds (settings.diffuse);
     if (settings.feedback <= 0.0)
         return std::min (longest, longestTailSeconds);
-    return std::min (longest * 3.0 / std::log10 (1.0 / feedbackAtPeak), longestTailSeconds);
+    return std::min (longest * (1.0 + 3.0 / std::log10 (1.0 / feedbackAtPeak)), longestTailSeconds);
 }
 
 int Engine::latencySamplesFor (const Settings&, double) { return 0; }

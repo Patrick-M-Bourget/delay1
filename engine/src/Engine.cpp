@@ -546,11 +546,16 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
 
         std::array<float, maxChannels> echoes {};
         std::array<double, maxChannels> staged {}, wows {};
+        // Tape and Lo-Fi have one Wow waveform for both channels. Keep the
+        // smoothers separate for style changes, and the LFO running at zero depth.
+        double offset = 0.0;
         for (int ch = 0; ch < channels; ++ch)
         {
             const auto c = static_cast<std::size_t> (ch);
             times[c].next();
-            wowOffset[c].setTarget (depth * wowLfo.value (ch));
+            if (depth != 0.0 && (ch == 0 || wowLfo.settings().spreadCycles != 0.0))
+                offset = depth * wowLfo.value (ch);
+            wowOffset[c].setTarget (offset);
             wows[c] = wowOffset[c].next();
             echoes[c] = readEcho (ch, wows[c]);
             staged[c] = static_cast<double> (echoes[c]);

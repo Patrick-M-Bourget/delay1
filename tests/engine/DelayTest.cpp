@@ -853,3 +853,31 @@ TEST_CASE ("The echo tap reads the echoes' peak before Mix, and a read resets it
         CHECK (std::all_of (channel.begin() + 11, channel.end(), [] (float s) { return std::abs (s) < 1.0e-6f; }));
     CHECK (engine.readEchoPeak() == 0.0f);
 }
+
+TEST_CASE ("Wow keeps phase at zero depth and follows each style's stereo spread when raised")
+{
+    const auto style = GENERATE (delay1::Style::clean, delay1::Style::tape, delay1::Style::analog, delay1::Style::loFi);
+    const auto echo = [style] (double initialDepth)
+    {
+        auto settings = plain (20.0);
+        settings.style = style;
+        settings.wow = initialDepth;
+        delay1::Engine engine;
+        engine.setSettings (settings);
+        engine.prepare (48000.0, 512, 2);
+        Channels silence (2, std::vector<float> (16000));
+        play (engine, silence);
+        // Let both offsets settle fully to zero before raising Wow.
+        settings.wow = 0.0;
+        engine.setSettings (settings);
+        play (engine, silence);
+        settings.wow = 1.0;
+        engine.setSettings (settings);
+        Channels audio (2, plugkit::test::noise (1, 8192, 17)[0]);
+        play (engine, audio);
+        return audio;
+    };
+    const auto raised = echo (0.0);
+    CHECK (raised == echo (1.0));
+    CHECK ((raised[0] == raised[1]) == (delay1::voicing (style).wowSpreadCycles == 0.0));
+}

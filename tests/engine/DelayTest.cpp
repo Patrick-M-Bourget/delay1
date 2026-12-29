@@ -108,6 +108,33 @@ TEST_CASE ("The echo lands Time after the input, at every sample rate")
     }
 }
 
+TEST_CASE ("A fixed whole Left tap in Dual keeps the fractional Right tap and its time changes")
+{
+    const auto change = GENERATE (delay1::TimeChange::glide, delay1::TimeChange::jump);
+    auto settings = plain (10.0);
+    settings.delayMode = delay1::DelayMode::dual;
+    settings.timeChange = change;
+    settings.timeRightMs = 12.125;
+    auto reference = settings;
+    reference.timeLeftMs = settings.timeRightMs;
+    delay1::Engine stereo, mono;
+    stereo.setSettings (settings);
+    mono.setSettings (reference);
+    stereo.prepare (44100.0, 512, 2);
+    mono.prepare (44100.0, 512, 1);
+    for (const double ms : { 12.125, 20.0, 13.75 })
+    {
+        settings.timeRightMs = reference.timeLeftMs = ms;
+        stereo.setSettings (settings);
+        mono.setSettings (reference);
+        auto input = plugkit::test::noise (2, 125000, 31);
+        Channels right { input[1] };
+        play (stereo, input, { 37, 512 });
+        play (mono, right, { 128 });
+        REQUIRE (input[1] == right[0]);
+    }
+}
+
 TEST_CASE ("Sync sets Time from the Note Value and the host's tempo, 120 BPM when the host gives none")
 {
     delay1::Settings settings = plain (100.0);

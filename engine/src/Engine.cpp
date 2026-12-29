@@ -484,7 +484,13 @@ void Engine::process (AudioBlock main, const ConstAudioBlock* sidechain)
                 keyPointers[static_cast<std::size_t> (ch)] = sidechain->channels[ch] + start;
             keyPiece = { keyPointers.data(), keyChannels, length };
         }
-        processPiece ({ pointers.data(), main.numChannels, length }, sidechain != nullptr && keyPiece.numChannels > 0 ? &keyPiece : nullptr);
+        // Specialize once per piece so the channel loops have fixed bounds.
+        const AudioBlock piece { pointers.data(), main.numChannels, length };
+        const auto* key = keyPiece.numChannels > 0 ? &keyPiece : nullptr;
+        if (channels == 2)
+            processPiece<2> (piece, key);
+        else
+            processPiece<1> (piece, key);
         start += length;
     }
     if (measuring)
@@ -496,6 +502,7 @@ void Engine::process (AudioBlock main, const ConstAudioBlock* sidechain)
     output.process (main);
 }
 
+template <int channelCount>
 void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
 {
     // At each run's start, the loop stages take the cuts and the drive as they glide.
@@ -548,9 +555,9 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
     const bool wowSilent = atZero (wowDepth) && atZero (wowOffset[0]) && atZero (wowOffset[1]);
     // A stationary base time stays put even under Wow. A direct tap also
     // requires no residual Wow and a whole-sample delay on each channel.
-    const bool fixed = times[0].isSettled() && (channels == 1 || times[1].isSettled());
+    const bool fixed = times[0].isSettled() && (channelCount == 1 || times[1].isSettled());
     const auto whole = [] (double delay) { return std::floor (delay) == delay; };
-    const bool direct = fixed && wowSilent && whole (times[0].delay()) && (channels == 1 || whole (times[1].delay()));
+    const bool direct = fixed && wowSilent && whole (times[0].delay()) && (channelCount == 1 || whole (times[1].delay()));
     float piecePeak = 0.0f;
     for (int i = 0; i < main.numSamples; ++i)
     {
@@ -566,7 +573,7 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         // Tape and Lo-Fi have one Wow waveform for both channels. Keep the
         // smoothers separate for style changes, and the LFO running at zero depth.
         double offset = 0.0;
-        for (int ch = 0; ch < channels; ++ch)
+        for (int ch = 0; ch < channelCount; ++ch)
         {
             const auto c = static_cast<std::size_t> (ch);
             if (! fixed)
@@ -590,12 +597,12 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         // Diffuse before the Loop Stage, so its soft limit still holds what goes back, however the allpass stages peak.
         if (loopFade.running())
             loopChain (staged, wows);
-        for (int ch = 0; ch < channels; ++ch)
+        for (int ch = 0; ch < channelCount; ++ch)
         {
             const auto c = static_cast<std::size_t> (ch);
             staged[c] = static_cast<double> (stages[c].process (static_cast<float> (staged[c])));
         }
-        for (int ch = 0; ch < channels; ++ch)
+        for (int ch = 0; ch < channelCount; ++ch)
             piecePeak = std::max (piecePeak, std::abs (echoes[static_cast<std::size_t> (ch)]));
 
         // What goes back: the staged echo at Feedback, or, while Freeze holds, the echo as it is at 100%; between the
@@ -603,7 +610,7 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         std::array<double, maxChannels> back {};
         const auto feedBack = [&] (const std::array<double, maxChannels>& echo, double level, std::array<double, maxChannels>& to)
         {
-            if (channels == 1)
+            if (channelCount == 1)
                 to[0] = level * echo[0];
             else
                 matrix (route, level, crossing).apply (echo[0], echo[1], to[0], to[1]);
@@ -627,7 +634,7 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
 
         // Into the loop: Left and Right as they are, or summed to mono into Left in Ping-Pong.
         std::array<double, maxChannels> into {};
-        for (int ch = 0; ch < channels; ++ch)
+        for (int ch = 0; ch < channelCount; ++ch)
             into[static_cast<std::size_t> (ch)] = static_cast<double> (main.channels[ch][i]);
         if (route == plugkit::FeedbackRouting::pingPong)
         {
@@ -635,7 +642,7 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
             const double mono = 0.5 * (into[0] + into[1]);
             into = { (1.0 - toRight) * mono, toRight * mono };
         }
-        for (int ch = 0; ch < channels; ++ch)
+        for (int ch = 0; ch < channelCount; ++ch)
         {
             const auto c = static_cast<std::size_t> (ch);
             line.write (ch, static_cast<float> ((share.input == 0.0 ? 0.0 : share.input * into[c]) + back[c]));
@@ -646,17 +653,17 @@ void Engine::processPiece (AudioBlock main, const ConstAudioBlock* sidechain)
         if (heardFade.running())
             pitchHeard (echoes, wows);
         if (tapping)
-            for (int ch = 0; ch < channels; ++ch)
+            for (int ch = 0; ch < channelCount; ++ch)
                 echoes[static_cast<std::size_t> (ch)] += tapped[static_cast<std::size_t> (ch)];
 
         // The wet signal: the echoes, at Width.
-        if (channels == 2 && wide != 1.0)
+        if (channelCount == 2 && wide != 1.0)
         {
             const double mid = 0.5 * (static_cast<double> (echoes[0]) + static_cast<double> (echoes[1]));
             const double side = 0.5 * wide * (static_cast<double> (echoes[0]) - static_cast<double> (echoes[1]));
             echoes = { static_cast<float> (mid + side), static_cast<float> (mid - side) };
         }
-        for (int ch = 0; ch < channels; ++ch)
+        for (int ch = 0; ch < channelCount; ++ch)
             main.channels[ch][i] = echoes[static_cast<std::size_t> (ch)];
     }
 

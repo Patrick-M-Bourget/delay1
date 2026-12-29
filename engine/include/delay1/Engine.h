@@ -147,6 +147,7 @@ private:
     // Hands the Output stage its settings and Auto Gain's correction: where it changes nothing under Global Bypass.
     void applyOutput (bool snap);
     // A piece of at most a run, from the run grid's runPosition.
+    template <int channelCount>
     void processPiece (AudioBlock main, const ConstAudioBlock* sidechain);
     // The settings' delay time for a channel, in samples, before Wow: base, Feel and Spread, held within the line.
     double targetSamples (int channel) const;

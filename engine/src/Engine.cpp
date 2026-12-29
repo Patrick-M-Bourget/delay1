@@ -376,19 +376,24 @@ void Engine::loopChain (std::array<double, maxChannels>& toStage, const std::arr
     std::array<float, maxChannels> shifted {}, chain {};
     for (int ch = 0; ch < channels; ++ch)
         shifted[static_cast<std::size_t> (ch)] = readEcho (ch, wowSamples[static_cast<std::size_t> (ch)] - diffuserDelay[static_cast<std::size_t> (ch)] - pitchDelay);
-    for (int ch = 0; ch < channels; ++ch)
-        loopPitch[static_cast<std::size_t> (ch)].processFrame (&shifted[static_cast<std::size_t> (ch)]);
     const double pitchShare = loopPitchShare.next();
-    std::array<float*, maxChannels> pointers {};
+    for (int ch = 0; ch < channels; ++ch)
+    {
+        const auto c = static_cast<std::size_t> (ch);
+        // Diffuse alone keeps Pitch warm for a later glide without reading its inaudible heads.
+        if (pitchShare == 0.0)
+            loopPitch[c].pushFrame (&shifted[c]);
+        else
+            loopPitch[c].processFrame (&shifted[c]);
+    }
     for (int ch = 0; ch < channels; ++ch)
     {
         const auto c = static_cast<std::size_t> (ch);
         const double plain = readEcho (ch, wowSamples[c] - diffuserDelay[c]);
         chain[c] = static_cast<float> (plain + pitchShare * (static_cast<double> (shifted[c]) - plain));
-        pointers[c] = &chain[c];
     }
     // Then the Diffuser, which lands it in time.
-    diffuser.process ({ pointers.data(), channels, 1 });
+    diffuser.processFrame (chain.data(), channels);
     bool stopped = false;
     const double share = loopFade.next (stopped);
     for (int ch = 0; ch < channels; ++ch)

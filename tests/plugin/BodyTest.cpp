@@ -9,6 +9,7 @@
 #include "TemporaryProcessor.h"
 #include "delay1/Tap.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/Accessibility.h"
 #include "plugkit/ui/KeyMeter.h"
 #include "plugkit/ui/PresetBrowser.h"
 #include "plugkit/ui/staple/Help.h"
@@ -1191,6 +1192,73 @@ TEST_CASE ("In Trail, dragging the tail up raises Feedback and down lowers it, o
     CHECK (picture.feedbackReadout() == juce::String::fromUTF8 ("Feedback \xc2\xb7 ") + juce::String (juce::roundToInt (host.value (ids::feedbackId))) + "%");
     picture.mouseDoubleClick (harness::mouseEvent (picture, picture.tailHandle(), juce::ModifierKeys::leftButtonModifier));
     CHECK_THAT (host.value (ids::feedbackId), WithinAbs (40.0, 0.01));
+}
+
+TEST_CASE ("Trail and Field report Feedback through fine drag, reset and undo", "[delay59]")
+{
+    const bool field = GENERATE (false, true);
+    CAPTURE (field);
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    if (field) click (body.viewSwitch().segment (1));
+    host.settle();
+    auto& picture = body.visualizer();
+    REQUIRE (picture.view() == (field ? View::field : View::trail));
+    auto& history = host.processor.session().editHistory();
+    const int depth = history.undoSteps();
+    auto* feedback = host.processor.parameterState().getParameter (ids::feedbackId);
+    REQUIRE (feedback != nullptr);
+    const auto checkValue = [&] (double expected)
+    {
+        host.settle();
+        auto& handle = picture.feedbackControl();
+        REQUIRE (&handle.parameter() == feedback);
+        auto* handler = handle.getAccessibilityHandler();
+        REQUIRE (handler != nullptr);
+        CHECK (handler->getRole() == juce::AccessibilityRole::slider);
+        auto* value = handler->getValueInterface();
+        REQUIRE (value != nullptr);
+        const float actual = host.value (ids::feedbackId);
+        CHECK_THAT (actual, WithinAbs (expected, 0.01));
+        CHECK_THAT (value->getCurrentValue(), WithinAbs (actual, 0.01));
+        const auto spoken = value->getCurrentValueAsString();
+        CHECK (spoken.isNotEmpty());
+        CHECK (spoken == plugkit::ui::accessibility::spokenValue (*feedback, feedback->getValue()));
+    };
+
+    checkValue (40.0);
+    const auto move = [&] (bool fine)
+    {
+        const auto from = picture.tailHandle();
+        const auto to = from.translated (0.0f, -picture.plotArea().getHeight() / 10.0f);
+        const juce::ModifierKeys held (juce::ModifierKeys::leftButtonModifier | (fine ? juce::ModifierKeys::shiftModifier : 0));
+        picture.mouseDown (harness::mouseEvent (picture, from, held, from));
+        picture.mouseDrag (harness::mouseEvent (picture, (from + to) * 0.5f, held, from));
+        picture.mouseDrag (harness::mouseEvent (picture, to, held, from));
+        picture.mouseUp (harness::mouseEvent (picture, to, {}, from));
+        REQUIRE (history.undoSteps() == depth + 1);
+        return host.value (ids::feedbackId);
+    };
+
+    const auto ordinary = move (false);
+    REQUIRE_THAT (ordinary, WithinAbs (60.0, 1.0));
+    checkValue (ordinary);
+    history.undo();
+    checkValue (40.0);
+
+    // Same pointer travel from the same value. Shift quarters the delta.
+    const auto fine = move (true);
+    REQUIRE_THAT (fine - 40.0f, WithinAbs ((ordinary - 40.0f) * 0.25f, 0.25));
+    checkValue (fine);
+    picture.mouseDoubleClick (harness::mouseEvent (picture, picture.tailHandle(), juce::ModifierKeys::leftButtonModifier));
+    REQUIRE (history.undoSteps() == depth + 2);
+    checkValue (40.0);
+    history.undo();
+    checkValue (fine);
+    history.undo();
+    checkValue (40.0);
+    CHECK (history.undoSteps() == depth);
 }
 
 TEST_CASE ("In Trail, the first echo drags both ways: sideways for Time and up for Feedback, as one undo step; in Field only Time")
